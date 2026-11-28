@@ -62,6 +62,8 @@ cmake --build paper/verification/build --parallel
 
 (cd paper/verification/build && ./qmomkit_paper_quadrature_1d)
 (cd paper/verification/build && ./qmomkit_paper_adaptive_branch_quadrature)
+(cd paper/verification/build && ./qmomkit_paper_adaptive_branch_quadrature \
+    three_size_nodes.qmom adaptive_branch_quadrature_three_size_nodes)
 (cd paper/verification/build && ./qmomkit_paper_splitting_convergence)
 (cd paper/verification/build && ./qmomkit_paper_cqmom_affine_chain)
 
@@ -130,13 +132,24 @@ These write CSV files into `paper/verification/build/`.
 | Executable | Writes | Figure | Time |
 | --- | --- | --- | --- |
 | `qmomkit_paper_quadrature_1d` | `quadrature_1d.csv` | `quadrature_reconstruction.pdf` | seconds |
-| `qmomkit_paper_adaptive_branch_quadrature` | `adaptive_branch_quadrature.csv` | `adaptive_branch_quadrature.pdf` | seconds |
+| `qmomkit_paper_adaptive_branch_quadrature` | `<name>.csv`, `<name>_branches.csv` | `adaptive_branch_quadrature.pdf` | seconds |
 | `qmomkit_paper_splitting_convergence` | `splitting_convergence.csv` | `splitting_convergence.pdf` | seconds |
 | `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv` | none | ~2.5 minutes |
 
 `qmomkit_paper_cqmom_affine_chain` is by far the slowest and feeds numbers
 quoted in the paper text rather than any figure, so you can skip it if you only
 want the figures.
+
+`qmomkit_paper_adaptive_branch_quadrature` takes an optional configuration file
+and an optional output name `<name>`, by default `configuration.qmom` and
+`adaptive_branch_quadrature`. It runs twice:
+
+- `configuration.qmom`: one size node, the default run;
+- `three_size_nodes.qmom`: three size nodes, whose velocity branches relax at
+  different rates.
+
+`<name>_branches.csv` holds the active velocity node count and the errors of
+every size branch, from which the figure is drawn.
 
 ## Running only part of the pipeline
 
@@ -149,7 +162,8 @@ python3 paper/plotting/plot_verification.py --help
 ```
 
 `plot_examples.py` reads `paper/examples/build/`, and `plot_verification.py`
-reads `quadrature_1d.csv`, `adaptive_branch_quadrature.csv` and
+reads `quadrature_1d.csv`, `adaptive_branch_quadrature_branches.csv`,
+`adaptive_branch_quadrature_three_size_nodes_branches.csv` and
 `splitting_convergence.csv`; each takes an `--output-dir` for the figures.
 You can regenerate one group of figures without rerunning the other group's
 studies, but every study a script reads must have been run at least once.
@@ -163,7 +177,7 @@ the repository root so that `$PWD/install` resolves correctly.
 
 **A study exits with a configuration error.** It was launched from the wrong
 directory. Each application study, and `qmomkit_paper_adaptive_branch_quadrature`,
-reads `configuration.qmom` from the current directory, so run it from the
+reads its configuration file from the current directory, so run it from the
 directory the commands above use.
 
 **A plotting script reports a missing file.** The corresponding study has not

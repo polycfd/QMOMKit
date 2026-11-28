@@ -22,3 +22,4 @@ foreach(target_name IN ITEMS qmomkit_paper_quadrature_1d qmomkit_paper_cqmom_aff
 endforeach()
 
 configure_file(adaptive_branch_quadrature/configuration.qmom configuration.qmom COPYONLY)
+configure_file(adaptive_branch_quadrature/three_size_nodes.qmom three_size_nodes.qmom COPYONLY)

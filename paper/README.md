@@ -2,7 +2,7 @@
 
 This directory reproduces the figures and numbers in the QMOMKit paper.
 `paper/examples/` holds the five application studies, `paper/verification/`
-holds four standalone verification studies, and `paper/plotting/` holds the two
+holds five standalone verification studies, and `paper/plotting/` holds the two
 scripts that turn their output into the paper figures.
 
 These studies complement the automated tests under `tests/` and are separate
@@ -31,7 +31,7 @@ seconds.
 
 Paste this block into a shell at the repository root; in an interactive zsh,
 run `setopt interactive_comments` first so that the comment lines are skipped.
-It builds everything, runs all nine studies, and writes all eight figures.
+It builds everything, runs all ten studies, and writes all eight figures.
 
 ```bash
 # 1. Build and install QMOMKit and its Monte Carlo companion.
@@ -55,7 +55,7 @@ cmake --build paper/examples/build --parallel
 (cd paper/examples/build/4d_particles_breakup_recoil        && ../qmomkit_paper_4d_particles_breakup_recoil)
 (cd paper/examples/build/5d_particles_breakup_heat-transfer && ../qmomkit_paper_5d_particles_breakup_heat_transfer)
 
-# 3. Build and run the four verification studies.
+# 3. Build and run the five verification studies.
 cmake -S paper/verification -B paper/verification/build -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$PWD/install"
 cmake --build paper/verification/build --parallel
@@ -66,6 +66,7 @@ cmake --build paper/verification/build --parallel
     three_size_nodes.qmom adaptive_branch_quadrature_three_size_nodes)
 (cd paper/verification/build && ./qmomkit_paper_splitting_convergence)
 (cd paper/verification/build && ./qmomkit_paper_cqmom_affine_chain)
+(cd paper/verification/build && ./qmomkit_paper_degeneracy_detection)
 
 # 4. Write the figures into paper/plotting/.
 python3 paper/plotting/plot_examples.py
@@ -135,6 +136,7 @@ These write CSV files into `paper/verification/build/`.
 | `qmomkit_paper_adaptive_branch_quadrature` | `<name>.csv`, `<name>_branches.csv` | `adaptive_branch_quadrature.pdf` | seconds |
 | `qmomkit_paper_splitting_convergence` | `splitting_convergence.csv` | `splitting_convergence.pdf` | seconds |
 | `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv` | none | ~2.5 minutes |
+| `qmomkit_paper_degeneracy_detection` | `degeneracy_detection.csv` | none | seconds |
 
 `qmomkit_paper_cqmom_affine_chain` is by far the slowest and feeds numbers
 quoted in the paper text rather than any figure, so you can skip it if you only

@@ -47,7 +47,7 @@ struct Sample
     double time = 0.0;
     double number_density = 0.0;
     double mean_velocity = 0.0;
-    std::size_t velocity_node_count = 0;
+    std::size_t terminal_node_count = 0;
 };
 
 // The velocity branch of one size node: its size, number density, active
@@ -76,15 +76,24 @@ struct BranchSample
     double moment_error = 0.0;
 };
 
+// The number of the time step that starts at the given time, for a time on a
+// step boundary.
+std::size_t step_number_at(const double time)
+{
+    return static_cast<std::size_t>(std::lround((time - initial_time) / time_step));
+}
+
 // The source is switched on for the whole of every time step that starts in
 // [pulse_start, pulse_end). Both ends are step boundaries, so the source acts
-// over exactly this interval, and every stage of such a step sees it. Switching
-// it on by the stage time instead would leave out the first stage of the first
-// pulse step and the last stage of the last pulse step, where SSP-RK3
-// evaluates the source at the boundaries of the pulse.
-bool source_pulse_active(const double step_start)
+// over exactly this interval, and every stage of such a step sees it. The steps
+// are counted, so that rounding errors of the accumulated time cannot shift the
+// pulse by a step. Switching the source on by the stage time instead would
+// leave out the first stage of the first pulse step and the last stage of the
+// last pulse step, where SSP-RK3 evaluates the source at the boundaries of the
+// pulse.
+bool source_pulse_active(const std::size_t step_number)
 {
-    return step_start > pulse_start - 1.0e-12 && step_start < pulse_end - 1.0e-12;
+    return step_number >= step_number_at(pulse_start) && step_number < step_number_at(pulse_end);
 }
 
 double binomial_coefficient(const std::size_t n, const std::size_t k)
@@ -355,11 +364,11 @@ void write_csv(const std::vector<Sample>& samples, const std::string& name)
     {
         throw std::runtime_error("Could not open " + name + ".csv for writing.");
     }
-    output << "time,number_density,mean_velocity,active_velocity_nodes\n";
+    output << "time,number_density,mean_velocity,terminal_nodes\n";
     output << std::scientific << std::setprecision(17);
     for (const Sample& sample : samples)
     {
-        output << sample.time << ',' << sample.number_density << ',' << sample.mean_velocity << ',' << sample.velocity_node_count << '\n';
+        output << sample.time << ',' << sample.number_density << ',' << sample.mean_velocity << ',' << sample.terminal_node_count << '\n';
     }
 }
 
@@ -446,10 +455,10 @@ int main(int argc, char* argv[])
         const double output_interval = output.interval.value_or(final_time - initial_time);
         double time = initial_time;
         double next_output_time = initial_time + output_interval;
-        while (time < final_time - 1.0e-12)
+        for (std::size_t step_number = 0; time < final_time - 1.0e-12; ++step_number)
         {
             const double step = std::min(time_step, final_time - time);
-            pulse_active = source_pulse_active(time);
+            pulse_active = source_pulse_active(step_number);
             qmomkit::CqmomPhaseSpaceEvolutionResult result =
                 qmomkit::advance_cqmom_phase_space(state, time, step, advection_velocity, injection_source, options);
             if (!result.ok())
@@ -466,7 +475,7 @@ int main(int argc, char* argv[])
             for (const BranchSample& branch : current_branches)
             {
                 minimum_node_counts[branch.branch] = std::min(minimum_node_counts[branch.branch], branch.velocity_node_count);
-                if (time >= pulse_start - 1.0e-12)
+                if (step_number >= step_number_at(pulse_start))
                 {
                     maximum_node_counts_after_injection[branch.branch] =
                         std::max(maximum_node_counts_after_injection[branch.branch], branch.velocity_node_count);

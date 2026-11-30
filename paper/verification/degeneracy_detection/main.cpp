@@ -14,7 +14,8 @@
 namespace
 {
 
-// Configured maximum node count, as for the velocity in Section 6.3.
+// Configured maximum node count, as for the velocity in the adaptive
+// branch-specific quadrature study.
 constexpr std::size_t maximum_nodes = 5;
 // Weight and separation thresholds of both procedures: the QMOMKit defaults,
 // so that the procedures differ only in how they detect that the moments
@@ -286,7 +287,10 @@ std::size_t yuan_fox_node_count(const qmomkit::MomentSet& moments)
 
 std::size_t qmomkit_node_count(const qmomkit::MomentSet& moments)
 {
-    const qmomkit::Quadrature1D quadrature = qmomkit::compute_quadrature(moments, maximum_nodes);
+    qmomkit::WheelerOptions options;
+    options.rmin = weight_threshold;
+    options.eabs = separation_threshold;
+    const qmomkit::Quadrature1D quadrature = qmomkit::compute_quadrature(moments, maximum_nodes, options);
     if (!quadrature.ok())
     {
         throw std::runtime_error("QMOMKit reconstruction failed: " + quadrature.message);
@@ -334,6 +338,7 @@ int main()
         // points, and the largest unit exponent among the sets for which the
         // procedure of Yuan and Fox returns fewer nodes (empty if none).
         output << "points,moment_sets,qmomkit_fewer,qmomkit_more,yuan_fox_fewer,yuan_fox_more,yuan_fox_fewer_largest_unit_exponent\n";
+        bool qmomkit_correct = true;
         for (std::size_t k = 1; k < maximum_nodes; ++k)
         {
             std::size_t sets = 0;
@@ -370,6 +375,15 @@ int main()
                 output << yuan_fox_fewer_largest_unit_exponent;
             }
             output << '\n';
+            qmomkit_correct = qmomkit_correct && qmomkit_fewer == 0 && qmomkit_more == 0;
+        }
+
+        // QMOMKit must return k nodes for every moment set; the procedure of
+        // Yuan and Fox is only compared.
+        if (!qmomkit_correct)
+        {
+            std::cerr << "QMOMKit returned a node count different from the number of points.\n";
+            return 1;
         }
         return 0;
     }

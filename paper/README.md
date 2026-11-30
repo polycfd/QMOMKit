@@ -132,30 +132,36 @@ These write CSV files into `paper/verification/build/`.
 
 | Executable | Writes | Figure | Time |
 | --- | --- | --- | --- |
-| `qmomkit_paper_quadrature_1d` | `quadrature_1d.csv`, `quadrature_1d_timing.csv` | `quadrature_reconstruction.pdf` | seconds |
+| `qmomkit_paper_quadrature_1d` | `quadrature_1d.csv`, `quadrature_1d_timing.csv` | `quadrature_reconstruction.pdf` | 10s of seconds |
 | `qmomkit_paper_adaptive_branch_quadrature` | `<name>.csv`, `<name>_branches.csv` | `adaptive_branch_quadrature.pdf` | seconds |
 | `qmomkit_paper_splitting_convergence` | `splitting_convergence.csv` | `splitting_convergence.pdf` | seconds |
-| `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv`, `cqmom_affine_chain_timing.csv` | none | ~2.5 minutes |
+| `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv`, `cqmom_affine_chain_timing.csv` | none | a few minutes |
 | `qmomkit_paper_degeneracy_detection` | `degeneracy_detection.csv` | none | seconds |
 
 `qmomkit_paper_cqmom_affine_chain` is by far the slowest and feeds numbers
 quoted in the paper text rather than any figure, so you can skip it if you only
-want the figures.
+want the figures. `cqmom_affine_chain.csv` and `degeneracy_detection.csv` hold
+the rows of the paper's tables of the recursive CQMOM reconstruction and of the
+degeneracy test.
 
-The two `_timing.csv` files give the wall time of one reconstruction, the
-mean of ten runs of repeated reconstructions. The values depend on the
-machine and the compiler; QMOMKit runs on a single thread.
+The two `_timing.csv` files give the wall time of one reconstruction:
+`quadrature_1d_timing.csv` the times quoted in the paper text, and
+`cqmom_affine_chain_timing.csv` the relative times in the table of the
+recursive CQMOM reconstruction. Each time is the mean of ten runs of repeated
+reconstructions. The values depend on the machine and the compiler; QMOMKit
+runs on a single thread.
 
 `qmomkit_paper_adaptive_branch_quadrature` takes an optional configuration file
 and an optional output name `<name>`, by default `configuration.qmom` and
-`adaptive_branch_quadrature`. It runs twice:
+`adaptive_branch_quadrature`. The pipeline above runs it twice:
 
 - `configuration.qmom`: one size node, the default run;
 - `three_size_nodes.qmom`: three size nodes, whose velocity branches relax at
   different rates.
 
-`<name>_branches.csv` holds the active velocity node count and the errors of
-every size branch, from which the figure is drawn.
+`<name>.csv` holds the total number density, the mean velocity and the number
+of terminal nodes, and `<name>_branches.csv` the active velocity node count and
+the errors of every size branch, from which the figure is drawn.
 
 ## Running only part of the pipeline
 

@@ -124,7 +124,9 @@ What each study does:
   transfer, including generalized moments, compared with Monte Carlo.
 
 All five link against the Monte Carlo companion in `tools/monte_carlo`, so that
-package must be installed before `paper/examples` will configure.
+package must be installed before `paper/examples` will configure. 
+
+All paper examples are also available in the form of a  streamlined example code as part of the regular [example suite](../examples/README.md).
 
 ## Verification studies
 
@@ -138,11 +140,9 @@ These write CSV files into `paper/verification/build/`.
 | `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv`, `cqmom_affine_chain_timing.csv` | none | a few minutes |
 | `qmomkit_paper_degeneracy_detection` | `degeneracy_detection.csv` | none | seconds |
 
-`qmomkit_paper_cqmom_affine_chain` is by far the slowest and feeds numbers
-quoted in the paper text rather than any figure, so you can skip it if you only
-want the figures. `cqmom_affine_chain.csv` and `degeneracy_detection.csv` hold
-the rows of the paper's tables of the recursive CQMOM reconstruction and of the
-degeneracy test.
+`cqmom_affine_chain.csv` and `degeneracy_detection.csv` hold the rows of the
+paper's tables of the recursive CQMOM reconstruction and of the degeneracy
+test.
 
 The two `_timing.csv` files give the wall time of one reconstruction:
 `quadrature_1d_timing.csv` the times quoted in the paper text, and

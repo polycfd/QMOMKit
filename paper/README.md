@@ -124,9 +124,10 @@ What each study does:
   transfer, including generalized moments, compared with Monte Carlo.
 
 All five link against the Monte Carlo companion in `tools/monte_carlo`, so that
-package must be installed before `paper/examples` will configure. 
+package must be installed before `paper/examples` will configure.
 
-All paper examples are also available in the form of a  streamlined example code as part of the regular [example suite](../examples/README.md).
+Each of the five studies also has a streamlined counterpart in the
+[example suite](../examples/README.md).
 
 ## Verification studies
 

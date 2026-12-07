@@ -2,7 +2,7 @@
 
 This directory reproduces the figures and numbers in the QMOMKit paper.
 `paper/examples/` holds the five application studies, `paper/verification/`
-holds four standalone verification studies, and `paper/plotting/` holds the two
+holds five standalone verification studies, and `paper/plotting/` holds the two
 scripts that turn their output into the paper figures.
 
 These studies complement the automated tests under `tests/` and are separate
@@ -31,7 +31,7 @@ seconds.
 
 Paste this block into a shell at the repository root; in an interactive zsh,
 run `setopt interactive_comments` first so that the comment lines are skipped.
-It builds everything, runs all nine studies, and writes all eight figures.
+It builds everything, runs all ten studies, and writes all eight figures.
 
 ```bash
 # 1. Build and install QMOMKit and its Monte Carlo companion.
@@ -55,15 +55,18 @@ cmake --build paper/examples/build --parallel
 (cd paper/examples/build/4d_particles_breakup_recoil        && ../qmomkit_paper_4d_particles_breakup_recoil)
 (cd paper/examples/build/5d_particles_breakup_heat-transfer && ../qmomkit_paper_5d_particles_breakup_heat_transfer)
 
-# 3. Build and run the four verification studies.
+# 3. Build and run the five verification studies.
 cmake -S paper/verification -B paper/verification/build -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$PWD/install"
 cmake --build paper/verification/build --parallel
 
 (cd paper/verification/build && ./qmomkit_paper_quadrature_1d)
 (cd paper/verification/build && ./qmomkit_paper_adaptive_branch_quadrature)
+(cd paper/verification/build && ./qmomkit_paper_adaptive_branch_quadrature \
+    three_size_nodes.qmom adaptive_branch_quadrature_three_size_nodes)
 (cd paper/verification/build && ./qmomkit_paper_splitting_convergence)
 (cd paper/verification/build && ./qmomkit_paper_cqmom_affine_chain)
+(cd paper/verification/build && ./qmomkit_paper_degeneracy_detection)
 
 # 4. Write the figures into paper/plotting/.
 python3 paper/plotting/plot_examples.py
@@ -123,20 +126,43 @@ What each study does:
 All five link against the Monte Carlo companion in `tools/monte_carlo`, so that
 package must be installed before `paper/examples` will configure.
 
+Each of the five studies also has a streamlined counterpart in the
+[example suite](../examples/README.md).
+
 ## Verification studies
 
 These write CSV files into `paper/verification/build/`.
 
 | Executable | Writes | Figure | Time |
 | --- | --- | --- | --- |
-| `qmomkit_paper_quadrature_1d` | `quadrature_1d.csv` | `quadrature_reconstruction.pdf` | seconds |
-| `qmomkit_paper_adaptive_branch_quadrature` | `adaptive_branch_quadrature.csv` | `adaptive_branch_quadrature.pdf` | seconds |
+| `qmomkit_paper_quadrature_1d` | `quadrature_1d.csv`, `quadrature_1d_timing.csv` | `quadrature_reconstruction.pdf` | 10s of seconds |
+| `qmomkit_paper_adaptive_branch_quadrature` | `<name>.csv`, `<name>_branches.csv` | `adaptive_branch_quadrature.pdf` | seconds |
 | `qmomkit_paper_splitting_convergence` | `splitting_convergence.csv` | `splitting_convergence.pdf` | seconds |
-| `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv` | none | ~2.5 minutes |
+| `qmomkit_paper_cqmom_affine_chain` | `cqmom_affine_chain.csv`, `cqmom_affine_chain_timing.csv` | none | a few minutes |
+| `qmomkit_paper_degeneracy_detection` | `degeneracy_detection.csv` | none | seconds |
 
-`qmomkit_paper_cqmom_affine_chain` is by far the slowest and feeds numbers
-quoted in the paper text rather than any figure, so you can skip it if you only
-want the figures.
+`cqmom_affine_chain.csv` and `degeneracy_detection.csv` hold the rows of the
+paper's tables of the recursive CQMOM reconstruction and of the degeneracy
+test.
+
+The two `_timing.csv` files give the wall time of one reconstruction:
+`quadrature_1d_timing.csv` the times quoted in the paper text, and
+`cqmom_affine_chain_timing.csv` the relative times in the table of the
+recursive CQMOM reconstruction. Each time is the mean of ten runs of repeated
+reconstructions. The values depend on the machine and the compiler; QMOMKit
+runs on a single thread.
+
+`qmomkit_paper_adaptive_branch_quadrature` takes an optional configuration file
+and an optional output name `<name>`, by default `configuration.qmom` and
+`adaptive_branch_quadrature`. The pipeline above runs it twice:
+
+- `configuration.qmom`: one size node, the default run;
+- `three_size_nodes.qmom`: three size nodes, whose velocity branches relax at
+  different rates.
+
+`<name>.csv` holds the total number density, the mean velocity and the number
+of terminal nodes, and `<name>_branches.csv` the active velocity node count and
+the errors of every size branch, from which the figure is drawn.
 
 ## Running only part of the pipeline
 
@@ -149,7 +175,8 @@ python3 paper/plotting/plot_verification.py --help
 ```
 
 `plot_examples.py` reads `paper/examples/build/`, and `plot_verification.py`
-reads `quadrature_1d.csv`, `adaptive_branch_quadrature.csv` and
+reads `quadrature_1d.csv`, `adaptive_branch_quadrature_branches.csv`,
+`adaptive_branch_quadrature_three_size_nodes_branches.csv` and
 `splitting_convergence.csv`; each takes an `--output-dir` for the figures.
 You can regenerate one group of figures without rerunning the other group's
 studies, but every study a script reads must have been run at least once.
@@ -163,7 +190,7 @@ the repository root so that `$PWD/install` resolves correctly.
 
 **A study exits with a configuration error.** It was launched from the wrong
 directory. Each application study, and `qmomkit_paper_adaptive_branch_quadrature`,
-reads `configuration.qmom` from the current directory, so run it from the
+reads its configuration file from the current directory, so run it from the
 directory the commands above use.
 
 **A plotting script reports a missing file.** The corresponding study has not

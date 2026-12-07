@@ -1,6 +1,7 @@
 #include "qmomkit/qmomkit.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -40,6 +41,7 @@ struct RunResult
     double maximum_scaled_node_error = 0.0;
     double maximum_scaled_weight_error = 0.0;
     double maximum_scaled_moment_error = 0.0;
+    double seconds_per_reconstruction = 0.0;
 };
 
 long double integer_power(const long double base, const std::size_t exponent)
@@ -241,6 +243,41 @@ void compare_terminal_quadrature(const qmomkit::CqmomQuadrature& quadrature, con
     }
 }
 
+// Wall time of calls repeated in one run. The call returns whether the
+// reconstruction succeeded.
+template <typename Call> double seconds_for_calls(const Call& call, const std::size_t calls)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    for (std::size_t repetition = 0; repetition < calls; ++repetition)
+    {
+        if (!call())
+        {
+            throw std::runtime_error("A timed reconstruction failed.");
+        }
+    }
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// Mean wall time of one call over ten runs. Each run repeats the call; the
+// number of calls per run is doubled until a run takes at least 0.05 s, so that
+// the resolution of the clock does not matter for fast calls.
+template <typename Call> double mean_seconds_per_call(const Call& call)
+{
+    constexpr std::size_t run_count = 10;
+    constexpr double minimum_run_seconds = 0.05;
+    std::size_t calls = 1;
+    while (seconds_for_calls(call, calls) < minimum_run_seconds)
+    {
+        calls *= 2;
+    }
+    double total_seconds = 0.0;
+    for (std::size_t run = 0; run < run_count; ++run)
+    {
+        total_seconds += seconds_for_calls(call, calls);
+    }
+    return total_seconds / static_cast<double>(run_count * calls);
+}
+
 RunResult run_dimension(const std::size_t dimension)
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy(std::vector<std::size_t>(dimension, nodes_per_rule));
@@ -270,7 +307,33 @@ RunResult run_dimension(const std::size_t dimension)
     {
         throw std::runtime_error("The affine-chain terminal quadrature or its moments exceed the verification tolerance.");
     }
+
+    // Wall time of a reconstruction with the branch structure prepared once, as
+    // when the moments of the same hierarchy are reconstructed repeatedly.
+    const qmomkit::CqmomPreparedCase prepared_case(cqmom_case);
+    result.seconds_per_reconstruction = mean_seconds_per_call([&]() { return qmomkit::compute_cqmom(prepared_case).ok(); });
     return result;
+}
+
+// Wall time of a one-dimensional reconstruction with the same node count, from
+// the moments of the first coordinate, to which the CQMOM reconstruction time
+// is related.
+double seconds_per_one_dimensional_reconstruction()
+{
+    std::vector<double> moments(2 * nodes_per_rule, 0.0);
+    for (std::size_t order = 0; order < moments.size(); ++order)
+    {
+        long double moment = 0.0L;
+        for (std::size_t node = 0; node < nodes_per_rule; ++node)
+        {
+            moment += probabilities[node] * std::pow(offsets[node], static_cast<long double>(order));
+        }
+        moments[order] = static_cast<double>(moment);
+    }
+    const qmomkit::MomentSet moment_set(moments);
+    qmomkit::QmomOptions options;
+    options.adaptive = false;
+    return mean_seconds_per_call([&]() { return qmomkit::compute_qmom(moment_set, nodes_per_rule, options).ok(); });
 }
 
 void write_csv(const std::vector<RunResult>& results)
@@ -289,6 +352,22 @@ void write_csv(const std::vector<RunResult>& results)
     }
 }
 
+void write_timing_csv(const std::vector<RunResult>& results, const double one_dimensional_seconds)
+{
+    std::ofstream output("cqmom_affine_chain_timing.csv");
+    if (!output)
+    {
+        throw std::runtime_error("Could not open cqmom_affine_chain_timing.csv for writing.");
+    }
+    output << "dimension,seconds_per_reconstruction,seconds_per_one_dimensional_reconstruction,relative_cost\n";
+    output << std::scientific << std::setprecision(3);
+    for (const RunResult& result : results)
+    {
+        output << result.dimension << ',' << result.seconds_per_reconstruction << ',' << one_dimensional_seconds << ','
+               << result.seconds_per_reconstruction / one_dimensional_seconds << '\n';
+    }
+}
+
 } // namespace
 
 int main()
@@ -301,6 +380,7 @@ int main()
             results.push_back(run_dimension(dimension));
         }
         write_csv(results);
+        write_timing_csv(results, seconds_per_one_dimensional_reconstruction());
         return 0;
     }
     catch (const std::exception& error)

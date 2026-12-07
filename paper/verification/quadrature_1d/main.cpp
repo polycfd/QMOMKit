@@ -3,6 +3,7 @@
 #include "qmomkit/quadrature.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -47,6 +48,7 @@ struct RunResult
     std::string status;
     std::size_t active_node_count = 0;
     ErrorMetrics errors;
+    double seconds_per_reconstruction = 0.0;
     bool passed = false;
 };
 
@@ -306,6 +308,41 @@ void update_scaled_error(double& maximum_scaled, const double actual, const doub
     maximum_scaled = std::max(maximum_scaled, scale > 0.0L ? absolute / static_cast<double>(scale) : absolute);
 }
 
+// Wall time of calls repeated in one run. The call returns whether the
+// reconstruction succeeded.
+template <typename Call> double seconds_for_calls(const Call& call, const std::size_t calls)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    for (std::size_t repetition = 0; repetition < calls; ++repetition)
+    {
+        if (!call())
+        {
+            throw std::runtime_error("A timed reconstruction failed.");
+        }
+    }
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// Mean wall time of one call over ten runs. Each run repeats the call; the
+// number of calls per run is doubled until a run takes at least 0.05 s, so that
+// the resolution of the clock does not matter for fast calls.
+template <typename Call> double mean_seconds_per_call(const Call& call)
+{
+    constexpr std::size_t run_count = 10;
+    constexpr double minimum_run_seconds = 0.05;
+    std::size_t calls = 1;
+    while (seconds_for_calls(call, calls) < minimum_run_seconds)
+    {
+        calls *= 2;
+    }
+    double total_seconds = 0.0;
+    for (std::size_t run = 0; run < run_count; ++run)
+    {
+        total_seconds += seconds_for_calls(call, calls);
+    }
+    return total_seconds / static_cast<double>(run_count * calls);
+}
+
 RunResult run_case(const Family family, const std::size_t node_count)
 {
     const std::size_t moment_count = 2 * node_count;
@@ -334,6 +371,9 @@ RunResult run_case(const Family family, const std::size_t node_count)
     {
         return result;
     }
+    // Wall time of the same reconstruction, for the cost given in the paper.
+    const qmomkit::MomentSet moment_set{input_moments};
+    result.seconds_per_reconstruction = mean_seconds_per_call([&]() { return qmomkit::compute_qmom(moment_set, node_count, options).ok(); });
 
     std::vector<std::pair<double, double>> recovered_rule;
     recovered_rule.reserve(node_count);
@@ -386,6 +426,21 @@ void write_csv(const std::vector<RunResult>& results)
     }
 }
 
+void write_timing_csv(const std::vector<RunResult>& results)
+{
+    std::ofstream output("quadrature_1d_timing.csv");
+    if (!output)
+    {
+        throw std::runtime_error("Could not open quadrature_1d_timing.csv for writing.");
+    }
+    output << "family,node_count,seconds_per_reconstruction\n";
+    output << std::scientific << std::setprecision(3);
+    for (const RunResult& result : results)
+    {
+        output << result.family << ',' << result.node_count << ',' << result.seconds_per_reconstruction << '\n';
+    }
+}
+
 } // namespace
 
 int main()
@@ -401,6 +456,7 @@ int main()
             }
         }
         write_csv(results);
+        write_timing_csv(results);
 
         const bool passed = std::all_of(results.begin(), results.end(), [](const RunResult& result) { return result.passed; });
         if (!passed)

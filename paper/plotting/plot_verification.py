@@ -110,35 +110,61 @@ def plot_quadrature(rows: list[dict[str, str]], output: Path) -> None:
     save(figure, output)
 
 
-def plot_adaptive(rows: list[dict[str, str]], output: Path) -> None:
-    rows = sorted(rows, key=lambda row: float(row["time"]))
-    times = numeric(rows, "time")
-    number_density = numeric(rows, "number_density")
-    mean = numeric(rows, "mean_velocity")
-    active_nodes = [int(row["active_velocity_nodes"]) for row in rows]
-    number_density_error = [abs(value - number_density[0]) for value in number_density]
-    # Relaxation toward the equilibrium velocity 0.5 at rate 5, as in the study.
-    exact_mean = [0.5 + (mean[0] - 0.5) * math.exp(-5.0 * time) for time in times]
-    mean_error = [abs(value - reference) for value, reference in zip(mean, exact_mean)]
+BRANCH_STYLE = (("#0072B2", "-"), ("#D55E00", "--"), ("#009E73", ":"))
+ADAPTIVE_ERROR_STYLE = (
+    ("number_density_error", "Number density", "#0072B2", "-"),
+    ("mean_velocity_error", "Mean velocity", "#D55E00", "--"),
+    ("variance_error", "Velocity variance", "#009E73", "-."),
+    ("moment_error", "Velocity moments", "#CC79A7", ":"),
+)
 
-    figure, axes = plt.subplots(1, 2, figsize=(6, 2), sharex=True)
-    axes[0].step(times, active_nodes, where="post", color="#0072B2")
-    axes[0].set_ylim(0.7, 5.3)
-    axes[0].set_yticks((1, 2, 3, 4, 5))
-    axes[0].set_ylabel("Active velocity nodes")
-    axes[0].set_xlabel("Time")
 
-    axes[1].plot(times, [positive_or_nan(value) for value in number_density_error], color="#0072B2", label="$M_{0,0}$")
-    axes[1].plot(times, [positive_or_nan(value) for value in mean_error], color="#D55E00", label="$M_{0,1}/M_{0,0}$")
-    axes[1].set_yscale("log")
-    axes[1].set_ylabel("Absolute error")
-    axes[1].set_xlabel("Time")
-    axes[1].legend(loc="lower left", frameon=False, fontsize=8)
+def plot_adaptive(cases: list[tuple[str, list[dict[str, str]]]], output: Path) -> None:
+    """Plot the active velocity-node count of every size branch and the largest
+    error over the branches, one row per case."""
+    figure, axes = plt.subplots(len(cases), 2, figsize=(6.5, 2.0 * len(cases) + 0.4), sharex=True, squeeze=False)
+    for row_axes, (title, rows) in zip(axes, cases):
+        branches: dict[int, list[dict[str, str]]] = defaultdict(list)
+        times_by_key: dict[str, list[dict[str, str]]] = defaultdict(list)
+        for row in rows:
+            branches[int(row["branch"])].append(row)
+            times_by_key[row["time"]].append(row)
 
-    for axis in axes:
-        axis.axvspan(4.0, 4.05, color="0.55", alpha=0.5)
-        axis.grid(True, which="both", alpha=0.25)
-    figure.subplots_adjust(wspace=0.38)
+        for index, branch_rows in sorted(branches.items()):
+            branch_rows.sort(key=lambda row: float(row["time"]))
+            color, linestyle = BRANCH_STYLE[index % len(BRANCH_STYLE)]
+            row_axes[0].step(
+                numeric(branch_rows, "time"),
+                [int(row["active_velocity_nodes"]) for row in branch_rows],
+                where="post",
+                color=color,
+                linestyle=linestyle,
+                label=f"$d={float(branch_rows[0]['size']):.2f}$",
+            )
+        row_axes[0].set_ylim(0.7, 5.3)
+        row_axes[0].set_yticks((1, 2, 3, 4, 5))
+        row_axes[0].set_ylabel("Active velocity nodes")
+        row_axes[0].set_title(title, loc="left")
+        row_axes[0].legend(loc="upper right", frameon=False, fontsize=7)
+
+        sample_times = sorted(times_by_key, key=float)
+        times = [float(time) for time in sample_times]
+        for key, label, color, linestyle in ADAPTIVE_ERROR_STYLE:
+            largest = [max(float(row[key]) for row in times_by_key[time]) for time in sample_times]
+            row_axes[1].plot(times, [positive_or_nan(value) for value in largest], color=color, linestyle=linestyle, label=label)
+        row_axes[1].set_yscale("log")
+        row_axes[1].set_ylim(1.0e-18, 1.0)
+        row_axes[1].set_ylabel("Largest error")
+
+        for axis in row_axes:
+            axis.axvspan(4.0, 4.05, color="0.55", alpha=0.5)
+            axis.grid(True, which="both", alpha=0.25)
+    for axis in axes[-1]:
+        axis.set_xlabel("Time")
+        axis.set_xticks(range(0, 13, 2))
+    handles, labels = axes[0, 1].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    figure.subplots_adjust(wspace=0.32, hspace=0.3, top=0.88)
     save(figure, output)
 
 
@@ -199,8 +225,17 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--adaptive",
         type=Path,
-        default=VERIFICATION_BUILD_DIRECTORY / "adaptive_branch_quadrature.csv",
-        help="Path to adaptive_branch_quadrature.csv (default: paper/verification/build/adaptive_branch_quadrature.csv).",
+        default=VERIFICATION_BUILD_DIRECTORY / "adaptive_branch_quadrature_branches.csv",
+        help="Path to adaptive_branch_quadrature_branches.csv (default: paper/verification/build/adaptive_branch_quadrature_branches.csv).",
+    )
+    parser.add_argument(
+        "--adaptive-three-size-nodes",
+        type=Path,
+        default=VERIFICATION_BUILD_DIRECTORY / "adaptive_branch_quadrature_three_size_nodes_branches.csv",
+        help=(
+            "Path to adaptive_branch_quadrature_three_size_nodes_branches.csv "
+            "(default: paper/verification/build/adaptive_branch_quadrature_three_size_nodes_branches.csv)."
+        ),
     )
     parser.add_argument(
         "--splitting",
@@ -216,7 +251,13 @@ def main() -> None:
     arguments = parse_arguments()
     set_paper_style()
     plot_quadrature(read_csv(arguments.quadrature), arguments.output_dir / "quadrature_reconstruction.pdf")
-    plot_adaptive(read_csv(arguments.adaptive), arguments.output_dir / "adaptive_branch_quadrature.pdf")
+    plot_adaptive(
+        [
+            ("One size node", read_csv(arguments.adaptive)),
+            ("Three size nodes", read_csv(arguments.adaptive_three_size_nodes)),
+        ],
+        arguments.output_dir / "adaptive_branch_quadrature.pdf",
+    )
     plot_splitting_convergence(read_csv(arguments.splitting), arguments.output_dir / "splitting_convergence.pdf")
 
 

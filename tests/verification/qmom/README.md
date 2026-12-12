@@ -6,8 +6,9 @@ These cases verify the inversion of raw moments into a one-dimensional
 quadrature: through `load_qmom` and `compute_qmom`, through the low-level
 Wheeler inversion `compute_quadrature` and the recurrence that
 `compute_wheeler_recurrence` reports, through the internal HyQMOM
-reconstruction `compute_hyperbolic_quadrature`, and through `compute_qmom` for
-GQMOM with its normal, gamma, lognormal and beta continuations. They also
+reconstruction `compute_hyperbolic_quadrature`, through `compute_qmom` for
+GQMOM with its normal, gamma, lognormal and beta continuations, and through
+the internal tridiagonal QL eigensolver on graded Jacobi matrices. They also
 verify the HyQMOM characteristic speeds, their weights and the closure moment.
 A rule of $n$ weighted points is determined by its first $2n$ moments, a HyQMOM
 rule of $n + 1$ nodes and its speeds by $m_0, \ldots, m_{2n}$ and its closure,
@@ -240,6 +241,30 @@ relative to $m_0$, so the small weights of the tails are checked only in
 absolute terms, to the tolerance times $m_0$, $10^{-12} m_0$ in most cases, and
 not to their own relative accuracy.
 
+### Tridiagonal eigensolver
+
+`verification_tridiagonal_ql_graded_<case>` (`tridiagonal_ql_graded.cpp`):
+the internal QL eigensolver `tridiagonal_ql_eigen` on graded Jacobi matrices,
+whose entries grow down the diagonal as those of the gamma and lognormal
+continuations do. The script `tridiagonal_ql_graded.py` builds the
+Gauss-Laguerre matrix with $\alpha = 0$ for $n = 40$ and 101 and the
+Stieltjes-Wigert matrices of the lognormal moments (Fox, Laurent &
+Passalacqua, 2023, eq. 28) for $\eta = 9/8$ with $n = 101$, $\eta = 5/4$ with
+$n = 60$ and $\eta = 2$ with $n = 40$, whose diagonals span up to $10^{47}$. It
+rounds the entries to double and computes the eigenvalues and the first
+eigenvector components of those doubles with mpmath at 100 digits, checked
+against 130 digits.
+
+- `graded_matrices_are_resolved_relative_to_each_value`: every eigenvalue, and
+  every first component of magnitude at least $10^{-20}$, relative to its own
+  reference value.
+- `smallest_eigenvalues_of_a_growing_matrix_are_accurate`: the three smallest
+  eigenvalues of the Laguerre matrix with $n = 40$, which the QL orientation
+  resolves and the reversed one does not.
+- `graded_matrices_scale_exactly_by_extreme_powers_of_two`: the most graded
+  matrix scaled by $2^{-1000}$ and $2^{800}$ gives exactly scaled eigenvalues
+  and unchanged first components.
+
 ### Moment-space boundary
 
 `verification_qmom_moment_space_boundary_<case>` (`moment_space_boundary.cpp`)
@@ -339,6 +364,7 @@ one node.
 | Weights of the speeds | as for the speeds | relative to $m_0$ | conditioning worsens with $N$; observed at most $2.6 \times 10^{-13}$ up to $N = 7$, $1.0 \times 10^{-12}$ for $N = 8$ and $2.8 \times 10^{-11}$ for $N = 9$ and 10 in the same builds |
 | Closure moment | $10^{-13}$ | relative to the reference sum of $w \lvert\text{speed}\rvert^{2N+1}$ | the errors do not grow with $N$; observed at most $1.1 \times 10^{-15}$ in the same builds |
 | GQMOM | $10^{-12}$; $10^{-11}$ for `reduction`, the gamma mixture at $N = 4$ and the lognormal mixture; $10^{-10}$ for the gamma mixture at $N = 5$; $10^{-8}$ and $10^{-4}$ for the trimodal case at $N = 6$ and 9 | positions relative to the largest $\lvert\xi\rvert$, weights relative to $m_0$ | this test's rule: the smallest power of ten at least 30 times the largest error observed in the Debug, Release, GCC 12 and GCC 16 builds: at most $1.8 \times 10^{-14}$, except $3.0 \times 10^{-14}$ for the trimodal case at $N = 3$, $2.7 \times 10^{-13}$ for `reduction`, $9.4 \times 10^{-14}$ for the lognormal mixture, $2.2 \times 10^{-13}$ and $2.4 \times 10^{-12}$ for the gamma mixture at $N = 4$ and 5, and $6.1 \times 10^{-11}$ and $3.9 \times 10^{-7}$ for the trimodal case at $N = 6$ and 9 |
+| Tridiagonal eigensolver | $10^{-12}$; $1.5 \times 10^{-13}$ for the three smallest Laguerre eigenvalues | relative to each reference value | observed at most $3.9 \times 10^{-13}$ with Apple clang and GCC 12 and 16 at -O0 and -O2; the three smallest Laguerre eigenvalues at most $4.6 \times 10^{-14}$ in the QL orientation and no better than $4.1 \times 10^{-13}$ in the reversed one |
 | Boundary, adaptive and bounds | $10^{-12}$ | absolute; the boundary sweeps relative to $\lvert m_k\rvert$ where it exceeds one | a safety bound over observed errors of $10^{-15}$ or zero |
 | Scaling and support | none | exact equality of status, node count, abscissas and weights | power-of-two scalings are exact; scalings that would leave the normal double range are skipped |
 | Failure statuses | none | exact status and message fragment | |

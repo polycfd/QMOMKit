@@ -54,8 +54,11 @@
 //     the moments m0 scale^k eta^(k^2) of the lognormal number density
 //     (eq. 27, with exp(mu) = scale and eta = exp(sigma^2 / 2)) give the Gauss
 //     rule of the Stieltjes-Wigert polynomials (eq. 28): eta = 9/8, m0 = 1 and
-//     scale 1, and eta = 5/4, m0 = 2 and scale 2, with N = 1, 2 and
-//     N_G = 10, 20;
+//     scale 1 with N_G = 10, 20, 40, and eta = 5/4, m0 = 2 and scale 2 with
+//     N_G = 10, 20, each with N = 1, 2. The nodes of eta = 9/8 at N_G = 40
+//     span eight orders of magnitude. An eigensolver accurate only relative to
+//     the largest node can leave the weights of the small nodes, which carry
+//     most of m0, in error by up to eps times that span, about 1e-7;
 //   - shifted_stieltjes_wigert: the lognormal number density with eta = 5/4,
 //     m0 = 2 and scale 2, shifted to [lower, inf) for lower = -1 and 4, with
 //     the bounds [lower, the largest double], N = 1, 2 and N_G = 20;
@@ -133,12 +136,12 @@
 //     the case allows in double precision;
 //   - 1e-8 for the trimodal case at N = 6, 6.1e-11;
 //   - 1e-10 for the gamma mixture at N = 5, 2.4e-12, and 1e-11 at N = 4,
-//     2.2e-13. A change of one ulp in their moments moves the nodes by
+//     2.1e-13. A change of one ulp in their moments moves the nodes by
 //     7.4e-12 and 1.6e-12, which the script prints;
 //   - 1e-11 for reduction (rmin_n3), 2.7e-13, and for the lognormal mixture,
-//     9.4e-14;
-//   - 1e-12 for every other case, whose largest error is 1.8e-14, except
-//     3.0e-14 for the trimodal case at N = 3.
+//     9.5e-14;
+//   - 1e-12 for every other case, whose largest error is 1.2e-14, except
+//     3.1e-14 for the trimodal case at N = 3.
 //   The moments of the result must lie within the first-order bound
 //   sum_i (dw |xi_i|^k + w_i k |xi_i|^(k-1) dxi) of the tolerance, plus
 //   gamma_{k+N} sum_i w_i |xi_i|^k for evaluating the sum in double. Weights

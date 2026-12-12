@@ -177,8 +177,12 @@ bound of the node and weight tolerances:
 - `stieltjes_wigert`: the lognormal continuation with the default bounds and
   the moments $m_0\,s^k\eta^{k^2}$ of the lognormal number density, with
   $s = e^\mu$ and $\eta = e^{\sigma^2/2}$, whose rule is the Gauss rule of the
-  Stieltjes–Wigert polynomials: $\eta = 9/8$, $m_0 = s = 1$, and
-  $\eta = 5/4$, $m_0 = s = 2$, with $N = 1, 2$ and $N_G = 10$ and 20;
+  Stieltjes–Wigert polynomials: $\eta = 9/8$, $m_0 = s = 1$, with
+  $N_G = 10$, 20 and 40, and $\eta = 5/4$, $m_0 = s = 2$, with $N_G = 10$ and
+  20, each with $N = 1, 2$. The nodes of $\eta = 9/8$ at $N_G = 40$ span eight
+  orders of magnitude. An eigensolver accurate only relative to the largest
+  node can leave the weights of the small nodes, which carry most of $m_0$, in
+  error by up to $\varepsilon$ times that span, about $10^{-7}$;
 - `shifted_stieltjes_wigert`: the density with $\eta = 5/4$ and $m_0 = s = 2$
   shifted to $[\ell, \infty)$, $\ell = -1$ and 4, with the bounds
   $[\ell, \text{DBL\_MAX}]$, $N = 1, 2$, $N_G = 20$;
@@ -230,11 +234,11 @@ eqs. 31 to 35.
 
 For the trimodal case at $N = 9$, QMOMKit's errors against the reference are
 $1.4 \times 10^{-7}$ in positions and $3.9 \times 10^{-7}$ in weights, against
-$6.1 \times 10^{-11}$ at $N = 6$ and at most $1.8 \times 10^{-14}$ in the
+$6.1 \times 10^{-11}$ at $N = 6$ and at most $1.2 \times 10^{-14}$ in the
 well-conditioned cases. A change of one ulp in its moments moves the nodes by
 $9.1 \times 10^{-7}$, so these errors are what the conditioning of the case
 allows in double precision. The same holds for the gamma mixture, whose errors
-of $2.2 \times 10^{-13}$ at $N = 4$ and $2.4 \times 10^{-12}$ at $N = 5$ lie below
+of $2.1 \times 10^{-13}$ at $N = 4$ and $2.4 \times 10^{-12}$ at $N = 5$ lie below
 the changes of $1.6 \times 10^{-12}$ and $7.4 \times 10^{-12}$ that one ulp in
 its moments causes. Weights are measured
 relative to $m_0$, so the small weights of the tails are checked only in
@@ -363,7 +367,7 @@ one node.
 | HyQMOM characteristic speeds | as for HyQMOM; $10^{-12}$ for `normal` and `boundary` | relative to the largest $\lvert\text{speed}\rvert$ of the reference | conditioning worsens with $N$; observed at most $2.5 \times 10^{-13}$ up to $N = 7$, $1.1 \times 10^{-12}$ for $N = 8$ and $6.7 \times 10^{-11}$ for $N = 9$ and 10 in the same builds; a safety bound for `normal` and `boundary`, observed $2.0 \times 10^{-16}$ |
 | Weights of the speeds | as for the speeds | relative to $m_0$ | conditioning worsens with $N$; observed at most $2.6 \times 10^{-13}$ up to $N = 7$, $1.0 \times 10^{-12}$ for $N = 8$ and $2.8 \times 10^{-11}$ for $N = 9$ and 10 in the same builds |
 | Closure moment | $10^{-13}$ | relative to the reference sum of $w \lvert\text{speed}\rvert^{2N+1}$ | the errors do not grow with $N$; observed at most $1.1 \times 10^{-15}$ in the same builds |
-| GQMOM | $10^{-12}$; $10^{-11}$ for `reduction`, the gamma mixture at $N = 4$ and the lognormal mixture; $10^{-10}$ for the gamma mixture at $N = 5$; $10^{-8}$ and $10^{-4}$ for the trimodal case at $N = 6$ and 9 | positions relative to the largest $\lvert\xi\rvert$, weights relative to $m_0$ | this test's rule: the smallest power of ten at least 30 times the largest error observed in the Debug, Release, GCC 12 and GCC 16 builds: at most $1.8 \times 10^{-14}$, except $3.0 \times 10^{-14}$ for the trimodal case at $N = 3$, $2.7 \times 10^{-13}$ for `reduction`, $9.4 \times 10^{-14}$ for the lognormal mixture, $2.2 \times 10^{-13}$ and $2.4 \times 10^{-12}$ for the gamma mixture at $N = 4$ and 5, and $6.1 \times 10^{-11}$ and $3.9 \times 10^{-7}$ for the trimodal case at $N = 6$ and 9 |
+| GQMOM | $10^{-12}$; $10^{-11}$ for `reduction`, the gamma mixture at $N = 4$ and the lognormal mixture; $10^{-10}$ for the gamma mixture at $N = 5$; $10^{-8}$ and $10^{-4}$ for the trimodal case at $N = 6$ and 9 | positions relative to the largest $\lvert\xi\rvert$, weights relative to $m_0$ | this test's rule: the smallest power of ten at least 30 times the largest error observed in the Debug, Release, GCC 12 and GCC 16 builds: at most $1.2 \times 10^{-14}$, except $3.1 \times 10^{-14}$ for the trimodal case at $N = 3$, $2.7 \times 10^{-13}$ for `reduction`, $9.5 \times 10^{-14}$ for the lognormal mixture, $2.1 \times 10^{-13}$ and $2.4 \times 10^{-12}$ for the gamma mixture at $N = 4$ and 5, and $6.1 \times 10^{-11}$ and $3.9 \times 10^{-7}$ for the trimodal case at $N = 6$ and 9 |
 | Tridiagonal eigensolver | $10^{-12}$; $1.5 \times 10^{-13}$ for the three smallest Laguerre eigenvalues | relative to each reference value | observed at most $3.9 \times 10^{-13}$ with Apple clang and GCC 12 and 16 at -O0 and -O2; the three smallest Laguerre eigenvalues at most $4.6 \times 10^{-14}$ in the QL orientation and no better than $4.1 \times 10^{-13}$ in the reversed one |
 | Boundary, adaptive and bounds | $10^{-12}$ | absolute; the boundary sweeps relative to $\lvert m_k\rvert$ where it exceeds one | a safety bound over observed errors of $10^{-15}$ or zero |
 | Scaling and support | none | exact equality of status, node count, abscissas and weights | power-of-two scalings are exact; scalings that would leave the normal double range are skipped |

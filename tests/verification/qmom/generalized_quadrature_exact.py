@@ -472,12 +472,16 @@ def cases():
     add("gamma_reduction", "outside_n3", m, 3, 9, 1, "continued", 1, 2, fixed_refused=True, continuation="gamma")
     # V11: lognormal moments with the lognormal continuation and the default
     # bounds give the Gauss rule of the Stieltjes-Wigert polynomials: eta = 9/8
-    # with m0 = 1 and scale 1, and eta = 5/4 with m0 = 2 and scale 2, N = 1, 2,
-    # N_G = 10 and 20. Their moments are exact in double.
-    for m0, scale, eta, prefix in ((F(1), F(1), F(9, 8), "eta1.125"), (F(2), F(2), F(5, 4), "eta1.25")):
+    # with m0 = 1 and scale 1, N_G = 10, 20 and 40, and eta = 5/4 with m0 = 2
+    # and scale 2, N_G = 10 and 20, each with N = 1, 2. Their moments are exact
+    # in double. The nodes of eta = 9/8 at N_G = 40 span eight orders of
+    # magnitude. A larger N_G, or eta = 5/4 at N_G = 40, puts the smallest node
+    # closer to the lower bound, relative to the largest node, than
+    # assert_inside allows.
+    for m0, scale, eta, prefix, counts in ((F(1), F(1), F(9, 8), "eta1.125", (10, 20, 40)), (F(2), F(2), F(5, 4), "eta1.25", (10, 20))):
         for n in (1, 2):
             m = exact_moments(lognormal_moments(m0, scale, eta, F(0), 2 * n + 1))
-            for N in (10, 20):
+            for N in counts:
                 add("stieltjes_wigert", f"{prefix}_n{n}_N{N}", m, n, N, 1, "continued", n, 2 * n, continuation="lognormal",
                     closed=lambda m0=m0, scale=scale, eta=eta, N=N: stieltjes_wigert(m0, scale, eta, F(0), N))
     # V12: the lognormal density with eta = 5/4, m0 = 2 and scale 2 shifted to

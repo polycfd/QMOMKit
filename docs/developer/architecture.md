@@ -64,7 +64,7 @@ path.
 | [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp) | Operator-split steps, advection and source stages, node-count transitions, batches | `phase_space_evolution.hpp` |
 | [`src/configuration.cpp`](../../src/configuration.cpp) | `.qmom` parser, loaders, `config::with_initial_moments` | `configuration.hpp` |
 | [`src/output.cpp`](../../src/output.cpp) | `MomentWriter`, `QuadratureWriter` | `output.hpp` |
-| [`src/internal/linear_algebra.cpp`](../../src/internal/linear_algebra.cpp) | Dense solve with partial pivoting, symmetric Jacobi eigensolver, condition estimate | `internal/linear_algebra.hpp` |
+| [`src/internal/linear_algebra.cpp`](../../src/internal/linear_algebra.cpp) | Dense solve with partial pivoting, symmetric Jacobi eigensolver, tridiagonal QL eigensolver, condition estimate | `internal/linear_algebra.hpp` |
 | [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) | Conditional Vandermonde systems and solver selection | `internal/vandermonde.hpp` |
 | [`src/internal/bjorck_pereyra.cpp`](../../src/internal/bjorck_pereyra.cpp), [`householder_qr.cpp`](../../src/internal/householder_qr.cpp), [`jacobi_svd.cpp`](../../src/internal/jacobi_svd.cpp) | Björck–Pereyra, pivoted QR, and SVD kernels | their headers |
 | [`src/internal/embedded_runge_kutta.cpp`](../../src/internal/embedded_runge_kutta.cpp) | Embedded tableaus and step attempts | `internal/embedded_runge_kutta.hpp` |

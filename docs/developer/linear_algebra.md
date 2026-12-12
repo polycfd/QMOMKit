@@ -3,12 +3,14 @@
 QMOMKit has no mandatory numerical backend. The few dense operations it needs
 are small internal kernels under [`src/internal/`](../../src/internal/), none
 of them public. The matrices are small. The conditional systems are
-$n\times n$, with $n$ the node count of one coordinate. The eigensolver
-diagonalizes Jacobi matrices of size $n$, of size $n+1$ for the hyperbolic
-family and of size $N_G$ for the generalized family, as well as the moment
-matrices of the realizability checks. At these sizes plain algorithms suffice,
-although the Jacobi eigensolver below costs $O(m^4)$ for a matrix of size $m$
-and the solvers $O(m^3)$. `DenseMatrix`
+$n\times n$, with $n$ the node count of one coordinate. The Jacobi eigensolver
+diagonalizes Jacobi matrices of size $n$ and of size $n+1$ for the hyperbolic
+family, as well as the moment matrices of the realizability checks. The
+tridiagonal eigensolver gives the Gauss quadrature of the Jacobi matrix of
+size $N_G$ of the generalized family. At these sizes plain algorithms suffice,
+although the Jacobi eigensolver below costs $O(m^4)$ for a matrix of size $m$,
+the tridiagonal eigensolver about $O(m^2)$ and the solvers $O(m^3)$.
+`DenseMatrix`
 ([`src/internal/linear_algebra.hpp`](../../src/internal/linear_algebra.hpp)) is
 row-major, with bounds asserted in Debug builds.
 
@@ -41,6 +43,43 @@ An exhausted budget sets `converged = false`; Wheeler then fails with
 `not_realizable` and the realizability check reports
 `numerically_indeterminate`. Eigenvalues are returned in ascending order with
 their eigenvectors as columns.
+
+## Tridiagonal eigensolver
+
+`tridiagonal_ql_eigen` in
+[`src/internal/linear_algebra.cpp`](../../src/internal/linear_algebra.cpp)
+computes the eigenvalues of a symmetric tridiagonal matrix, given by its
+diagonal $d$ and off-diagonal $e$, and the first component of each normalized
+eigenvector. The Gauss quadrature of a Jacobi matrix needs nothing else. Its
+nodes are the eigenvalues and its weights are $m_0$ times the squared first
+components [[Golub & Welsch, 1969](https://www.doi.org/10.1090/S0025-5718-69-99647-1)].
+GQMOM computes the quadrature of its continued Jacobi matrix $J_{N_G}$ this way
+([QMOM families](qmom_families.md)). The solver forms no dense matrix and
+updates only the first components, so its memory grows as $m$ and its time as
+about $m^2$.
+
+Each step is an implicit QL step with the Wilkinson shift
+[[Golub & Van Loan, 2013](https://www.doi.org/10.56021/9781421407944)],
+carried out as a QR step on the matrix in reverse order. The QL iteration
+converges first at the top of the matrix. The continued Jacobi matrices of the
+gamma and lognormal continuations grow down the diagonal, so their smallest
+entries lie at the top. Their smallest eigenvalues, and the first components of
+the eigenvectors of these eigenvalues, therefore keep their accuracy relative
+to their own size, whereas the Jacobi eigensolver is accurate only relative to
+the largest entry.
+
+The matrix is first scaled by the power of two that places its largest entry in
+$[1,2)$, and the rotations are formed from ratios of entries. Scaling the
+matrix by $2^p$ therefore scales every eigenvalue by exactly $2^p$ and leaves
+every first component unchanged. The matrix splits where
+$|e_i|\le\varepsilon\,(|d_i|+|d_{i+1}|)$, a test relative to the two diagonal
+neighbors of $e_i$, which keeps small eigenvalues accurate. The iteration stops
+after `QlOptions::max_iterations` steps on the whole matrix, default $30m$.
+Random matrices and the continued Jacobi matrices of GQMOM needed at most
+$2.61m$, and matrices graded over up to 47 orders of magnitude about $m$. An
+exhausted budget or a non-finite entry sets `converged = false`, and GQMOM then
+fails with `not_realizable`. Eigenvalues are returned in ascending order with
+the first components in the same order.
 
 ## Dense solvers
 

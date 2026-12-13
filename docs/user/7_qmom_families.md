@@ -187,8 +187,7 @@ returns $N_G$ nodes or, on the boundary, the classical $N$ nodes, and fails
 otherwise. With `gamma`, `lognormal` or `beta`, as with bounds in classical
 QMOM, nodes outside the bounds, or without them outside the interval of the
 continuation, make a fixed reconstruction fail and an adaptive one take a
-smaller $k$. Each reconstruction solves an
-eigenproblem of $N_G \times N_G$ entries, so keep $N_G$ modest.
+smaller $k$.
 
 The [`gqmom_1d_absolute_value_loss`](../../examples/gqmom_1d_absolute_value_loss/README.md)
 example evolves a number density under a loss at a rate proportional to

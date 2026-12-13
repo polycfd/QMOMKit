@@ -336,11 +336,14 @@ $N_G$ nodes in the interior and the classical $N$ nodes on the boundary.
 The normal, gamma, lognormal or beta continuation, below, gives the
 coefficients of $N_G$ nodes. The quadrature is the Gauss quadrature of
 $J_{N_G}$, with diagonal $a_0,\ldots,a_{N_G-1}$ and off-diagonal
-$\sqrt{b_1},\ldots,\sqrt{b_{N_G-1}}$, from the dense eigensolver of
-[Linear algebra](linear_algebra.md). Its memory grows as $N_G^2$ and its time
-faster. Since $N_G$ has no cap, an $N_G$ too large for the memory makes
-`compute_qmom(...)` throw `std::bad_alloc` or `std::length_error`. Before the
-eigensolve, the continued coefficients are checked as in
+$\sqrt{b_1},\ldots,\sqrt{b_{N_G-1}}$, from the tridiagonal eigensolver of
+[Linear algebra](linear_algebra.md#tridiagonal-eigensolver). The memory of
+the eigensolver grows as $N_G$ and its time as about $N_G^2$. The eigensolver
+keeps the small nodes of the gamma and lognormal continuations, whose
+continued coefficients can grow by orders of magnitude, accurate relative to
+their own size. Since $N_G$ has no cap, an $N_G$ too large for the memory
+makes `compute_qmom(...)` throw `std::bad_alloc` or `std::length_error`.
+Before the eigensolve, the continued coefficients are checked as in
 [Fixed node count](qmom.md#fixed-node-count), so an overflow gives
 `not_realizable` with the message
 `Wheeler recurrence produced non-finite values.`

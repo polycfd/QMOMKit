@@ -9,6 +9,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- GQMOM computes its quadrature with a tridiagonal QL eigensolver instead of
+  the Jacobi eigensolver. The memory of the eigensolve grows as N_G instead
+  of N_G^2 and its time as about N_G^2 instead of N_G^4. The nodes and
+  weights of every continuation change in the last digits.
+
+### Fixed
+
+- GQMOM with the `lognormal` continuation could return wrong nodes and
+  weights with a `success` status when the continued nodes spanned many orders
+  of magnitude, at a large N_G or for a wide number density. For the moments
+  of a lognormal number density with sigma = 0.67 and N = 2, the weights were
+  wrong by 3% of m0 at N_G = 40 and by 35% at N_G = 60. The tridiagonal
+  eigensolver keeps the small nodes and their weights accurate relative to
+  their own size.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

@@ -194,7 +194,7 @@ struct Recurrence
 }
 
 // The n-node Gauss rule of the leading n recurrence coefficients, with its
-// abscissas in ascending order.
+// abscissas in ascending order, computed with the Jacobi method.
 [[nodiscard]] Quadrature1D gauss_rule(const MomentSet& moments, const Recurrence& recurrence, const std::size_t n)
 {
     EigenDecomposition eigen = internal::symmetric_jacobi_eigen(make_jacobi_matrix(recurrence.a, recurrence.b, n), {});
@@ -203,6 +203,40 @@ struct Recurrence
         return one_node_result(moments, QuadratureStatus::not_realizable, "Jacobi matrix eigen solve did not converge.");
     }
     std::vector<double> weights = compute_weights(moments[0], eigen.eigenvectors);
+    if (!internal::all_finite(eigen.eigenvalues) || !internal::all_finite(weights))
+    {
+        return one_node_result(moments, QuadratureStatus::not_realizable, "Jacobi matrix diagonalization produced non-finite values.");
+    }
+    return Quadrature1D{std::move(eigen.eigenvalues), std::move(weights), QuadratureStatus::success, ""};
+}
+
+// The same rule as gauss_rule, computed with the tridiagonal QL eigensolver,
+// whose memory grows as n and whose time grows as about n^2. The continued
+// Jacobi matrices of the gamma and lognormal continuations of GQMOM can grow by
+// orders of magnitude down the diagonal, and the QL iteration keeps their small
+// nodes accurate relative to their own size.
+[[nodiscard]] Quadrature1D tridiagonal_gauss_rule(const MomentSet& moments, const Recurrence& recurrence, const std::size_t n)
+{
+    std::vector<double> diagonal(n);
+    std::vector<double> off_diagonal(n - 1);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        diagonal[i] = recurrence.a[i];
+        if (i > 0)
+        {
+            off_diagonal[i - 1] = std::sqrt(recurrence.b[i]);
+        }
+    }
+    internal::TridiagonalEigen eigen = internal::tridiagonal_ql_eigen(diagonal, off_diagonal, {});
+    if (!eigen.converged)
+    {
+        return one_node_result(moments, QuadratureStatus::not_realizable, "Jacobi matrix eigen solve did not converge.");
+    }
+    std::vector<double> weights(n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        weights[i] = moments[0] * eigen.first_components[i] * eigen.first_components[i];
+    }
     if (!internal::all_finite(eigen.eigenvalues) || !internal::all_finite(weights))
     {
         return one_node_result(moments, QuadratureStatus::not_realizable, "Jacobi matrix diagonalization produced non-finite values.");
@@ -783,7 +817,7 @@ struct GeneralizedBase
     {
         return internal::GeneralizedQuadrature{*failure, 0};
     }
-    Quadrature1D quadrature = gauss_rule(moments, continued, generalized.node_count);
+    Quadrature1D quadrature = tridiagonal_gauss_rule(moments, continued, generalized.node_count);
     const std::size_t base_node_count = quadrature.ok() ? base.k : 0;
     return internal::GeneralizedQuadrature{std::move(quadrature), base_node_count};
 }

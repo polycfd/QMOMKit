@@ -252,7 +252,7 @@ the internal QL eigensolver `tridiagonal_ql_eigen` on graded Jacobi matrices,
 whose entries grow down the diagonal as those of the gamma and lognormal
 continuations do. The script `tridiagonal_ql_graded.py` builds the
 Gauss-Laguerre matrix with $\alpha = 0$ for $n = 40$ and 101 and the
-Stieltjes-Wigert matrices of the lognormal moments (Fox, Laurent &
+Stieltjes–Wigert matrices of the lognormal moments (Fox, Laurent &
 Passalacqua, 2023, eq. 28) for $\eta = 9/8$ with $n = 101$, $\eta = 5/4$ with
 $n = 60$ and $\eta = 2$ with $n = 40$, whose diagonals span up to $10^{47}$. It
 rounds the entries to double and computes the eigenvalues and the first

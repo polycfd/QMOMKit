@@ -73,8 +73,14 @@ $[1,2)$, and the rotations are formed from ratios of entries. Scaling the
 matrix by $2^p$ therefore scales every eigenvalue by exactly $2^p$ and leaves
 every first component unchanged. The matrix splits where
 $|e_i|\le\varepsilon\,(|d_i|+|d_{i+1}|)$, a test relative to the two diagonal
-neighbors of $e_i$, which keeps small eigenvalues accurate. The iteration stops
-after `QlOptions::max_iterations` steps on the whole matrix, default $30m$.
+neighbors of $e_i$. The split keeps the small eigenvalues accurate relative to
+their own size as long as neighboring diagonal entries differ by less than a
+factor of $1/\varepsilon$. The diagonal of the continued Jacobi matrix of the
+lognormal continuation grows by a factor of about $\eta^4$ per row
+([Lognormal continuation](qmom_families.md#lognormal-continuation)), so
+neighboring entries differ by more than $1/\varepsilon$ only for $\eta$ above
+about 8000. The iteration stops after `QlOptions::max_iterations` steps on the
+whole matrix, default $30m$.
 Random matrices and the continued Jacobi matrices of GQMOM needed at most
 $2.61m$, and matrices graded over up to 47 orders of magnitude about $m$. An
 exhausted budget or a non-finite entry sets `converged = false`, and GQMOM then

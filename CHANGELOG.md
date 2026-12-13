@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-13
+
 ### Changed
 
 - GQMOM computes its quadrature with a tridiagonal QL eigensolver instead of
@@ -132,7 +134,8 @@ First public release.
   target `qmomkit_monte_carlo::qmomkit_monte_carlo`, which computes
   finite-sample reference solutions to compare QMOMKit results against.
 
-[Unreleased]: https://github.com/polycfd/QMOMKit/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/polycfd/QMOMKit/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/polycfd/QMOMKit/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/polycfd/QMOMKit/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/polycfd/QMOMKit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/polycfd/QMOMKit/releases/tag/v1.0.0

@@ -4,6 +4,7 @@
 #include "qmomkit/qmom.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <optional>
 
 namespace qmomkit::internal
@@ -38,6 +39,13 @@ namespace qmomkit::internal
 {
     return continuation == GeneralizedContinuation::gamma || continuation == GeneralizedContinuation::lognormal ||
            continuation == GeneralizedContinuation::beta;
+}
+
+// The support of a continuation that takes abscissa bounds, when none are
+// given: [0, 1] for beta, and [0, the largest double] for gamma and lognormal.
+[[nodiscard]] inline AbscissaBounds default_continuation_support(const GeneralizedContinuation continuation)
+{
+    return continuation == GeneralizedContinuation::beta ? AbscissaBounds{0.0, 1.0} : AbscissaBounds{0.0, std::numeric_limits<double>::max()};
 }
 
 // The node count, options, abscissa bounds, family and settings of the

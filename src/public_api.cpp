@@ -18,7 +18,6 @@
 
 #include <algorithm>
 #include <exception>
-#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -90,12 +89,10 @@ namespace
     {
         return QmomResult{{}, {}, QmomStatus::invalid_input, "The normal continuation of the generalized QMOM family takes no abscissa bounds."};
     }
-    const AbscissaBounds default_bounds = generalized.continuation == GeneralizedContinuation::beta
-                                              ? AbscissaBounds{0.0, 1.0}
-                                              : AbscissaBounds{0.0, std::numeric_limits<double>::max()};
+    const AbscissaBounds support = abscissa_bounds.value_or(internal::default_continuation_support(generalized.continuation));
     const internal::GeneralizedQuadrature result =
-        bounded ? internal::compute_bounded_generalized_quadrature(moments, node_count, to_wheeler_options(options), generalized,
-                                                                   abscissa_bounds.value_or(default_bounds), exact_base_node_count)
+        bounded ? internal::compute_bounded_generalized_quadrature(moments, node_count, to_wheeler_options(options), generalized, support,
+                                                                   exact_base_node_count)
                 : internal::compute_generalized_quadrature(moments, node_count, to_wheeler_options(options), generalized, exact_base_node_count);
     const Quadrature1D& quadrature = result.quadrature;
     return QmomResult{quadrature.abscissas, quadrature.weights, to_qmom_status(quadrature.status), quadrature.message, result.base_node_count};

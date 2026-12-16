@@ -73,7 +73,8 @@ struct CqmomMomentRateValidationMessages
 
 // Two hierarchies are the same when their node counts, their conditioning
 // orders and the families of their coordinates are equal, and for a
-// generalized coordinate its node count N_G and its nu. The families of a
+// generalized coordinate its node count N_G, its continuation and, with the
+// normal continuation, its nu. The families of a
 // hierarchy are empty exactly when every coordinate is classical, so families
 // of different sizes differ in a family. Every check that compares hierarchies
 // goes through this function.
@@ -96,11 +97,13 @@ struct CqmomMomentRateValidationMessages
             return false;
         }
         // The settings of the generalized family fix the quadrature of a
-        // generalized coordinate, and other families ignore them.
+        // generalized coordinate, and other families ignore them. Only the
+        // normal continuation reads nu.
         const GeneralizedOptions& lhs_options = lhs_families[dimension].generalized_options;
         const GeneralizedOptions& rhs_options = rhs_families[dimension].generalized_options;
         if (lhs_families[dimension].family == QmomFamily::generalized &&
-            (lhs_options.node_count != rhs_options.node_count || lhs_options.nu != rhs_options.nu))
+            (lhs_options.node_count != rhs_options.node_count || lhs_options.continuation != rhs_options.continuation ||
+             (lhs_options.continuation == GeneralizedContinuation::normal && lhs_options.nu != rhs_options.nu)))
         {
             return false;
         }

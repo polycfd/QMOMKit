@@ -477,10 +477,6 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
         {
             throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
         }
-        if (coordinate.generalized_options.continuation != GeneralizedContinuation::normal)
-        {
-            throw std::invalid_argument("CQMOM supports only the normal continuation of the generalized QMOM family.");
-        }
     }
     const bool all_classical = std::all_of(families.coordinates.begin(), families.coordinates.end(),
                                            [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::classical; });
@@ -1776,13 +1772,32 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
             if (family == QmomFamily::generalized)
             {
+                // As for QMOM, the gamma, lognormal and beta continuations take
+                // the abscissa bounds of the coordinate, or the default support
+                // of the continuation, and the normal continuation takes none.
+                const GeneralizedOptions& generalized_options = request.hierarchy.families().coordinates[phase_space_dimension].generalized_options;
                 requested_base_node_count = node_count_limit.base_node_count.value_or(node_count);
-                internal::GeneralizedQuadrature generalized = internal::compute_generalized_quadrature(
-                    MomentSet(std::move(moment_sequence)), requested_base_node_count, wheeler_options,
-                    request.hierarchy.families().coordinates[phase_space_dimension].generalized_options, false, coordinate_scale);
+                const MomentSet moments(std::move(moment_sequence));
+                internal::GeneralizedQuadrature generalized =
+                    internal::takes_abscissa_bounds(generalized_options.continuation)
+                        ? internal::compute_bounded_generalized_quadrature(
+                              moments, requested_base_node_count, wheeler_options, generalized_options,
+                              support_interval.value_or(internal::default_continuation_support(generalized_options.continuation)), false,
+                              coordinate_scale)
+                        : internal::compute_generalized_quadrature(moments, requested_base_node_count, wheeler_options, generalized_options, false,
+                                                                   coordinate_scale);
                 quadrature = std::move(generalized.quadrature);
                 generalized_base_node_count = generalized.base_node_count;
                 selected_node_count_ceiling = maximum_node_count;
+                // The bounds of the coordinate are reported as for a classical
+                // branch. The candidate fields describe the classical bounded
+                // selection and keep their defaults.
+                if (support_interval.has_value())
+                {
+                    branch_diagnostics.bounded_support_checked = true;
+                    branch_diagnostics.bounded_support_interval_present = true;
+                    branch_diagnostics.bounded_support_interval = *support_interval;
+                }
             }
             else if (support_interval.has_value())
             {

@@ -2079,6 +2079,38 @@ void test_recursive_adaptive_records_active_counts_in_parent_path_order()
     assert(fixed.active_branch_counts.empty());
 }
 
+void test_recursive_adaptive_records_base_node_counts()
+{
+    // A classical parent with node count 2 at the two points -1 and 1, and a
+    // hyperbolic child with node count 2. At the parent point -1 the child lies
+    // at four points, so its branch holds the three nodes of HyQMOM, whose base
+    // node count is 2. At the parent point 1 the child lies at a single point,
+    // so its branch holds one node, whose base node count is 1. The base node
+    // count of the classical parent is its number of nodes.
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::hyperbolic}));
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const std::vector<double> weights{0.1, 0.15, 0.1, 0.15, 0.5};
+    const std::vector<std::vector<double>> abscissas{{-1.0, -1.0, -1.0, -1.0, 1.0}, {-1.0, 0.0, 1.0, 2.5, 0.5}};
+    const std::vector<double> moments = raw_moments_from_terminal_quadrature(abscissas, weights, extents);
+    qmomkit::internal::RecursiveQuadratureMomentDataRequest request =
+        moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{true});
+    request.record_active_branch_counts = true;
+    const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
+    assert(result.ok());
+
+    const std::vector<qmomkit::CqmomActiveBranchCount> expected{{0, qmomkit::ConditioningPath{}, 0, 2, 2, 2},
+                                                                {1, qmomkit::ConditioningPath({0}), 1, 3, 3, 2},
+                                                                {1, qmomkit::ConditioningPath({1}), 1, 3, 1, 1}};
+    assert(result.active_branch_counts.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i)
+    {
+        assert(result.active_branch_counts[i].parent_path == expected[i].parent_path);
+        assert(result.active_branch_counts[i].configured_node_count == expected[i].configured_node_count);
+        assert(result.active_branch_counts[i].active_node_count == expected[i].active_node_count);
+        assert(result.active_branch_counts[i].base_node_count == expected[i].base_node_count);
+    }
+}
+
 void test_recursive_adaptive_validates_supplied_active_counts()
 {
     // The rule constrained by the active counts its own reconstruction
@@ -2446,6 +2478,7 @@ int main(const int argc, char** argv)
              test_recursive_adaptive_reduces_roundoff_deterministic_mixed_affine_branch},
             {"recursive_adaptive_reduces_roundoff_branch_with_bounded_support", test_recursive_adaptive_reduces_roundoff_branch_with_bounded_support},
             {"recursive_adaptive_records_active_counts_in_parent_path_order", test_recursive_adaptive_records_active_counts_in_parent_path_order},
+            {"recursive_adaptive_records_base_node_counts", test_recursive_adaptive_records_base_node_counts},
             {"recursive_adaptive_validates_supplied_active_counts", test_recursive_adaptive_validates_supplied_active_counts},
             {"recursive_reconstruction_does_not_depend_on_number_density", test_recursive_reconstruction_does_not_depend_on_number_density},
             {"recursive_bp_failure_independent_of_diagnostic_level", test_recursive_bp_failure_independent_of_diagnostic_level},

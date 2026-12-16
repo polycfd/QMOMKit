@@ -851,6 +851,14 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
     return internal::compute_conditional_quadrature(MomentSet(std::move(moments)), node_ceiling, wheeler_options, coordinate_scale);
 }
 
+// The base node count of the quadrature of a branch with returned_node_count
+// nodes, as QmomState::base_node_count() defines it: n for the n + 1 nodes of a
+// hyperbolic coordinate with node count n, and the number of nodes otherwise.
+[[nodiscard]] std::size_t branch_base_node_count(const QmomFamily family, const std::size_t node_count, const std::size_t returned_node_count)
+{
+    return family == QmomFamily::hyperbolic && returned_node_count == node_count + 1 ? node_count : returned_node_count;
+}
+
 // Checks the abscissa bounds of the coordinates. A hyperbolic coordinate takes
 // no abscissa bounds, as for QMOM.
 [[nodiscard]] bool validate_coordinate_support(const PhaseSpaceHierarchy& hierarchy, const CqmomAbscissaBounds& support, std::string& message)
@@ -1809,7 +1817,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             }
             if (wheeler_options.adaptive && request.record_active_branch_counts)
             {
-                result.active_branch_counts.push_back({level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size()});
+                result.active_branch_counts.push_back({level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size(),
+                                                       branch_base_node_count(family, node_count, quadrature.weights.size())});
             }
 
             for (std::size_t node = 0; node < quadrature.weights.size(); ++node)

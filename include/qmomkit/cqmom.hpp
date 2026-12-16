@@ -148,7 +148,11 @@ struct CqmomDiagnostics
  * `PhaseSpaceHierarchy::maximum_node_counts()`.
  * `active_node_count` is the current branch-local count observed in an
  * adaptive ragged quadrature. `parent_path` is ordered by conditioning level
- * and has length `conditioning_level`.
+ * and has length `conditioning_level`. `base_node_count` is the base node
+ * count of the branch's quadrature, as `QmomState::base_node_count()` defines
+ * it: the active node count for a `classical` coordinate, and for a
+ * `hyperbolic` coordinate with node count n, n while the branch holds its
+ * n + 1 nodes and the active node count otherwise.
  */
 struct CqmomActiveBranchCount
 {
@@ -157,6 +161,7 @@ struct CqmomActiveBranchCount
     std::size_t phase_space_dimension = 0;
     std::size_t configured_node_count = 0;
     std::size_t active_node_count = 0;
+    std::size_t base_node_count = 0;
 };
 
 /**

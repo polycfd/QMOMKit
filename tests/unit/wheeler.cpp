@@ -1329,6 +1329,66 @@ void test_coordinate_scale_moves_the_generalized_continuation_decision()
     assert(bounded_conditional.quadrature.weights[0] == 1.0 && bounded_conditional.quadrature.abscissas[0] == 2.0);
 }
 
+void test_generalized_quadrature_returns_the_classical_rule_it_continues()
+{
+    // The moments of three points lie in the interior of moment space at N = 2,
+    // so GQMOM continues the classical rule of two nodes to N_G = 6 nodes. Both
+    // functions return that classical rule as compute_quadrature(...) computes
+    // it from the same moments, bit for bit, in fixed and in adaptive mode.
+    const qmomkit::MomentSet moments = moments_of({0.5, 1.5, 3.0}, {0.25, 0.375, 0.375}, 5);
+    const qmomkit::GeneralizedOptions normal{6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::GeneralizedOptions gamma{6, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::AbscissaBounds support{0.0, std::numeric_limits<double>::max()};
+    for (const bool adaptive : {false, true})
+    {
+        qmomkit::WheelerOptions options;
+        options.adaptive = adaptive;
+        const qmomkit::Quadrature1D expected = qmomkit::compute_quadrature(moments, 2, options);
+        assert(expected.ok() && expected.weights.size() == 2);
+        for (const qmomkit::internal::GeneralizedQuadrature& continued :
+             {qmomkit::internal::compute_generalized_quadrature(moments, 2, options, normal, false),
+              qmomkit::internal::compute_bounded_generalized_quadrature(moments, 2, options, gamma, support, false)})
+        {
+            assert(continued.quadrature.ok() && continued.quadrature.weights.size() == 6 && continued.base_node_count == 2);
+            assert(continued.classical.ok());
+            assert(continued.classical.weights == expected.weights && continued.classical.abscissas == expected.abscissas);
+        }
+    }
+}
+
+void test_generalized_quadrature_without_continuation_holds_no_classical_rule()
+{
+    // The moments of two points lie on the boundary of moment space at N = 2,
+    // so the result of both functions is the classical rule of two nodes
+    // itself, and no classical rule is held besides it. Nor is one held when
+    // the bounds [0, 3.5] reject the continued rule of three interior points
+    // in fixed mode.
+    const qmomkit::MomentSet boundary = moments_of({0.5, 3.0}, {0.25, 0.75}, 5);
+    const qmomkit::GeneralizedOptions normal{6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::GeneralizedOptions gamma{6, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::AbscissaBounds support{0.0, std::numeric_limits<double>::max()};
+    for (const bool adaptive : {false, true})
+    {
+        qmomkit::WheelerOptions options;
+        options.adaptive = adaptive;
+        for (const qmomkit::internal::GeneralizedQuadrature& classical :
+             {qmomkit::internal::compute_generalized_quadrature(boundary, 2, options, normal, false),
+              qmomkit::internal::compute_bounded_generalized_quadrature(boundary, 2, options, gamma, support, false)})
+        {
+            assert(classical.quadrature.ok() && classical.quadrature.weights.size() == 2 && classical.base_node_count == 2);
+            assert(classical.classical.weights.empty() && classical.classical.abscissas.empty());
+        }
+    }
+
+    const qmomkit::MomentSet interior = moments_of({0.5, 1.5, 3.0}, {0.25, 0.375, 0.375}, 5);
+    qmomkit::WheelerOptions fixed;
+    fixed.adaptive = false;
+    const qmomkit::internal::GeneralizedQuadrature rejected =
+        qmomkit::internal::compute_bounded_generalized_quadrature(interior, 2, fixed, gamma, {0.0, 3.5}, false);
+    assert(rejected.quadrature.status == qmomkit::QuadratureStatus::not_realizable && rejected.base_node_count == 0);
+    assert(rejected.classical.weights.empty() && rejected.classical.abscissas.empty());
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -1391,5 +1451,8 @@ int main(const int argc, char** argv)
             {"hyperbolic_speed_weights_are_continuous_at_the_boundary", test_hyperbolic_speed_weights_are_continuous_at_the_boundary},
             {"coordinate_scale_moves_the_hyperbolic_boundary_decision", test_coordinate_scale_moves_the_hyperbolic_boundary_decision},
             {"coordinate_scale_moves_the_generalized_continuation_decision", test_coordinate_scale_moves_the_generalized_continuation_decision},
+            {"generalized_quadrature_returns_the_classical_rule_it_continues", test_generalized_quadrature_returns_the_classical_rule_it_continues},
+            {"generalized_quadrature_without_continuation_holds_no_classical_rule",
+             test_generalized_quadrature_without_continuation_holds_no_classical_rule},
         });
 }

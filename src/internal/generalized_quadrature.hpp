@@ -17,6 +17,10 @@ struct GeneralizedQuadrature
     // The number k of nodes of the classical quadrature on which the result
     // rests, 0 on failure.
     std::size_t base_node_count = 0;
+    // The classical quadrature of k nodes on which a continued result rests.
+    // Empty when the result is itself that classical quadrature, and on
+    // failure.
+    Quadrature1D classical;
 };
 
 /**

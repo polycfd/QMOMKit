@@ -699,7 +699,8 @@ struct HyperbolicRecurrence
 // The generalized reconstruction of m_0, ..., m_{2N}, N = node_count, up to its
 // continuation. k is the base node count found by the classical selection, 0
 // if none was found. For moments in the interior of moment space, outcome is
-// empty and recurrence holds the recurrence of m_0, ..., m_{2N}. Otherwise
+// empty, recurrence holds the recurrence of m_0, ..., m_{2N}, and classical the
+// classical k-node quadrature that the continuation rests on. Otherwise
 // outcome is the result of the reconstruction: a failure, or the classical
 // k-node quadrature of moments on the boundary or, in adaptive mode, below it.
 struct GeneralizedBase
@@ -707,6 +708,7 @@ struct GeneralizedBase
     std::optional<internal::GeneralizedQuadrature> outcome;
     Recurrence recurrence;
     std::size_t k = 0;
+    Quadrature1D classical;
 };
 
 [[nodiscard]] GeneralizedBase generalized_base(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
@@ -714,7 +716,7 @@ struct GeneralizedBase
 {
     internal::performance::record_wheeler_call();
     const auto finished = [](Quadrature1D quadrature, const std::size_t k)
-    { return GeneralizedBase{internal::GeneralizedQuadrature{std::move(quadrature), k}, {}, k}; };
+    { return GeneralizedBase{internal::GeneralizedQuadrature{std::move(quadrature), k, {}}, {}, k, {}}; };
     if (generalized.continuation == GeneralizedContinuation::normal && !std::isfinite(generalized.nu))
     {
         return finished(Quadrature1D{{}, {}, QuadratureStatus::invalid_input, "The generalized parameter nu must be finite."}, 0);
@@ -778,7 +780,7 @@ struct GeneralizedBase
     {
         return finished(std::move(classical), k);
     }
-    return GeneralizedBase{std::nullopt, std::move(recurrence), k};
+    return GeneralizedBase{std::nullopt, std::move(recurrence), k, std::move(classical)};
 }
 
 // The result of a reconstruction with exact_base_node_count whose classical
@@ -786,14 +788,15 @@ struct GeneralizedBase
 [[nodiscard]] internal::GeneralizedQuadrature fewer_base_nodes_than_requested()
 {
     return internal::GeneralizedQuadrature{
-        Quadrature1D{{}, {}, QuadratureStatus::not_realizable, "The generalized reconstruction found fewer base nodes than requested."}, 0};
+        Quadrature1D{{}, {}, QuadratureStatus::not_realizable, "The generalized reconstruction found fewer base nodes than requested."}, 0, {}};
 }
 
 // The continuation of the recurrence of a generalized base without outcome to
 // its N_G = generalized.node_count nodes. The gamma and lognormal continuations
 // read the lower bound and the beta continuation both bounds. The normal
-// continuation reads neither.
-[[nodiscard]] internal::GeneralizedQuadrature continued_generalized_quadrature(const MomentSet& moments, const GeneralizedBase& base,
+// continuation reads neither. A successful continuation moves the classical
+// quadrature of the base into its result.
+[[nodiscard]] internal::GeneralizedQuadrature continued_generalized_quadrature(const MomentSet& moments, GeneralizedBase& base,
                                                                                const GeneralizedOptions& generalized, const AbscissaBounds bounds)
 {
     // The continuation was checked before the moments were read, so
@@ -816,11 +819,14 @@ struct GeneralizedBase
     }
     if (const std::optional<Quadrature1D> failure = recurrence_failure(moments, continued, generalized.node_count))
     {
-        return internal::GeneralizedQuadrature{*failure, 0};
+        return internal::GeneralizedQuadrature{*failure, 0, {}};
     }
     Quadrature1D quadrature = tridiagonal_gauss_rule(moments, continued, generalized.node_count);
-    const std::size_t base_node_count = quadrature.ok() ? base.k : 0;
-    return internal::GeneralizedQuadrature{std::move(quadrature), base_node_count};
+    if (!quadrature.ok())
+    {
+        return internal::GeneralizedQuadrature{std::move(quadrature), 0, {}};
+    }
+    return internal::GeneralizedQuadrature{std::move(quadrature), base.k, std::move(base.classical)};
 }
 
 [[nodiscard]] Quadrature1D compute_quadrature_at_scale(const MomentSet& moments, const std::size_t max_nodes, const WheelerOptions& options,
@@ -980,7 +986,7 @@ GeneralizedQuadrature compute_bounded_generalized_quadrature(const MomentSet& mo
     if (!std::isfinite(bounds.lower) || !std::isfinite(bounds.upper) || !(bounds.lower < bounds.upper))
     {
         return GeneralizedQuadrature{
-            Quadrature1D{{}, {}, QuadratureStatus::invalid_input, "Bounded-support interval must have finite lower < upper values."}, 0};
+            Quadrature1D{{}, {}, QuadratureStatus::invalid_input, "Bounded-support interval must have finite lower < upper values."}, 0, {}};
     }
     // As for bounded classical QMOM, a reconstruction is accepted when it
     // succeeds with every node inside the bounds. Fixed mode tries node_count
@@ -1011,6 +1017,7 @@ GeneralizedQuadrature compute_bounded_generalized_quadrature(const MomentSet& mo
             quadrature.status = QuadratureStatus::not_realizable;
             quadrature.message = "Bounded-support Wheeler inversion returned nodes outside the configured interval.";
             candidate.base_node_count = 0;
+            candidate.classical = {};
         }
         count = (base.k > 0 ? base.k : count) - 1;
         if (quadrature.ok() || !options.adaptive || exact_base_node_count || count == 0)

@@ -823,6 +823,8 @@ const CqmomQuadrature& CqmomSourceContext::reconstructed_stage_quadrature() cons
         // The active counts of the state are ceilings here, as for QMOM: a
         // branch of the state may lose nodes within the stages of a source
         // step but grows only in the reconstruction after the accepted step.
+        // A generalized branch is limited in its base node count instead, not
+        // in its number of nodes, so it can hold up to N_G nodes in a stage.
         // A branch that replaces others after its parent lost nodes starts
         // from its configured maximum, as in the reconstruction after the step.
         CqmomResult quadrature = internal::compute_cqmom_internal(stage_cqmom_case, *prepared_metadata_, *active_branch_counts_);

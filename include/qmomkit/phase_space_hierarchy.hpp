@@ -102,7 +102,7 @@ public:
      * Extents for the raw moment tensor needed by recursive CQMOM: per
      * phase-space dimension, the number of moments the family of the
      * coordinate reads, 2 * node_count for `classical` and
-     * 2 * node_count + 1 for `hyperbolic`.
+     * 2 * node_count + 1 for `hyperbolic` and `generalized`.
      */
     [[nodiscard]] std::vector<std::size_t> moment_extents() const;
 

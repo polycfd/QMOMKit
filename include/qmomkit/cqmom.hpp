@@ -122,7 +122,11 @@ struct CqmomDiagnostics
     bool adaptive_branch_counts_enabled = false;
     // True when an adaptive branch accepted fewer nodes than it first tried.
     // When the abscissa bounds made the branch fall back to a smaller count,
-    // `requested_node_count` is that count.
+    // `requested_node_count` is that count. For a branch of a `generalized`
+    // coordinate, `requested_node_count` is N_G, and the flag is true when the
+    // branch does not hold the GQMOM rule of the base node count it requested,
+    // as when it holds a classical rule or a rule continued from fewer base
+    // nodes.
     bool adaptive_node_count_reduced = false;
     QmomStatus qmom_status = QmomStatus::success;
     ConditionalMomentStatus conditional_moment_status = ConditionalMomentStatus::success;

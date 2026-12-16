@@ -180,7 +180,10 @@ public:
      * reconstructed from the current SSP-RK stage with the state's active
      * branch counts as ceilings: an adaptive branch of the state may lose nodes
      * but gains none within a source step, while a branch that replaces others
-     * after its parent lost nodes starts from its configured maximum. The
+     * after its parent lost nodes starts from its configured maximum. A branch
+     * of a `generalized` coordinate rests on at most its recorded base node
+     * count instead and can hold up to the generalized node count, also when
+     * the state holds fewer nodes there. The
      * callback receives one global terminal weight and one phase-space-order
      * coordinate vector per terminal node. The coordinate reference is
      * read-only and valid only for the duration of that callback invocation.

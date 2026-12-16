@@ -1468,14 +1468,25 @@ void test_hierarchy_accepts_a_generalized_last_coordinate()
         assert_vector_equal(hierarchy.unflatten_node_index(flat_index), node_index);
     }
     assert(qmomkit::enumerate_quadrature_node_multi_indices(hierarchy).size() == 14);
+
+    // Last in conditioning order is what counts, not the phase-space
+    // dimension.
+    qmomkit::HierarchyFamilies first_dimension = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
+    first_dimension.coordinates[0].generalized_options.node_count = 7;
+    assert_vector_equal(qmomkit::PhaseSpaceHierarchy({3, 2}, {1, 0}, first_dimension).maximum_node_counts(), {7, 2});
 }
 
 void test_hierarchy_rejects_a_generalized_coordinate_that_is_not_last()
 {
-    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
-    families.coordinates[0].generalized_options.node_count = 7;
-    assert_throws_invalid_argument_with_message([&families] { (void)qmomkit::PhaseSpaceHierarchy({3, 2}, {0, 1}, families); },
-                                                "CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
+    // A generalized coordinate first in conditioning order is refused, whether
+    // it is the first or the last phase-space dimension.
+    const std::string message = "CQMOM supports generalized coordinates only as the last coordinate in conditioning order.";
+    qmomkit::HierarchyFamilies first_dimension = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
+    first_dimension.coordinates[0].generalized_options.node_count = 7;
+    assert_throws_invalid_argument_with_message([&first_dimension] { (void)qmomkit::PhaseSpaceHierarchy({3, 2}, {0, 1}, first_dimension); }, message);
+    qmomkit::HierarchyFamilies last_dimension = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
+    last_dimension.coordinates[1].generalized_options.node_count = 7;
+    assert_throws_invalid_argument_with_message([&last_dimension] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {1, 0}, last_dimension); }, message);
 }
 
 void test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count()

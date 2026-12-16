@@ -1778,14 +1778,33 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 const GeneralizedOptions& generalized_options = request.hierarchy.families().coordinates[phase_space_dimension].generalized_options;
                 requested_base_node_count = node_count_limit.base_node_count.value_or(node_count);
                 const MomentSet moments(std::move(moment_sequence));
-                internal::GeneralizedQuadrature generalized =
-                    internal::takes_abscissa_bounds(generalized_options.continuation)
-                        ? internal::compute_bounded_generalized_quadrature(
-                              moments, requested_base_node_count, wheeler_options, generalized_options,
-                              support_interval.value_or(internal::default_continuation_support(generalized_options.continuation)), false,
-                              coordinate_scale)
-                        : internal::compute_generalized_quadrature(moments, requested_base_node_count, wheeler_options, generalized_options, false,
-                                                                   coordinate_scale);
+                const auto reconstruct = [&](const std::size_t base_node_count, const bool exact_base_node_count)
+                {
+                    return internal::takes_abscissa_bounds(generalized_options.continuation)
+                               ? internal::compute_bounded_generalized_quadrature(
+                                     moments, base_node_count, wheeler_options, generalized_options,
+                                     support_interval.value_or(internal::default_continuation_support(generalized_options.continuation)),
+                                     exact_base_node_count, coordinate_scale)
+                               : internal::compute_generalized_quadrature(moments, base_node_count, wheeler_options, generalized_options,
+                                                                          exact_base_node_count, coordinate_scale);
+                };
+                internal::GeneralizedQuadrature generalized = reconstruct(requested_base_node_count, false);
+                // Where growth is allowed, the branch grows as
+                // select_post_source_qmom grows a QMOM state. It keeps a result
+                // with a smaller base node count, or with the recorded base
+                // node count and fewer nodes than recorded, and a result at
+                // base node count n. Otherwise one trial requests exactly one
+                // more base node and is kept if it gets it.
+                if (request.allow_active_branch_count_growth && wheeler_options.adaptive && node_count_limit.active_node_count.has_value() &&
+                    generalized.quadrature.ok() && generalized.base_node_count == requested_base_node_count &&
+                    generalized.quadrature.weights.size() >= *node_count_limit.active_node_count && requested_base_node_count < node_count)
+                {
+                    internal::GeneralizedQuadrature growth = reconstruct(requested_base_node_count + 1, true);
+                    if (growth.quadrature.ok() && growth.base_node_count == requested_base_node_count + 1)
+                    {
+                        generalized = std::move(growth);
+                    }
+                }
                 quadrature = std::move(generalized.quadrature);
                 generalized_base_node_count = generalized.base_node_count;
                 selected_node_count_ceiling = maximum_node_count;

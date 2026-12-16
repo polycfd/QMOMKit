@@ -1623,12 +1623,12 @@ void test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch()
 
 // The adaptive reconstruction of the moments of weighted points, with detailed
 // diagnostics and the active branch counts recorded, constrained by the given
-// active branch counts if there are any, and within the given abscissa bounds.
-qmomkit::internal::RecursiveQuadratureResult adaptive_reconstruction(const qmomkit::PhaseSpaceHierarchy& hierarchy,
-                                                                     const std::vector<std::vector<double>>& abscissas,
-                                                                     const std::vector<double>& weights,
-                                                                     std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {},
-                                                                     const qmomkit::CqmomAbscissaBounds& coordinate_support = {})
+// active branch counts if there are any, within the given abscissa bounds, and
+// with growth of the branches if allowed.
+qmomkit::internal::RecursiveQuadratureResult
+adaptive_reconstruction(const qmomkit::PhaseSpaceHierarchy& hierarchy, const std::vector<std::vector<double>>& abscissas,
+                        const std::vector<double>& weights, std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {},
+                        const qmomkit::CqmomAbscissaBounds& coordinate_support = {}, const bool allow_growth = false)
 {
     const std::vector<std::size_t> extents = hierarchy.moment_extents();
     const std::vector<double> moments = raw_moments_from_terminal_quadrature(abscissas, weights, extents);
@@ -1637,6 +1637,7 @@ qmomkit::internal::RecursiveQuadratureResult adaptive_reconstruction(const qmomk
                             qmomkit::VandermondeSolver::automatic, coordinate_support);
     request.record_active_branch_counts = true;
     request.active_branch_counts = std::move(active_branch_counts);
+    request.allow_active_branch_count_growth = allow_growth;
     return qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
 }
 
@@ -1659,10 +1660,11 @@ rounding_at_the_coordinate_scale(const qmomkit::GeneralizedContinuation continua
 // lies at 0 with weight 0.5 and at 1 and 2 with weight 5e-13 each, so the
 // two-node rule of y has a weight below rmin and the adaptive selection keeps
 // one base node. Where x = 1, y lies at 0, 1 and 2.
-qmomkit::internal::RecursiveQuadratureResult small_weight_base_reduction(std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {})
+qmomkit::internal::RecursiveQuadratureResult small_weight_base_reduction(std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {},
+                                                                         const bool allow_growth = false)
 {
     return adaptive_reconstruction(generalized_last_hierarchy(2, 5), {{-1.0, -1.0, -1.0, 1.0, 1.0, 1.0}, {0.0, 1.0, 2.0, 0.0, 1.0, 2.0}},
-                                   {0.5, 5.0e-13, 5.0e-13, 0.2, 0.15, 0.15}, std::move(active_branch_counts));
+                                   {0.5, 5.0e-13, 5.0e-13, 0.2, 0.15, 0.15}, std::move(active_branch_counts), {}, allow_growth);
 }
 
 // The number of terminal nodes of a two-dimensional quadrature under each node
@@ -1904,6 +1906,42 @@ void test_generalized_branch_requests_its_recorded_base_node_count()
     const qmomkit::internal::RecursiveQuadratureResult constrained = small_weight_base_reduction(counts);
     assert(constrained.ok() && constrained.active_branch_counts.size() == 3);
     assert(constrained.active_branch_counts[2].active_node_count == 5 && constrained.active_branch_counts[2].base_node_count == 1);
+}
+
+void test_generalized_branch_grows_one_base_node_at_a_time()
+{
+    // A generalized y with n = 3 and N_G = 7 lies at four points in each
+    // branch, so without records both branches rest on base node count 3.
+    // Where growth is allowed, a branch recorded with base node count 1 grows
+    // to 2, not to 3, and one recorded with 2 grows to 3.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_last_hierarchy(3, 7);
+    const std::vector<std::vector<double>> abscissas{{-1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0, 1.0}, {-1.0, 0.0, 1.0, 2.5, -0.5, 0.5, 1.5, 3.0}};
+    const std::vector<double> weights{0.1, 0.15, 0.15, 0.1, 0.1, 0.15, 0.15, 0.1};
+    const qmomkit::internal::RecursiveQuadratureResult unconstrained = adaptive_reconstruction(hierarchy, abscissas, weights);
+    assert(unconstrained.ok() && unconstrained.active_branch_counts.size() == 3);
+    assert(unconstrained.active_branch_counts[2].active_node_count == 7 && unconstrained.active_branch_counts[2].base_node_count == 3);
+
+    for (const std::size_t recorded_base_node_count : {std::size_t{1}, std::size_t{2}})
+    {
+        std::vector<qmomkit::CqmomActiveBranchCount> counts = unconstrained.active_branch_counts;
+        counts[2].base_node_count = recorded_base_node_count;
+        const qmomkit::internal::RecursiveQuadratureResult grown = adaptive_reconstruction(hierarchy, abscissas, weights, counts, {}, true);
+        assert(grown.ok() && grown.active_branch_counts.size() == 3);
+        assert(grown.active_branch_counts[2].active_node_count == 7);
+        assert(grown.active_branch_counts[2].base_node_count == recorded_base_node_count + 1);
+    }
+}
+
+void test_generalized_branch_keeps_its_reconstruction_when_growth_fails()
+{
+    // Where x = -1, the small weight leaves y one base node, continued to
+    // N_G = 5 nodes. With growth allowed, the trial at base node count 2 fails,
+    // and the branch keeps its reconstruction from one base node.
+    const qmomkit::internal::RecursiveQuadratureResult recorded = small_weight_base_reduction();
+    assert(recorded.ok() && recorded.active_branch_counts.size() == 3);
+    const qmomkit::internal::RecursiveQuadratureResult grown = small_weight_base_reduction(recorded.active_branch_counts, true);
+    assert(grown.ok() && grown.active_branch_counts.size() == 3);
+    assert(grown.active_branch_counts[1].active_node_count == 5 && grown.active_branch_counts[1].base_node_count == 1);
 }
 
 void test_recursive_adaptive_validates_the_base_node_counts_of_generalized_records()
@@ -2855,6 +2893,8 @@ int main(const int argc, char** argv)
             {"generalized_branch_reports_its_abscissa_bounds", test_generalized_branch_reports_its_abscissa_bounds},
             {"fixed_generalized_branch_on_the_boundary_fails", test_fixed_generalized_branch_on_the_boundary_fails},
             {"generalized_branch_requests_its_recorded_base_node_count", test_generalized_branch_requests_its_recorded_base_node_count},
+            {"generalized_branch_grows_one_base_node_at_a_time", test_generalized_branch_grows_one_base_node_at_a_time},
+            {"generalized_branch_keeps_its_reconstruction_when_growth_fails", test_generalized_branch_keeps_its_reconstruction_when_growth_fails},
             {"recursive_adaptive_validates_the_base_node_counts_of_generalized_records",
              test_recursive_adaptive_validates_the_base_node_counts_of_generalized_records},
             {"generalized_options_of_classical_coordinates_are_accepted", test_generalized_options_of_classical_coordinates_are_accepted},

@@ -1154,7 +1154,8 @@ bool has_mixture_component_sections(const ParsedFile& parsed, const std::string&
 std::vector<std::string> cqmom_explicit_allowed_keys()
 {
     return with_runtime_allowed_keys({"format_version", "phase_space.names", "phase_space.node_counts", "phase_space.conditioning_order",
-                                      "phase_space.qmom_family", "phase_space.support_lower", "phase_space.support_upper", "qmom.adaptive",
+                                      "phase_space.qmom_family", "phase_space.generalized_node_counts", "phase_space.generalized_continuation",
+                                      "phase_space.generalized_nu", "phase_space.support_lower", "phase_space.support_upper", "qmom.adaptive",
                                       "cqmom.diagnostic_level", "vandermonde.solver", "vandermonde.rcond", "moments.extents"},
                                      RealizabilitySettings::cqmom);
 }
@@ -1564,10 +1565,10 @@ std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::strin
 
 // The families of the coordinates of a CQMOM file from [phase_space]
 // qmom_family, a list with one entry per coordinate in phase-space order, each
-// classical or hyperbolic. Without the key, the families are empty, which makes
-// every coordinate classical. A list of the wrong length and an entry of
-// another name, the empty entry after a trailing comma included, are errors,
-// and give no families.
+// classical, hyperbolic or generalized. Without the key, the families are
+// empty, which makes every coordinate classical. A list of the wrong length and
+// an entry of another name, the empty entry after a trailing comma included,
+// are errors, and give no families.
 std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const std::string& source_name, const std::size_t dimensions)
 {
     const Entry* entry = find_entry(parsed, "phase_space.qmom_family");
@@ -1590,6 +1591,10 @@ std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const 
         {
             families.coordinates.push_back({QmomFamily::hyperbolic});
         }
+        else if (family == "generalized")
+        {
+            families.coordinates.push_back({QmomFamily::generalized});
+        }
         else
         {
             families.coordinates.emplace_back();
@@ -1609,7 +1614,7 @@ std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const 
     if (!known_names)
     {
         add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
-                  "phase_space.qmom_family must contain classical or hyperbolic entries.");
+                  "phase_space.qmom_family must contain classical, hyperbolic or generalized entries.");
     }
     if (!one_per_dimension || !known_names)
     {
@@ -1646,6 +1651,131 @@ void reject_generalized_keys_with_other_family(ParsedFile& parsed, const std::st
         {
             add_error(parsed, ConfigurationErrorCode::unknown_entry, source_name, entry->line,
                       "Key '" + std::string(key) + "' has no effect with 'qmom_family = " + qmom_family_name(family) + "'.");
+        }
+    }
+}
+
+// The entries of the [phase_space] list key, trimmed, with one entry per
+// phase-space dimension, or nothing after an error. A trailing comma gives an
+// empty last entry.
+std::optional<std::vector<std::string>> phase_space_list(ParsedFile& parsed, const std::string& source_name, const std::string& key,
+                                                         const Entry& entry, const std::size_t dimensions)
+{
+    std::vector<std::string> entries;
+    std::istringstream stream(entry.value);
+    std::string token;
+    while (std::getline(stream, token, ','))
+    {
+        entries.push_back(trim(token));
+    }
+    if (!entry.value.empty() && entry.value.back() == ',')
+    {
+        entries.emplace_back();
+    }
+    if (entries.size() != dimensions)
+    {
+        add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, entry.line,
+                  "phase_space." + key + " must contain one entry per phase-space dimension.");
+        return std::nullopt;
+    }
+    return entries;
+}
+
+// The settings of the generalized family of the coordinates of a CQMOM file,
+// from the [phase_space] lists generalized_node_counts,
+// generalized_continuation and generalized_nu, with one entry per coordinate
+// in phase-space order. An entry is none exactly where the coordinate does not
+// read the key: every generalized coordinate reads N_G and the continuation,
+// and one with the normal continuation also reads nu. N_G is required, the
+// continuation is normal and nu is 1 when absent. Without a generalized
+// coordinate, each of the keys is an error, since it would have no effect.
+void parse_cqmom_generalized_options(ParsedFile& parsed, const std::string& source_name, HierarchyFamilies& families)
+{
+    std::vector<CoordinateFamily>& coordinates = families.coordinates;
+    const auto is_generalized = [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::generalized; };
+    if (std::none_of(coordinates.begin(), coordinates.end(), is_generalized))
+    {
+        for (const char* const key : {"phase_space.generalized_node_counts", "phase_space.generalized_continuation", "phase_space.generalized_nu"})
+        {
+            if (const Entry* entry = find_entry(parsed, key))
+            {
+                add_error(parsed, ConfigurationErrorCode::unknown_entry, source_name, entry->line,
+                          "Key '" + std::string(key) + "' has no effect without a generalized coordinate.");
+            }
+        }
+        return;
+    }
+
+    if (const Entry* entry = find_entry(parsed, "phase_space.generalized_continuation"))
+    {
+        if (const std::optional<std::vector<std::string>> entries =
+                phase_space_list(parsed, source_name, "generalized_continuation", *entry, coordinates.size()))
+        {
+            for (std::size_t dimension = 0; dimension < coordinates.size(); ++dimension)
+            {
+                const std::string& name = (*entries)[dimension];
+                GeneralizedContinuation& continuation = coordinates[dimension].generalized_options.continuation;
+                const bool valid = !is_generalized(coordinates[dimension])
+                                       ? name == "none"
+                                       : name == "normal" || name == "gamma" || name == "lognormal" || name == "beta";
+                if (valid && name != "none")
+                {
+                    continuation = name == "gamma"       ? GeneralizedContinuation::gamma
+                                   : name == "lognormal" ? GeneralizedContinuation::lognormal
+                                   : name == "beta"      ? GeneralizedContinuation::beta
+                                                         : GeneralizedContinuation::normal;
+                }
+                if (!valid)
+                {
+                    add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
+                              "phase_space.generalized_continuation must hold normal, gamma, lognormal or beta for each generalized "
+                              "coordinate and none for every other coordinate.");
+                    break;
+                }
+            }
+        }
+    }
+
+    if (const Entry* entry = require_entry(parsed, "phase_space.generalized_node_counts", source_name))
+    {
+        if (const std::optional<std::vector<std::string>> entries =
+                phase_space_list(parsed, source_name, "generalized_node_counts", *entry, coordinates.size()))
+        {
+            for (std::size_t dimension = 0; dimension < coordinates.size(); ++dimension)
+            {
+                std::size_t node_count = 0;
+                const bool valid = !is_generalized(coordinates[dimension]) ? (*entries)[dimension] == "none"
+                                                                           : parse_size((*entries)[dimension], node_count) && node_count > 0;
+                if (!valid)
+                {
+                    add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
+                              "phase_space.generalized_node_counts must hold a positive integer for each generalized coordinate and none "
+                              "for every other coordinate.");
+                    break;
+                }
+                coordinates[dimension].generalized_options.node_count = node_count;
+            }
+        }
+    }
+
+    if (const Entry* entry = find_entry(parsed, "phase_space.generalized_nu"))
+    {
+        if (const std::optional<std::vector<std::string>> entries =
+                phase_space_list(parsed, source_name, "generalized_nu", *entry, coordinates.size()))
+        {
+            for (std::size_t dimension = 0; dimension < coordinates.size(); ++dimension)
+            {
+                GeneralizedOptions& options = coordinates[dimension].generalized_options;
+                const bool reads_nu = is_generalized(coordinates[dimension]) && options.continuation == GeneralizedContinuation::normal;
+                const bool valid = reads_nu ? parse_double((*entries)[dimension], options.nu) : (*entries)[dimension] == "none";
+                if (!valid)
+                {
+                    add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
+                              "phase_space.generalized_nu must hold a number for each generalized coordinate with the normal "
+                              "continuation and none for every other coordinate.");
+                    break;
+                }
+            }
         }
     }
 }
@@ -2365,17 +2495,33 @@ ConfigurationResult<ParsedCqmomCaseSettings> parse_cqmom_case_settings(ParsedFil
     }
     std::optional<CqmomAbscissaBounds> coordinate_support = parse_coordinate_support(parsed, source_name, node_counts.size());
     std::optional<HierarchyFamilies> families = node_counts.empty() ? std::nullopt : parse_cqmom_families(parsed, source_name, node_counts.size());
-    // HyQMOM is defined on the real line. A file reports bounds on a hyperbolic
-    // coordinate at the line of support_lower, as a QMOM file does, and
-    // compute_cqmom refuses them for a case built in code.
+    if (families.has_value())
+    {
+        parse_cqmom_generalized_options(parsed, source_name, *families);
+    }
+    // HyQMOM, and GQMOM with the normal continuation, are defined on the real
+    // line. A file reports bounds on such a coordinate at the line of
+    // support_lower, as a QMOM file does, and compute_cqmom refuses them for a
+    // case built in code.
     if (families.has_value() && coordinate_support.has_value() && !coordinate_support->empty())
     {
         for (std::size_t dimension = 0; dimension < families->coordinates.size(); ++dimension)
         {
-            if (families->coordinates[dimension].family == QmomFamily::hyperbolic && (*coordinate_support)[dimension].has_value())
+            const CoordinateFamily& coordinate = families->coordinates[dimension];
+            if (!(*coordinate_support)[dimension].has_value())
+            {
+                continue;
+            }
+            if (coordinate.family == QmomFamily::hyperbolic)
             {
                 add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.support_lower")->line,
                           "The hyperbolic QMOM family takes no abscissa bounds.");
+                break;
+            }
+            if (coordinate.family == QmomFamily::generalized && !internal::takes_abscissa_bounds(coordinate.generalized_options.continuation))
+            {
+                add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.support_lower")->line,
+                          "The normal continuation of the generalized QMOM family takes no abscissa bounds.");
                 break;
             }
         }

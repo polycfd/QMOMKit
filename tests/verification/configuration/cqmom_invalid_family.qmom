@@ -1,6 +1,6 @@
 [phase_space]
 node_counts = 1, 2
-qmom_family = classical, generalized
+qmom_family = classical, hyperbolical
 
 [moments]
 extents = 2, 5

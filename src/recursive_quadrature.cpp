@@ -4,6 +4,7 @@
 #include "internal/checked_size.hpp"
 #include "internal/coordinate_scales.hpp"
 #include "internal/cqmom_validation.hpp"
+#include "internal/generalized_quadrature.hpp"
 #include "internal/hyperbolic_quadrature.hpp"
 #include "internal/linear_algebra.hpp"
 #include "internal/numeric_utils.hpp"
@@ -446,22 +447,39 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
 // Returns the families, empty when every coordinate is classical and otherwise
 // with one entry per dimension. Empty families make every coordinate
 // classical. Families that are kept keep the settings of the generalized family
-// as given, which a classical coordinate ignores.
-[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::size_t dimensions)
+// as given, which a classical or hyperbolic coordinate ignores. A generalized
+// coordinate must be the last in the conditioning order, which has been
+// validated, and its node count N_G, which fixes its node structure, must
+// exceed its node count. The reconstruction checks nu, as for QMOM.
+[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts,
+                                                   const std::vector<std::size_t>& conditioning_order)
 {
     if (families.coordinates.empty())
     {
         return families;
     }
-    if (families.coordinates.size() != dimensions)
+    if (families.coordinates.size() != node_counts.size())
     {
         throw std::invalid_argument("Hierarchy families must be empty or contain one entry per phase-space dimension.");
     }
-    for (const CoordinateFamily& coordinate : families.coordinates)
+    for (std::size_t dimension = 0; dimension < node_counts.size(); ++dimension)
     {
-        if (coordinate.family == QmomFamily::generalized)
+        const CoordinateFamily& coordinate = families.coordinates[dimension];
+        if (coordinate.family != QmomFamily::generalized)
         {
-            throw std::invalid_argument("CQMOM supports only classical and hyperbolic coordinates.");
+            continue;
+        }
+        if (dimension != conditioning_order.back())
+        {
+            throw std::invalid_argument("CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
+        }
+        if (coordinate.generalized_options.node_count <= node_counts[dimension])
+        {
+            throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
+        }
+        if (coordinate.generalized_options.continuation != GeneralizedContinuation::normal)
+        {
+            throw std::invalid_argument("CQMOM supports only the normal continuation of the generalized QMOM family.");
         }
     }
     const bool all_classical = std::all_of(families.coordinates.begin(), families.coordinates.end(),
@@ -859,8 +877,9 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
     return family == QmomFamily::hyperbolic && returned_node_count == node_count + 1 ? node_count : returned_node_count;
 }
 
-// Checks the abscissa bounds of the coordinates. A hyperbolic coordinate takes
-// no abscissa bounds, as for QMOM.
+// Checks the abscissa bounds of the coordinates. A hyperbolic coordinate, and a
+// generalized one with the normal continuation, take no abscissa bounds, as for
+// QMOM.
 [[nodiscard]] bool validate_coordinate_support(const PhaseSpaceHierarchy& hierarchy, const CqmomAbscissaBounds& support, std::string& message)
 {
     if (support.empty())
@@ -878,9 +897,16 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
         {
             continue;
         }
-        if (internal::coordinate_family(hierarchy, dimension) == QmomFamily::hyperbolic)
+        const QmomFamily family = internal::coordinate_family(hierarchy, dimension);
+        if (family == QmomFamily::hyperbolic)
         {
             message = "The hyperbolic QMOM family takes no abscissa bounds.";
+            return false;
+        }
+        if (family == QmomFamily::generalized &&
+            !internal::takes_abscissa_bounds(hierarchy.families().coordinates[dimension].generalized_options.continuation))
+        {
+            message = "The normal continuation of the generalized QMOM family takes no abscissa bounds.";
             return false;
         }
         const AbscissaBounds interval = *support[dimension];
@@ -1142,13 +1168,13 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
 
 // The delegated constructor leaves the families and the maximum node counts
 // empty, which makes every coordinate classical. A hyperbolic coordinate with
-// node count n holds up to n + 1 nodes, and the total follows the maximum node
-// counts.
+// node count n holds up to n + 1 nodes, a generalized coordinate up to its N_G nodes,
+// and the total follows the maximum node counts.
 PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, std::vector<std::size_t> conditioning_order,
                                          HierarchyFamilies families)
     : PhaseSpaceHierarchy(std::move(node_counts), std::move(conditioning_order))
 {
-    families_ = validated_families(std::move(families), number_of_dimensions());
+    families_ = validated_families(std::move(families), node_counts_, conditioning_order_);
     if (families_.coordinates.empty())
     {
         return;
@@ -1156,9 +1182,16 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
     maximum_node_counts_ = node_counts_;
     for (std::size_t dimension = 0; dimension < number_of_dimensions(); ++dimension)
     {
-        if (families_.coordinates[dimension].family == QmomFamily::hyperbolic)
+        switch (families_.coordinates[dimension].family)
         {
+        case QmomFamily::classical:
+            break;
+        case QmomFamily::hyperbolic:
             maximum_node_counts_[dimension] = node_counts_[dimension] + 1;
+            break;
+        case QmomFamily::generalized:
+            maximum_node_counts_[dimension] = families_.coordinates[dimension].generalized_options.node_count;
+            break;
         }
     }
     total_nodes_ = product_extents(maximum_node_counts_);
@@ -1724,8 +1757,22 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             Quadrature1D quadrature;
             std::size_t selected_node_count_ceiling = node_count_limit.ceiling;
             bool support_driven_reduction = false;
+            // Set for a generalized coordinate only: the base node count its
+            // GQMOM reconstruction requested and the one its result rests on.
+            std::size_t requested_base_node_count = 0;
+            std::size_t generalized_base_node_count = 0;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
-            if (support_interval.has_value())
+            if (family == QmomFamily::generalized)
+            {
+                requested_base_node_count = node_count;
+                internal::GeneralizedQuadrature generalized = internal::compute_generalized_quadrature(
+                    MomentSet(std::move(moment_sequence)), requested_base_node_count, wheeler_options,
+                    request.hierarchy.families().coordinates[phase_space_dimension].generalized_options, false, coordinate_scale);
+                quadrature = std::move(generalized.quadrature);
+                generalized_base_node_count = generalized.base_node_count;
+                selected_node_count_ceiling = maximum_node_count;
+            }
+            else if (support_interval.has_value())
             {
                 const internal::BoundedQuadratureSelectionRequest bounded_request{
                     node_count_limit.active_node_count.value_or(node_count_limit.ceiling), maximum_node_count, node_count_limit.active_node_count,
@@ -1763,8 +1810,12 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             branch_diagnostics.requested_node_count = selected_node_count_ceiling;
             branch_diagnostics.wheeler_status = quadrature.status;
             branch_diagnostics.actual_node_count = quadrature.weights.size();
+            // A generalized branch is reduced when it did not return the GQMOM
+            // rule of the base node count it requested.
             branch_diagnostics.adaptive_node_count_reduced =
-                support_driven_reduction || (quadrature.ok() && quadrature.weights.size() < selected_node_count_ceiling);
+                family == QmomFamily::generalized
+                    ? quadrature.ok() && (generalized_base_node_count < requested_base_node_count || quadrature.weights.size() != maximum_node_count)
+                    : support_driven_reduction || (quadrature.ok() && quadrature.weights.size() < selected_node_count_ceiling);
             if (!quadrature.ok())
             {
                 branch_diagnostics.message = quadrature.message;
@@ -1817,8 +1868,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             }
             if (wheeler_options.adaptive && request.record_active_branch_counts)
             {
-                result.active_branch_counts.push_back({level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size(),
-                                                       branch_base_node_count(family, node_count, quadrature.weights.size())});
+                const std::size_t base_node_count = family == QmomFamily::generalized
+                                                        ? generalized_base_node_count
+                                                        : branch_base_node_count(family, node_count, quadrature.weights.size());
+                result.active_branch_counts.push_back(
+                    {level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size(), base_node_count});
             }
 
             for (std::size_t node = 0; node < quadrature.weights.size(); ++node)

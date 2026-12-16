@@ -150,9 +150,11 @@ struct CqmomDiagnostics
  * adaptive ragged quadrature. `parent_path` is ordered by conditioning level
  * and has length `conditioning_level`. `base_node_count` is the base node
  * count of the branch's quadrature, as `QmomState::base_node_count()` defines
- * it: the active node count for a `classical` coordinate, and for a
- * `hyperbolic` coordinate with node count n, n while the branch holds its
- * n + 1 nodes and the active node count otherwise.
+ * it. For a `classical` coordinate, it is the active node count. For a
+ * `hyperbolic` coordinate with node count n, it is n while the branch holds
+ * its n + 1 nodes, and the active node count otherwise. For a `generalized`
+ * coordinate, it is k while the branch holds N_G nodes continued from k, and
+ * the active node count otherwise.
  */
 struct CqmomActiveBranchCount
 {

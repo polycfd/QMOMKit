@@ -1403,19 +1403,6 @@ void test_hierarchy_families_of_the_wrong_length_are_rejected()
         [] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, qmomkit::HierarchyFamilies{std::vector<qmomkit::CoordinateFamily>(3)}); }, message);
 }
 
-void test_hierarchy_rejects_generalized_families()
-{
-    assert_throws_invalid_argument_with_message(
-        []
-        {
-            qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
-            families.coordinates[1].family = qmomkit::QmomFamily::generalized;
-            families.coordinates[1].generalized_options.node_count = 9;
-            (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families);
-        },
-        "CQMOM supports only classical and hyperbolic coordinates.");
-}
-
 qmomkit::HierarchyFamilies families_of(const std::vector<qmomkit::QmomFamily>& families)
 {
     qmomkit::HierarchyFamilies result{std::vector<qmomkit::CoordinateFamily>(families.size())};
@@ -1453,6 +1440,67 @@ void test_same_hierarchy_compares_families()
     assert(!qmomkit::internal::same_hierarchy(classical, hyperbolic));
     assert(qmomkit::internal::same_hierarchy(
         hyperbolic, qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::hyperbolic}))));
+}
+
+// A classical parent with node count 2 and a generalized last coordinate with
+// the normal continuation and nu = 1.
+qmomkit::PhaseSpaceHierarchy generalized_last_hierarchy(const std::size_t node_count, const std::size_t generalized_node_count)
+{
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
+    families.coordinates[1].generalized_options = {generalized_node_count, qmomkit::GeneralizedContinuation::normal, 1.0};
+    return qmomkit::PhaseSpaceHierarchy({2, node_count}, {0, 1}, families);
+}
+
+void test_hierarchy_accepts_a_generalized_last_coordinate()
+{
+    // A generalized coordinate with node count n holds up to its N_G nodes and
+    // reads 2n + 1 moments. The node count keeps its value.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_last_hierarchy(3, 7);
+
+    assert_vector_equal(hierarchy.node_counts(), {2, 3});
+    assert_vector_equal(hierarchy.maximum_node_counts(), {2, 7});
+    assert_vector_equal(hierarchy.moment_extents(), {4, 7});
+    assert(hierarchy.total_nodes() == 14);
+    for (std::size_t flat_index = 0; flat_index < hierarchy.total_nodes(); ++flat_index)
+    {
+        const qmomkit::MultiIndex node_index = qmomkit::unflatten_multi_index(flat_index, {2, 7});
+        assert(hierarchy.flatten_node_index(node_index) == flat_index);
+        assert_vector_equal(hierarchy.unflatten_node_index(flat_index), node_index);
+    }
+    assert(qmomkit::enumerate_quadrature_node_multi_indices(hierarchy).size() == 14);
+}
+
+void test_hierarchy_rejects_a_generalized_coordinate_that_is_not_last()
+{
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
+    families.coordinates[0].generalized_options.node_count = 7;
+    assert_throws_invalid_argument_with_message([&families] { (void)qmomkit::PhaseSpaceHierarchy({3, 2}, {0, 1}, families); },
+                                                "CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
+}
+
+void test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count()
+{
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
+    families.coordinates[1].generalized_options.node_count = 3;
+    assert_throws_invalid_argument_with_message([&families] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families); },
+                                                "The generalized node count of a coordinate must exceed its node count.");
+}
+
+void test_same_hierarchy_compares_the_generalized_settings()
+{
+    // N_G and nu fix the quadrature of a generalized coordinate, while a
+    // classical coordinate ignores the settings of the generalized family.
+    const auto hierarchy = [](const std::size_t generalized_node_count, const double nu, const std::size_t classical_generalized_node_count)
+    {
+        qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
+        families.coordinates[0].generalized_options.node_count = classical_generalized_node_count;
+        families.coordinates[1].generalized_options = {generalized_node_count, qmomkit::GeneralizedContinuation::normal, nu};
+        return qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families);
+    };
+    assert(qmomkit::internal::same_hierarchy(hierarchy(7, 1.0, 0), hierarchy(7, 1.0, 0)));
+    assert(!qmomkit::internal::same_hierarchy(hierarchy(7, 1.0, 0), hierarchy(8, 1.0, 0)));
+    assert(!qmomkit::internal::same_hierarchy(hierarchy(7, 1.0, 0), hierarchy(7, 2.0, 0)));
+    assert(qmomkit::internal::same_hierarchy(hierarchy(7, 1.0, 0), hierarchy(7, 1.0, 9)));
 }
 
 bool layout_contains(const qmomkit::CqmomMomentLayout& layout, const qmomkit::MultiIndex& index)
@@ -1551,6 +1599,136 @@ void test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch()
         }
     }
     assert(found_branch);
+}
+
+// The adaptive reconstruction of the moments of weighted points, with detailed
+// diagnostics and the active branch counts recorded.
+qmomkit::internal::RecursiveQuadratureResult adaptive_reconstruction(const qmomkit::PhaseSpaceHierarchy& hierarchy,
+                                                                     const std::vector<std::vector<double>>& abscissas,
+                                                                     const std::vector<double>& weights)
+{
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const std::vector<double> moments = raw_moments_from_terminal_quadrature(abscissas, weights, extents);
+    qmomkit::internal::RecursiveQuadratureMomentDataRequest request =
+        moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed);
+    request.record_active_branch_counts = true;
+    return qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
+}
+
+// A generalized y with n = 1 and N_G = 3 under x at -1 and 1. Where x = -1, y
+// lies at +-2^-24, so its conditional variance 2^-48 lies below the rounding
+// bound 100 eps m_0 s^2 of conditional moments at the coordinate scale
+// s = sqrt(2.5) of y, but far above the rounding bound of the same moments
+// taken as data. Where x = 1, y lies at 1 and 3.
+qmomkit::internal::RecursiveQuadratureResult rounding_at_the_coordinate_scale()
+{
+    const double small = std::ldexp(1.0, -24);
+    return adaptive_reconstruction(generalized_last_hierarchy(1, 3), {{-1.0, -1.0, 1.0, 1.0}, {-small, small, 1.0, 3.0}}, {0.25, 0.25, 0.25, 0.25});
+}
+
+// A generalized y with n = 2 and N_G = 5 under x at -1 and 1. Where x = -1, y
+// lies at 0 with weight 0.5 and at 1 and 2 with weight 5e-13 each, so the
+// two-node rule of y has a weight below rmin and the adaptive selection keeps
+// one base node. Where x = 1, y lies at 0, 1 and 2.
+qmomkit::internal::RecursiveQuadratureResult small_weight_base_reduction()
+{
+    return adaptive_reconstruction(generalized_last_hierarchy(2, 5), {{-1.0, -1.0, -1.0, 1.0, 1.0, 1.0}, {0.0, 1.0, 2.0, 0.0, 1.0, 2.0}},
+                                   {0.5, 5.0e-13, 5.0e-13, 0.2, 0.15, 0.15});
+}
+
+// The number of terminal nodes of a two-dimensional quadrature under each node
+// of its root.
+std::vector<std::size_t> terminal_counts_by_root_node(const qmomkit::internal::RecursiveQuadrature& quadrature, const std::size_t root_nodes)
+{
+    std::vector<std::size_t> counts(root_nodes, 0);
+    for (std::size_t terminal = 0; terminal < quadrature.terminal_paths().size(); ++terminal)
+    {
+        ++counts[quadrature.terminal_paths()[terminal].node_index_at_level(0)];
+    }
+    return counts;
+}
+
+void test_generalized_branch_inverts_at_its_coordinate_scale()
+{
+    // At its coordinate scale, the branch where x = -1 lies on the boundary and
+    // holds the one-node rule, while the branch where x = 1 holds N_G = 3
+    // nodes.
+    const qmomkit::internal::RecursiveQuadratureResult result = rounding_at_the_coordinate_scale();
+    assert(result.ok());
+    assert(terminal_counts_by_root_node(result.quadrature, 2) == std::vector<std::size_t>({1, 3}));
+}
+
+void test_one_dimensional_generalized_hierarchy_returns_the_quadrature_of_compute_qmom()
+{
+    // The root of a hierarchy inverts given moments at coordinate scale zero,
+    // so a one-dimensional generalized hierarchy returns the GQMOM quadrature
+    // of compute_qmom for the same settings, bit for bit, in fixed and in
+    // adaptive mode.
+    const qmomkit::GeneralizedOptions generalized{7, qmomkit::GeneralizedContinuation::normal, 1.0};
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized});
+    families.coordinates[0].generalized_options = generalized;
+    const qmomkit::PhaseSpaceHierarchy hierarchy({3}, {0}, families);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const std::vector<double> moments = raw_moments_from_terminal_quadrature({{-1.25, 0.5, 1.0, 2.75, 4.0}}, {0.2, 0.3, 0.1, 0.25, 0.15}, extents);
+    for (const bool adaptive : {false, true})
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+            moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{adaptive}));
+        const qmomkit::QmomResult expected = qmomkit::compute_qmom(
+            qmomkit::QmomCase{qmomkit::MomentSet(moments), 3, qmomkit::QmomOptions{adaptive}, {}, qmomkit::QmomFamily::generalized, generalized});
+        assert(result.ok() && expected.ok() && expected.weights.size() == 7);
+        assert(result.quadrature.weights() == expected.weights);
+        assert(result.quadrature.abscissas()[0] == expected.abscissas);
+    }
+}
+
+void test_generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base()
+{
+    // A generalized branch requests base node count n and up to N_G nodes. It
+    // is reduced when it holds the classical rule, as where x = -1 at the
+    // coordinate scale, or a rule continued from fewer base nodes, as where
+    // x = -1 with the small weight. The branches where x = 1 hold the rules of
+    // their requested base node counts.
+    struct Expected
+    {
+        std::size_t requested;
+        std::size_t actual;
+        bool reduced;
+    };
+    const auto check = [](const qmomkit::internal::RecursiveQuadratureResult& result, const std::vector<Expected>& expected)
+    {
+        assert(result.ok());
+        std::size_t branch = 0;
+        for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& diagnostics : result.diagnostics)
+        {
+            if (diagnostics.conditioning_level == 1)
+            {
+                assert(branch < expected.size());
+                assert(diagnostics.requested_node_count == expected[branch].requested);
+                assert(diagnostics.actual_node_count == expected[branch].actual);
+                assert(diagnostics.adaptive_node_count_reduced == expected[branch].reduced);
+                ++branch;
+            }
+        }
+        assert(branch == expected.size());
+    };
+    check(rounding_at_the_coordinate_scale(), {{3, 1, true}, {3, 3, false}});
+    check(small_weight_base_reduction(), {{5, 5, true}, {5, 5, false}});
+}
+
+void test_normal_generalized_coordinate_takes_no_abscissa_bounds()
+{
+    // As for QMOM, bounds on a generalized coordinate with the normal
+    // continuation are invalid input before any reconstruction.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_last_hierarchy(1, 3);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const std::vector<double> moments =
+        raw_moments_from_terminal_quadrature({{-1.0, -1.0, 1.0, 1.0}, {0.0, 1.0, 1.0, 3.0}}, {0.25, 0.25, 0.25, 0.25}, extents);
+    const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+        moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::none,
+                            qmomkit::VandermondeSolver::automatic, qmomkit::CqmomAbscissaBounds{std::nullopt, qmomkit::AbscissaBounds{-2.0, 3.0}}));
+    assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::invalid_input);
+    assert(result.message == "The normal continuation of the generalized QMOM family takes no abscissa bounds.");
 }
 
 void test_generalized_options_of_classical_coordinates_are_accepted()
@@ -2086,7 +2264,8 @@ void test_recursive_adaptive_records_base_node_counts()
     // at four points, so its branch holds the three nodes of HyQMOM, whose base
     // node count is 2. At the parent point 1 the child lies at a single point,
     // so its branch holds one node, whose base node count is 1. The base node
-    // count of the classical parent is its number of nodes.
+    // count of the classical parent is its number of nodes. A generalized
+    // branch records the base node count of its GQMOM rule.
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::hyperbolic}));
     const std::vector<std::size_t> extents = hierarchy.moment_extents();
     const std::vector<double> weights{0.1, 0.15, 0.1, 0.15, 0.5};
@@ -2109,6 +2288,13 @@ void test_recursive_adaptive_records_base_node_counts()
         assert(result.active_branch_counts[i].active_node_count == expected[i].active_node_count);
         assert(result.active_branch_counts[i].base_node_count == expected[i].base_node_count);
     }
+
+    // Both generalized branches hold N_G = 5 nodes, continued from the one base
+    // node the small weight leaves and from n = 2.
+    const qmomkit::internal::RecursiveQuadratureResult generalized = small_weight_base_reduction();
+    assert(generalized.ok() && generalized.active_branch_counts.size() == 3);
+    assert(generalized.active_branch_counts[1].active_node_count == 5 && generalized.active_branch_counts[1].base_node_count == 1);
+    assert(generalized.active_branch_counts[2].active_node_count == 5 && generalized.active_branch_counts[2].base_node_count == 2);
 }
 
 void test_recursive_adaptive_validates_supplied_active_counts()
@@ -2450,13 +2636,23 @@ int main(const int argc, char** argv)
             {"maximum_node_counts_of_classical_coordinates_are_the_node_counts",
              test_maximum_node_counts_of_classical_coordinates_are_the_node_counts},
             {"hierarchy_families_of_the_wrong_length_are_rejected", test_hierarchy_families_of_the_wrong_length_are_rejected},
-            {"hierarchy_rejects_generalized_families", test_hierarchy_rejects_generalized_families},
             {"hyperbolic_coordinates_hold_one_node_more", test_hyperbolic_coordinates_hold_one_node_more},
             {"same_hierarchy_compares_families", test_same_hierarchy_compares_families},
+            {"hierarchy_accepts_a_generalized_last_coordinate", test_hierarchy_accepts_a_generalized_last_coordinate},
+            {"hierarchy_rejects_a_generalized_coordinate_that_is_not_last", test_hierarchy_rejects_a_generalized_coordinate_that_is_not_last},
+            {"hierarchy_rejects_a_generalized_node_count_not_above_the_node_count",
+             test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count},
+            {"same_hierarchy_compares_the_generalized_settings", test_same_hierarchy_compares_the_generalized_settings},
             {"hyperbolic_coordinates_change_the_required_moments", test_hyperbolic_coordinates_change_the_required_moments},
             {"branch_layouts_below_a_hyperbolic_coordinate", test_branch_layouts_below_a_hyperbolic_coordinate},
             {"recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch",
              test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch},
+            {"generalized_branch_inverts_at_its_coordinate_scale", test_generalized_branch_inverts_at_its_coordinate_scale},
+            {"one_dimensional_generalized_hierarchy_returns_the_quadrature_of_compute_qmom",
+             test_one_dimensional_generalized_hierarchy_returns_the_quadrature_of_compute_qmom},
+            {"generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base",
+             test_generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base},
+            {"normal_generalized_coordinate_takes_no_abscissa_bounds", test_normal_generalized_coordinate_takes_no_abscissa_bounds},
             {"generalized_options_of_classical_coordinates_are_accepted", test_generalized_options_of_classical_coordinates_are_accepted},
             {"hierarchy_with_families_validates_node_counts_and_conditioning_order",
              test_hierarchy_with_families_validates_node_counts_and_conditioning_order},

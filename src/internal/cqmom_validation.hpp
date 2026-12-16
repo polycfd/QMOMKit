@@ -72,7 +72,8 @@ struct CqmomMomentRateValidationMessages
 }
 
 // Two hierarchies are the same when their node counts, their conditioning
-// orders and the families of their coordinates are equal. The families of a
+// orders and the families of their coordinates are equal, and for a
+// generalized coordinate its node count N_G and its nu. The families of a
 // hierarchy are empty exactly when every coordinate is classical, so families
 // of different sizes differ in a family. Every check that compares hierarchies
 // goes through this function.
@@ -91,6 +92,15 @@ struct CqmomMomentRateValidationMessages
     for (std::size_t dimension = 0; dimension < lhs_families.size(); ++dimension)
     {
         if (lhs_families[dimension].family != rhs_families[dimension].family)
+        {
+            return false;
+        }
+        // The settings of the generalized family fix the quadrature of a
+        // generalized coordinate, and other families ignore them.
+        const GeneralizedOptions& lhs_options = lhs_families[dimension].generalized_options;
+        const GeneralizedOptions& rhs_options = rhs_families[dimension].generalized_options;
+        if (lhs_families[dimension].family == QmomFamily::generalized &&
+            (lhs_options.node_count != rhs_options.node_count || lhs_options.nu != rhs_options.nu))
         {
             return false;
         }

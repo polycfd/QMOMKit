@@ -29,18 +29,18 @@ struct GeneralizedQuadrature
  * recurrence. Only the normal continuation reads nu. The gamma, lognormal and
  * beta continuations, which need their bounds, go through
  * compute_bounded_generalized_quadrature(...) instead. Adaptive mode takes the
- * classical selection of compute_quadrature(...) for N nodes, with rmin and
- * eabs, and fixed mode the classical N-node checks. The k-node quadrature found
- * is continued to N_G nodes when sigma(k, k) exceeds its rounding bound tau_k,
- * and returned as it is when sigma(k, k) is zero within tau_k. Below -tau_k,
- * fixed mode is not_realizable and adaptive mode returns the classical
- * quadrature. A non-finite sigma(k, k) or tau_k is not_realizable in fixed
- * mode. In adaptive mode, an overflowed +-inf returns the classical quadrature
- * and a NaN is not_realizable. For conditional moments, which a solve produced
- * from other moments, coordinate_scale is the scale of their coordinate. The
- * rounding bounds tau_k allow for it as compute_conditional_quadrature(...)
- * does, both in the classical selection and in the decision to continue. A
- * zero scale treats the moments as data, as QMOM does. With
+ * classical selection that compute_conditional_quadrature(...) makes for N
+ * nodes at coordinate_scale, with rmin and eabs, and fixed mode the classical
+ * N-node checks. The k-node quadrature found is continued to N_G nodes when
+ * sigma(k, k) exceeds its rounding bound tau_k, and returned as it is when
+ * sigma(k, k) is zero within tau_k. Below -tau_k, fixed mode is not_realizable
+ * and adaptive mode returns the classical quadrature. A non-finite sigma(k, k)
+ * or tau_k is not_realizable in fixed mode. In adaptive mode, an overflowed
+ * +-inf returns the classical quadrature and a NaN is not_realizable. For
+ * conditional moments, which a solve produced from other moments,
+ * coordinate_scale is the scale of their coordinate, and the rounding bounds
+ * tau_k allow for it both in the classical selection and in the decision to
+ * continue. A zero scale treats the moments as data, as QMOM does. With
  * exact_base_node_count, a reconstruction whose classical selection finds
  * 1 <= k < N base nodes is not_realizable, without a continuation.
  */

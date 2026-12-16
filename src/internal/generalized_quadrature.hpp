@@ -32,13 +32,17 @@ struct GeneralizedQuadrature
  * fixed mode is not_realizable and adaptive mode returns the classical
  * quadrature. A non-finite sigma(k, k) or tau_k is not_realizable in fixed
  * mode. In adaptive mode, an overflowed +-inf returns the classical quadrature
- * and a NaN is not_realizable. The coordinate scale is zero, as in
- * compute_quadrature(...). With exact_base_node_count, a reconstruction whose
- * classical selection finds 1 <= k < N base nodes is not_realizable, without a
- * continuation.
+ * and a NaN is not_realizable. For conditional moments, which a solve produced
+ * from other moments, coordinate_scale is the scale of their coordinate. The
+ * rounding bounds tau_k allow for it as compute_conditional_quadrature(...)
+ * does, both in the classical selection and in the decision to continue. A
+ * zero scale treats the moments as data, as QMOM does. With
+ * exact_base_node_count, a reconstruction whose classical selection finds
+ * 1 <= k < N base nodes is not_realizable, without a continuation.
  */
 [[nodiscard]] GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, std::size_t node_count, const WheelerOptions& options,
-                                                                   const GeneralizedOptions& generalized, bool exact_base_node_count);
+                                                                   const GeneralizedOptions& generalized, bool exact_base_node_count,
+                                                                   double coordinate_scale = 0.0);
 
 /**
  * compute_generalized_quadrature(...) within abscissa bounds, which give the
@@ -50,10 +54,12 @@ struct GeneralizedQuadrature
  * reconstruction, down to one node, and returns the first reconstruction
  * accepted or the last failure. With exact_base_node_count, the base node count
  * must be N: a smaller one is not continued, a rejected reconstruction is not
- * retried, and the result is not_realizable instead.
+ * retried, and the result is not_realizable instead. Every reconstruction
+ * tried uses coordinate_scale.
  */
 [[nodiscard]] GeneralizedQuadrature compute_bounded_generalized_quadrature(const MomentSet& moments, std::size_t node_count,
                                                                            const WheelerOptions& options, const GeneralizedOptions& generalized,
-                                                                           AbscissaBounds bounds, bool exact_base_node_count);
+                                                                           AbscissaBounds bounds, bool exact_base_node_count,
+                                                                           double coordinate_scale = 0.0);
 
 } // namespace qmomkit::internal

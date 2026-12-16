@@ -710,7 +710,7 @@ struct GeneralizedBase
 };
 
 [[nodiscard]] GeneralizedBase generalized_base(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
-                                               const GeneralizedOptions& generalized)
+                                               const GeneralizedOptions& generalized, const double coordinate_scale)
 {
     internal::performance::record_wheeler_call();
     const auto finished = [](Quadrature1D quadrature, const std::size_t k)
@@ -732,11 +732,12 @@ struct GeneralizedBase
         return finished(*failure, 0);
     }
 
-    // The recurrence of m_0, ..., m_{2N} at coordinate scale zero. Its first N
+    // The recurrence of m_0, ..., m_{2N} at the coordinate scale. Its first N
     // entries are those of m_0, ..., m_{2N-1}, so the classical quadrature of
-    // k <= N nodes below is the one compute_quadrature(moments, N, options)
-    // returns, and entry N adds sigma(N, N) with tau_N.
-    Recurrence recurrence = compute_recurrence(moments, (2 * node_count) + 1, 0.0);
+    // k <= N nodes below is the one compute_conditional_quadrature(moments, N,
+    // options, coordinate_scale) returns, and entry N adds sigma(N, N) with
+    // tau_N.
+    Recurrence recurrence = compute_recurrence(moments, (2 * node_count) + 1, coordinate_scale);
     Quadrature1D classical;
     if (options.adaptive)
     {
@@ -957,9 +958,10 @@ Quadrature1D compute_hyperbolic_conditional_quadrature(const MomentSet& moments,
 }
 
 GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
-                                                     const GeneralizedOptions& generalized, const bool exact_base_node_count)
+                                                     const GeneralizedOptions& generalized, const bool exact_base_node_count,
+                                                     const double coordinate_scale)
 {
-    GeneralizedBase base = generalized_base(moments, node_count, options, generalized);
+    GeneralizedBase base = generalized_base(moments, node_count, options, generalized, coordinate_scale);
     if (exact_base_node_count && base.k != 0 && base.k < node_count)
     {
         return fewer_base_nodes_than_requested();
@@ -973,7 +975,7 @@ GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, c
 
 GeneralizedQuadrature compute_bounded_generalized_quadrature(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
                                                              const GeneralizedOptions& generalized, const AbscissaBounds bounds,
-                                                             const bool exact_base_node_count)
+                                                             const bool exact_base_node_count, const double coordinate_scale)
 {
     if (!std::isfinite(bounds.lower) || !std::isfinite(bounds.upper) || !(bounds.lower < bounds.upper))
     {
@@ -992,7 +994,7 @@ GeneralizedQuadrature compute_bounded_generalized_quadrature(const MomentSet& mo
     std::size_t count = node_count;
     while (true)
     {
-        GeneralizedBase base = generalized_base(moments, count, options, generalized);
+        GeneralizedBase base = generalized_base(moments, count, options, generalized, coordinate_scale);
         if (exact_base_node_count && base.k != 0 && base.k < count)
         {
             return fewer_base_nodes_than_requested();

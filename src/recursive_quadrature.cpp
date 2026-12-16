@@ -1789,6 +1789,17 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 quadrature = std::move(generalized.quadrature);
                 generalized_base_node_count = generalized.base_node_count;
                 selected_node_count_ceiling = maximum_node_count;
+                // Fixed mode holds the N_G nodes of a generalized coordinate in
+                // every branch, as it holds the n + 1 nodes of a hyperbolic one.
+                // On the boundary of moment space, GQMOM returns its classical
+                // rule instead, so the branch fails, as a fixed hyperbolic
+                // branch fails there.
+                if (!wheeler_options.adaptive && quadrature.ok() && quadrature.weights.size() != maximum_node_count)
+                {
+                    quadrature.status = QuadratureStatus::not_realizable;
+                    quadrature.message = "The moments of a fixed generalized branch lie on the boundary of moment space, where its quadrature "
+                                         "cannot be continued to the generalized node count.";
+                }
                 // The bounds of the coordinate are reported as for a classical
                 // branch. The candidate fields describe the classical bounded
                 // selection and keep their defaults.

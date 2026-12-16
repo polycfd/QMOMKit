@@ -1775,6 +1775,72 @@ void test_generalized_branch_reports_its_abscissa_bounds()
     assert(branches == 4);
 }
 
+void test_fixed_generalized_branch_on_the_boundary_fails()
+{
+    // Fixed mode holds N_G = 6 nodes in every branch of a generalized y with
+    // n = 2. Where x = -1, y lies at exactly two points, so the moments of
+    // that branch lie on the boundary of moment space and fixed mode fails
+    // there, as for a hyperbolic branch. Adaptive mode holds the two points in
+    // that branch and, where x = 1, the GQMOM rule that compute_qmom gives for
+    // the four points of y.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_last_hierarchy(2, 6);
+    const std::vector<double> child_points{-1.0, 0.25, 1.0, 2.5};
+    const std::vector<double> child_weights{0.1, 0.15, 0.15, 0.1};
+    const std::vector<std::vector<double>> abscissas{{-1.0, -1.0, 1.0, 1.0, 1.0, 1.0}, {-0.5, 1.5, -1.0, 0.25, 1.0, 2.5}};
+    const std::vector<double> weights{0.2, 0.3, 0.1, 0.15, 0.15, 0.1};
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const std::vector<double> moments = raw_moments_from_terminal_quadrature(abscissas, weights, extents);
+    const auto reconstruction = [&hierarchy, &extents, &moments](const bool adaptive)
+    {
+        return qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+            moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{adaptive}, qmomkit::CqmomDiagnosticLevel::detailed));
+    };
+
+    const qmomkit::internal::RecursiveQuadratureResult fixed = reconstruction(false);
+    assert(fixed.status == qmomkit::internal::RecursiveQuadratureStatus::wheeler_failed);
+    assert(fixed.message == "The moments of a fixed generalized branch lie on the boundary of moment space, where its quadrature cannot be "
+                            "continued to the generalized node count.");
+    bool found_branch = false;
+    for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& diagnostics : fixed.diagnostics)
+    {
+        if (diagnostics.conditioning_level == 1 && diagnostics.path == qmomkit::ConditioningPath({0}))
+        {
+            found_branch = true;
+            assert(diagnostics.wheeler_status == qmomkit::QuadratureStatus::not_realizable);
+        }
+    }
+    assert(found_branch);
+
+    const qmomkit::internal::RecursiveQuadratureResult adaptive = reconstruction(true);
+    assert(adaptive.ok());
+    assert(terminal_counts_by_root_node(adaptive.quadrature, 2) == std::vector<std::size_t>({2, 6}));
+    const std::vector<double>& terminal_weights = adaptive.quadrature.weights();
+    const std::vector<double>& terminal_y = adaptive.quadrature.abscissas()[1];
+    assert_near(terminal_y[0], -0.5, 1.0e-12 * 2.5);
+    assert_near(terminal_y[1], 1.5, 1.0e-12 * 2.5);
+    assert_near(terminal_weights[0], 0.2, 1.0e-12);
+    assert_near(terminal_weights[1], 0.3, 1.0e-12);
+
+    std::vector<double> child_moments(5, 0.0);
+    for (std::size_t order = 0; order < child_moments.size(); ++order)
+    {
+        for (std::size_t point = 0; point < child_points.size(); ++point)
+        {
+            child_moments[order] += child_weights[point] * std::pow(child_points[point], static_cast<int>(order));
+        }
+    }
+    qmomkit::QmomCase child_case{qmomkit::MomentSet(child_moments), 2};
+    child_case.family = qmomkit::QmomFamily::generalized;
+    child_case.generalized_options = {6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::QmomResult expected = qmomkit::compute_qmom(child_case);
+    assert(expected.ok() && expected.weights.size() == 6);
+    for (std::size_t node = 0; node < 6; ++node)
+    {
+        assert_near(terminal_y[2 + node], expected.abscissas[node], 1.0e-12 * 2.5);
+        assert_near(terminal_weights[2 + node], expected.weights[node], 1.0e-12);
+    }
+}
+
 void test_generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base()
 {
     // A generalized branch requests base node count n and up to N_G nodes. It
@@ -2787,6 +2853,7 @@ int main(const int argc, char** argv)
              test_generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base},
             {"normal_generalized_coordinate_takes_no_abscissa_bounds", test_normal_generalized_coordinate_takes_no_abscissa_bounds},
             {"generalized_branch_reports_its_abscissa_bounds", test_generalized_branch_reports_its_abscissa_bounds},
+            {"fixed_generalized_branch_on_the_boundary_fails", test_fixed_generalized_branch_on_the_boundary_fails},
             {"generalized_branch_requests_its_recorded_base_node_count", test_generalized_branch_requests_its_recorded_base_node_count},
             {"recursive_adaptive_validates_the_base_node_counts_of_generalized_records",
              test_recursive_adaptive_validates_the_base_node_counts_of_generalized_records},

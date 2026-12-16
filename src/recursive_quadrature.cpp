@@ -714,10 +714,14 @@ void record_failure(internal::RecursiveQuadratureResult& result, const internal:
     return true;
 }
 
+// The node count limit of a branch, from its record if it has one. The base
+// node count of a record is read only for a generalized coordinate, whose N_G
+// nodes can rest on any base node count up to its node count.
 struct BranchNodeCountLimit
 {
     std::size_t ceiling = 0;
     std::optional<std::size_t> active_node_count;
+    std::optional<std::size_t> base_node_count;
 };
 
 [[nodiscard]] bool path_has_prefix(const ConditioningPath& path, const ConditioningPath& prefix)
@@ -755,9 +759,11 @@ struct BranchNodeCountLimit
 
 // Checks that `active_branch_counts`, sorted by parent path, hold exactly one
 // record for every branch of the topology they describe, each within the
-// configured capacity. In that order every branch follows its parent, and the
-// latest record one level up is its parent if the parent has a record at all,
-// so a single pass decides which records are reachable.
+// configured capacity. The record of a generalized coordinate also needs a base
+// node count from 1 to its node count, and either N_G nodes or the classical
+// rule of its base node count. In that order every branch follows its parent,
+// and the latest record one level up is its parent if the parent has a record
+// at all, so a single pass decides which records are reachable.
 void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const std::vector<CqmomActiveBranchCount>& active_branch_counts)
 {
     internal::performance::record_active_count_validation();
@@ -785,6 +791,12 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
         if (count.active_node_count == 0 || count.active_node_count > maximum_node_count)
         {
             throw std::invalid_argument("CQMOM active branch count metadata is outside the configured node-count capacity.");
+        }
+        if (internal::coordinate_family(hierarchy, expected_dimension) == QmomFamily::generalized &&
+            (count.base_node_count == 0 || count.base_node_count > hierarchy.node_counts()[expected_dimension] ||
+             (count.active_node_count != maximum_node_count && count.active_node_count != count.base_node_count)))
+        {
+            throw std::invalid_argument("CQMOM active branch count metadata of a generalized coordinate has an invalid base node count.");
         }
     }
     for (std::size_t index = 1; index < active_branch_counts.size(); ++index)
@@ -843,7 +855,7 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
 {
     if (active_counts == nullptr || branch_limit_invalidated(parent_path, invalidated_prefixes))
     {
-        return {maximum_node_count, std::nullopt};
+        return {maximum_node_count, std::nullopt, std::nullopt};
     }
     const auto active = std::lower_bound(active_counts->begin(), active_counts->end(), parent_path,
                                          [](const CqmomActiveBranchCount& count, const ConditioningPath& path) { return count.parent_path < path; });
@@ -851,7 +863,7 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
     {
         throw std::invalid_argument("CQMOM active branch count metadata is missing a reachable branch.");
     }
-    return {active->active_node_count, active->active_node_count};
+    return {active->active_node_count, active->active_node_count, active->base_node_count};
 }
 
 // The quadrature of a branch with at most node_ceiling nodes, for a coordinate
@@ -1712,7 +1724,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
         for (const BranchState& branch : current_branches)
         {
-            BranchNodeCountLimit node_count_limit{maximum_node_count, std::nullopt};
+            BranchNodeCountLimit node_count_limit{maximum_node_count, std::nullopt, std::nullopt};
             try
             {
                 node_count_limit =
@@ -1764,7 +1776,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
             if (family == QmomFamily::generalized)
             {
-                requested_base_node_count = node_count;
+                requested_base_node_count = node_count_limit.base_node_count.value_or(node_count);
                 internal::GeneralizedQuadrature generalized = internal::compute_generalized_quadrature(
                     MomentSet(std::move(moment_sequence)), requested_base_node_count, wheeler_options,
                     request.hierarchy.families().coordinates[phase_space_dimension].generalized_options, false, coordinate_scale);

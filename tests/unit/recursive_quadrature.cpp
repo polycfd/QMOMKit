@@ -1602,16 +1602,19 @@ void test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch()
 }
 
 // The adaptive reconstruction of the moments of weighted points, with detailed
-// diagnostics and the active branch counts recorded.
+// diagnostics and the active branch counts recorded, constrained by the given
+// active branch counts if there are any.
 qmomkit::internal::RecursiveQuadratureResult adaptive_reconstruction(const qmomkit::PhaseSpaceHierarchy& hierarchy,
                                                                      const std::vector<std::vector<double>>& abscissas,
-                                                                     const std::vector<double>& weights)
+                                                                     const std::vector<double>& weights,
+                                                                     std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {})
 {
     const std::vector<std::size_t> extents = hierarchy.moment_extents();
     const std::vector<double> moments = raw_moments_from_terminal_quadrature(abscissas, weights, extents);
     qmomkit::internal::RecursiveQuadratureMomentDataRequest request =
         moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed);
     request.record_active_branch_counts = true;
+    request.active_branch_counts = std::move(active_branch_counts);
     return qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
 }
 
@@ -1630,10 +1633,10 @@ qmomkit::internal::RecursiveQuadratureResult rounding_at_the_coordinate_scale()
 // lies at 0 with weight 0.5 and at 1 and 2 with weight 5e-13 each, so the
 // two-node rule of y has a weight below rmin and the adaptive selection keeps
 // one base node. Where x = 1, y lies at 0, 1 and 2.
-qmomkit::internal::RecursiveQuadratureResult small_weight_base_reduction()
+qmomkit::internal::RecursiveQuadratureResult small_weight_base_reduction(std::vector<qmomkit::CqmomActiveBranchCount> active_branch_counts = {})
 {
     return adaptive_reconstruction(generalized_last_hierarchy(2, 5), {{-1.0, -1.0, -1.0, 1.0, 1.0, 1.0}, {0.0, 1.0, 2.0, 0.0, 1.0, 2.0}},
-                                   {0.5, 5.0e-13, 5.0e-13, 0.2, 0.15, 0.15});
+                                   {0.5, 5.0e-13, 5.0e-13, 0.2, 0.15, 0.15}, std::move(active_branch_counts));
 }
 
 // The number of terminal nodes of a two-dimensional quadrature under each node
@@ -1729,6 +1732,46 @@ void test_normal_generalized_coordinate_takes_no_abscissa_bounds()
                             qmomkit::VandermondeSolver::automatic, qmomkit::CqmomAbscissaBounds{std::nullopt, qmomkit::AbscissaBounds{-2.0, 3.0}}));
     assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::invalid_input);
     assert(result.message == "The normal continuation of the generalized QMOM family takes no abscissa bounds.");
+}
+
+void test_generalized_branch_requests_its_recorded_base_node_count()
+{
+    // Unconstrained, the branch where x = 1 continues the rule of n = 2 base
+    // nodes. With its record set to base node count 1, it requests one base node
+    // and continues that rule to N_G = 5 nodes.
+    const qmomkit::internal::RecursiveQuadratureResult unconstrained = small_weight_base_reduction();
+    assert(unconstrained.ok() && unconstrained.active_branch_counts.size() == 3);
+    assert(unconstrained.active_branch_counts[2].base_node_count == 2);
+
+    std::vector<qmomkit::CqmomActiveBranchCount> counts = unconstrained.active_branch_counts;
+    counts[2].base_node_count = 1;
+    const qmomkit::internal::RecursiveQuadratureResult constrained = small_weight_base_reduction(counts);
+    assert(constrained.ok() && constrained.active_branch_counts.size() == 3);
+    assert(constrained.active_branch_counts[2].active_node_count == 5 && constrained.active_branch_counts[2].base_node_count == 1);
+}
+
+void test_recursive_adaptive_validates_the_base_node_counts_of_generalized_records()
+{
+    // The record of a generalized branch needs a base node count from 1 to
+    // n = 2, and either N_G = 5 nodes or the classical rule of its base node
+    // count.
+    const qmomkit::internal::RecursiveQuadratureResult recorded = small_weight_base_reduction();
+    assert(recorded.ok() && recorded.active_branch_counts.size() == 3);
+    const auto with_branch_record = [&recorded](const std::size_t active_node_count, const std::size_t base_node_count)
+    {
+        std::vector<qmomkit::CqmomActiveBranchCount> counts = recorded.active_branch_counts;
+        counts[2].active_node_count = active_node_count;
+        counts[2].base_node_count = base_node_count;
+        return small_weight_base_reduction(counts);
+    };
+    const std::string message = "CQMOM active branch count metadata of a generalized coordinate has an invalid base node count.";
+    for (const std::pair<std::size_t, std::size_t>& invalid : {std::pair<std::size_t, std::size_t>{5, 0}, {5, 3}, {3, 2}})
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result = with_branch_record(invalid.first, invalid.second);
+        assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::invalid_input);
+        assert(result.message == message);
+    }
+    assert(with_branch_record(2, 2).ok());
 }
 
 void test_generalized_options_of_classical_coordinates_are_accepted()
@@ -2653,6 +2696,9 @@ int main(const int argc, char** argv)
             {"generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base",
              test_generalized_branch_is_reduced_unless_it_holds_the_rule_of_its_requested_base},
             {"normal_generalized_coordinate_takes_no_abscissa_bounds", test_normal_generalized_coordinate_takes_no_abscissa_bounds},
+            {"generalized_branch_requests_its_recorded_base_node_count", test_generalized_branch_requests_its_recorded_base_node_count},
+            {"recursive_adaptive_validates_the_base_node_counts_of_generalized_records",
+             test_recursive_adaptive_validates_the_base_node_counts_of_generalized_records},
             {"generalized_options_of_classical_coordinates_are_accepted", test_generalized_options_of_classical_coordinates_are_accepted},
             {"hierarchy_with_families_validates_node_counts_and_conditioning_order",
              test_hierarchy_with_families_validates_node_counts_and_conditioning_order},

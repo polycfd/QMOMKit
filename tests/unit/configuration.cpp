@@ -822,6 +822,7 @@ void test_cqmom_generalized_keys_set_the_generalized_options()
         {generalized_last_lines("generalized_continuation = none, normal\ngeneralized_nu = none, 2.5\n"), qmomkit::GeneralizedContinuation::normal,
          2.5},
         {generalized_last_lines("generalized_continuation = none, gamma\n"), qmomkit::GeneralizedContinuation::gamma, 1.0},
+        {generalized_last_lines("generalized_continuation = none, lognormal\n"), qmomkit::GeneralizedContinuation::lognormal, 1.0},
     };
     for (const Case& c : cases)
     {
@@ -883,8 +884,9 @@ void test_cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_cod
 void test_cqmom_generalized_keys_take_none_exactly_where_a_coordinate_does_not_read_them()
 {
     // Each generalized key holds one entry per coordinate: a value where the
-    // coordinate reads the key, and none elsewhere. Without a generalized
-    // coordinate, the keys have no effect and are refused.
+    // coordinate reads the key, and none elsewhere. A trailing comma adds an
+    // empty entry. Without a generalized coordinate, the keys have no effect
+    // and are refused.
     const std::string node_counts = "phase_space.generalized_node_counts must hold a positive integer for each generalized coordinate and none for "
                                     "every other coordinate.";
     const std::string continuation = "phase_space.generalized_continuation must hold normal, gamma, lognormal or beta for each generalized "
@@ -896,13 +898,18 @@ void test_cqmom_generalized_keys_take_none_exactly_where_a_coordinate_does_not_r
     const std::vector<std::pair<std::string, std::string>> cases{
         {family + "generalized_node_counts = 6, 6\n", "f.qmom:4: " + node_counts},
         {family + "generalized_node_counts = none, none\n", "f.qmom:4: " + node_counts},
+        {family + "generalized_node_counts = none, 0\n", "f.qmom:4: " + node_counts},
         {family + "generalized_node_counts = 6\n", "f.qmom:4: phase_space.generalized_node_counts must contain one entry per phase-space dimension."},
         {generalized_last_lines("generalized_continuation = gamma, gamma\n"), "f.qmom:5: " + continuation},
         {generalized_last_lines("generalized_continuation = none, weibull\n"), "f.qmom:5: " + continuation},
+        {generalized_last_lines("generalized_continuation = none, gamma,\n"),
+         "f.qmom:5: phase_space.generalized_continuation must contain one entry per phase-space dimension."},
         {generalized_last_lines("generalized_nu = 2, 2\n"), "f.qmom:5: " + nu},
         {generalized_last_lines("generalized_continuation = none, gamma\ngeneralized_nu = none, 2\n"), "f.qmom:6: " + nu},
         {"qmom_family = classical, hyperbolic\ngeneralized_node_counts = none, 6\n",
          "f.qmom:4: Key 'phase_space.generalized_node_counts' has no effect without a generalized coordinate."},
+        {"generalized_continuation = none, normal\n",
+         "f.qmom:3: Key 'phase_space.generalized_continuation' has no effect without a generalized coordinate."},
         {"generalized_nu = none, 1\n", "f.qmom:3: Key 'phase_space.generalized_nu' has no effect without a generalized coordinate."},
     };
     for (const auto& [lines, message] : cases)

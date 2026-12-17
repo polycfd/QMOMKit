@@ -1700,8 +1700,8 @@ void test_one_dimensional_generalized_hierarchy_returns_the_quadrature_of_comput
     // The root of a hierarchy inverts given moments at coordinate scale zero,
     // so a one-dimensional generalized hierarchy returns the GQMOM quadrature
     // of compute_qmom for the same settings, bit for bit, in fixed and in
-    // adaptive mode. The cases are the normal continuation, gamma and beta on
-    // given bounds, and lognormal on its default support.
+    // adaptive mode. The cases are the normal continuation, gamma on given
+    // bounds, and lognormal and beta on their default supports.
     struct Case
     {
         qmomkit::GeneralizedOptions generalized;
@@ -1713,7 +1713,7 @@ void test_one_dimensional_generalized_hierarchy_returns_the_quadrature_of_comput
         {{7, qmomkit::GeneralizedContinuation::normal, 1.0}, std::nullopt, {-1.25, 0.5, 1.0, 2.75, 4.0}},
         {{7, qmomkit::GeneralizedContinuation::gamma, 1.0}, qmomkit::AbscissaBounds{0.125, std::numeric_limits<double>::max()}, positive},
         {{7, qmomkit::GeneralizedContinuation::lognormal, 1.0}, std::nullopt, positive},
-        {{7, qmomkit::GeneralizedContinuation::beta, 1.0}, qmomkit::AbscissaBounds{0.0, 8.0}, positive}};
+        {{7, qmomkit::GeneralizedContinuation::beta, 1.0}, std::nullopt, {0.125, 0.25, 0.5, 0.75, 0.875}}};
     for (const Case& test_case : cases)
     {
         qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized});

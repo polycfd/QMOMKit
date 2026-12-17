@@ -1454,7 +1454,7 @@ generalized_last_hierarchy(const std::size_t node_count, const std::size_t gener
     return qmomkit::PhaseSpaceHierarchy({2, node_count}, {0, 1}, families);
 }
 
-void test_hierarchy_accepts_a_generalized_last_coordinate()
+void test_hierarchy_accepts_a_generalized_coordinate()
 {
     // A generalized coordinate with node count n holds up to its N_G nodes and
     // reads 2n + 1 moments. The node count keeps its value.
@@ -1472,24 +1472,108 @@ void test_hierarchy_accepts_a_generalized_last_coordinate()
     }
     assert(qmomkit::enumerate_quadrature_node_multi_indices(hierarchy).size() == 14);
 
-    // Last in conditioning order is what counts, not the phase-space
-    // dimension.
+    // The coordinate holds its N_G nodes anywhere in the conditioning order:
+    // last in conditioning order as the first phase-space dimension, first in
+    // conditioning order, and in the middle of three coordinates.
     qmomkit::HierarchyFamilies first_dimension = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
     first_dimension.coordinates[0].generalized_options.node_count = 7;
     assert_vector_equal(qmomkit::PhaseSpaceHierarchy({3, 2}, {1, 0}, first_dimension).maximum_node_counts(), {7, 2});
+    assert_vector_equal(qmomkit::PhaseSpaceHierarchy({3, 2}, {0, 1}, first_dimension).maximum_node_counts(), {7, 2});
+    qmomkit::HierarchyFamilies middle =
+        families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::hyperbolic});
+    middle.coordinates[1].generalized_options.node_count = 6;
+    const qmomkit::PhaseSpaceHierarchy middle_hierarchy({2, 2, 2}, {0, 1, 2}, middle);
+    assert_vector_equal(middle_hierarchy.maximum_node_counts(), {2, 6, 3});
+    assert(middle_hierarchy.total_nodes() == 36);
 }
 
-void test_hierarchy_rejects_a_generalized_coordinate_that_is_not_last()
+// A hierarchy whose first coordinate, x, is generalized with node count 2 and
+// N_G = 6 and the normal continuation, and whose second coordinate, y, is
+// classical with node count 2.
+qmomkit::PhaseSpaceHierarchy generalized_parent_hierarchy()
 {
-    // A generalized coordinate first in conditioning order is refused, whether
-    // it is the first or the last phase-space dimension.
-    const std::string message = "CQMOM supports generalized coordinates only as the last coordinate in conditioning order.";
-    qmomkit::HierarchyFamilies first_dimension = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
-    first_dimension.coordinates[0].generalized_options.node_count = 7;
-    assert_throws_invalid_argument_with_message([&first_dimension] { (void)qmomkit::PhaseSpaceHierarchy({3, 2}, {0, 1}, first_dimension); }, message);
-    qmomkit::HierarchyFamilies last_dimension = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
-    last_dimension.coordinates[1].generalized_options.node_count = 7;
-    assert_throws_invalid_argument_with_message([&last_dimension] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {1, 0}, last_dimension); }, message);
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
+    families.coordinates[0].generalized_options.node_count = 6;
+    return qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families);
+}
+
+void test_generalized_parent_layout_holds_the_parent_orders_below_its_node_count()
+{
+    // GCQMOM uses the joint moments of classical CQMOM, so the mixed moments of
+    // a generalized parent with node count 2 have the parent orders 0 and 1,
+    // not those below N_G = 6. The layout holds the S_0 = 5 moments of x and
+    // 2 (S_1 - 1) = 6 mixed moments, as the formula of docs/developer/cqmom.md
+    // gives with 2 parent orders.
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(generalized_parent_hierarchy());
+    assert(layout.required_indices.size() == 11);
+    std::size_t mixed = 0;
+    for (const qmomkit::MultiIndexView index : layout.required_indices)
+    {
+        if (index[1] > 0)
+        {
+            assert(index[0] < 2);
+            ++mixed;
+        }
+    }
+    assert(mixed == 6);
+}
+
+void test_generalized_parent_has_child_cases_for_one_to_its_node_count()
+{
+    // The children of a generalized parent are solved with at most its node
+    // count of parent orders: one to two in adaptive mode, and two only in
+    // fixed mode.
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(generalized_parent_hierarchy());
+    const std::shared_ptr<const qmomkit::internal::PreparedCqmomMetadata> adaptive = qmomkit::internal::create_prepared_cqmom_metadata(layout, true);
+    const std::vector<qmomkit::internal::BranchMomentChildLayout>& adaptive_cases = adaptive->root_branch_layout->child_layouts_by_parent_node_count;
+    assert(adaptive_cases.size() == 3 && adaptive_cases[1].parent_node_count == 1 && adaptive_cases[2].parent_node_count == 2);
+    const std::shared_ptr<const qmomkit::internal::PreparedCqmomMetadata> fixed = qmomkit::internal::create_prepared_cqmom_metadata(layout, false);
+    const std::vector<qmomkit::internal::BranchMomentChildLayout>& fixed_cases = fixed->root_branch_layout->child_layouts_by_parent_node_count;
+    assert(fixed_cases.size() == 3 && fixed_cases[1].parent_node_count == 0 && fixed_cases[2].parent_node_count == 2);
+}
+
+void test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve()
+{
+    // In adaptive mode with the Bjorck-Pereyra solver requested, a generalized
+    // parent at four points holds the continued GQMOM quadrature of 6 nodes,
+    // whose 6 children come from the GCQMOM solve: the branch keeps the
+    // requested solver, reports the pivoted QR as the selected one, and carries
+    // the detailed diagnostics of the solve. At two points, on the boundary,
+    // the parent holds its classical quadrature of 2 nodes, whose 2 children
+    // come from the requested Vandermonde solver.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_parent_hierarchy();
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    struct Case
+    {
+        std::vector<std::vector<double>> abscissas;
+        std::vector<double> weights;
+        std::size_t children;
+        qmomkit::VandermondeSolver selected_solver;
+    };
+    const std::vector<Case> cases{
+        {{{-1.0, -1.0, -0.5, -0.5, 0.5, 0.5, 1.25, 1.25}, {0.5, 1.0, 0.25, 1.5, 0.75, 1.25, 1.0, 2.0}},
+         {0.1, 0.15, 0.1, 0.1, 0.15, 0.1, 0.15, 0.15},
+         6,
+         qmomkit::VandermondeSolver::pivoted_qr},
+        {{{-1.0, -1.0, 0.5, 0.5}, {0.5, 1.0, 0.75, 1.25}}, {0.25, 0.25, 0.3, 0.2}, 2, qmomkit::VandermondeSolver::bjorck_pereyra},
+    };
+    for (const Case& c : cases)
+    {
+        const std::vector<double> moments = raw_moments_from_terminal_quadrature(c.abscissas, c.weights, extents);
+        const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+            moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed,
+                                qmomkit::VandermondeSolver::bjorck_pereyra));
+        assert(result.ok());
+        const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& root = result.diagnostics.front();
+        assert(root.conditioning_level == 0 && root.actual_node_count == c.children);
+        assert(root.conditional_moment_status == qmomkit::ConditionalMomentStatus::success);
+        assert(root.conditional_moment_diagnostics.residual_norm.has_value() && root.conditional_moment_diagnostics.condition_estimate.has_value());
+        assert(root.conditional_vandermonde_requested_solver == qmomkit::VandermondeSolver::bjorck_pereyra);
+        assert(root.conditional_vandermonde_selected_solver == c.selected_solver);
+        assert(static_cast<std::size_t>(std::count_if(result.diagnostics.begin(), result.diagnostics.end(),
+                                                      [](const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record)
+                                                      { return record.conditioning_level == 1; })) == c.children);
+    }
 }
 
 void test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count()
@@ -3090,8 +3174,12 @@ int main(const int argc, char** argv)
             {"hierarchy_families_of_the_wrong_length_are_rejected", test_hierarchy_families_of_the_wrong_length_are_rejected},
             {"hyperbolic_coordinates_hold_one_node_more", test_hyperbolic_coordinates_hold_one_node_more},
             {"same_hierarchy_compares_families", test_same_hierarchy_compares_families},
-            {"hierarchy_accepts_a_generalized_last_coordinate", test_hierarchy_accepts_a_generalized_last_coordinate},
-            {"hierarchy_rejects_a_generalized_coordinate_that_is_not_last", test_hierarchy_rejects_a_generalized_coordinate_that_is_not_last},
+            {"hierarchy_accepts_a_generalized_coordinate", test_hierarchy_accepts_a_generalized_coordinate},
+            {"generalized_parent_layout_holds_the_parent_orders_below_its_node_count",
+             test_generalized_parent_layout_holds_the_parent_orders_below_its_node_count},
+            {"generalized_parent_has_child_cases_for_one_to_its_node_count", test_generalized_parent_has_child_cases_for_one_to_its_node_count},
+            {"children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve",
+             test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve},
             {"hierarchy_rejects_a_generalized_node_count_not_above_the_node_count",
              test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count},
             {"same_hierarchy_compares_the_generalized_settings", test_same_hierarchy_compares_the_generalized_settings},

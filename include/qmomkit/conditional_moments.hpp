@@ -11,7 +11,9 @@ namespace qmomkit
  * Reconstruction reports the status of each conditioning branch through
  * `CqmomDiagnostics::conditional_moment_status`. `invalid_input` covers a
  * malformed branch slice or parent quadrature; `singular_system` means the
- * weighted Vandermonde solve for that branch failed.
+ * weighted Vandermonde solve for that branch failed. For a branch of a
+ * `generalized` coordinate that holds a continued GQMOM quadrature,
+ * `singular_system` means that the GCQMOM solve for its children failed.
  */
 enum class ConditionalMomentStatus
 {
@@ -30,7 +32,10 @@ enum class ConditionalMomentStatus
  * `conditioning_warning_threshold` is compared against the condition estimate,
  * so it has an effect only where the estimate is computed.
  * `moore_penrose_rcond` is the truncation cutoff used by
- * `VandermondeSolver::moore_penrose` and is ignored by the other solvers.
+ * `VandermondeSolver::moore_penrose` and is ignored by the other solvers. The
+ * GCQMOM solve for the children of a continued generalized branch reads
+ * `singular_tolerance` only as the pivot tolerance of its condition estimate,
+ * and `conditioning_warning_threshold`.
  *
  * `singular_tolerance` and `conditioning_warning_threshold` must be finite and
  * positive, and `moore_penrose_rcond` must be finite and in `[0, 1)`. A case
@@ -55,7 +60,12 @@ struct ConditionalMomentOptions
  * right-hand side. Neither depends on the number density, nor on a change of
  * the unit of the parent coordinate by a power of two; another change of unit
  * changes the condition estimate by less than a factor 2^(n-1) for n parent
- * nodes.
+ * nodes. For the children of a branch of a `generalized` coordinate that holds
+ * a continued GQMOM quadrature, both values describe the scaled GCQMOM system
+ * instead: the matrix of its hat functions with each column divided by its
+ * first entry and each row p divided by 2^(e p), where 2^e is the power of two
+ * above the largest |node|. Neither value depends on the number density nor on
+ * a change of the unit of the parent coordinate by a power of two.
  *
  * Every member is populated only at `CqmomDiagnosticLevel::detailed`, because
  * the condition estimate costs a full inverse of the conditional Vandermonde

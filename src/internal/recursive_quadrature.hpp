@@ -30,7 +30,10 @@ struct BranchMomentLayout;
 
 struct BranchMomentChildLayout
 {
-    // Layout case used when the current branch has this many parent nodes.
+    // Layout case used when the current branch solves for its children with
+    // this many parent orders. That is its number of nodes, except for a branch
+    // of a generalized coordinate that holds a continued GQMOM quadrature,
+    // whose GCQMOM solve uses its base node count.
     std::size_t parent_node_count = 0;
     // RHS columns assembled from the parent slice to recover child moments.
     std::vector<BranchMomentRhsColumn> rhs_columns;

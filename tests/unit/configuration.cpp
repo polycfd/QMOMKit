@@ -841,19 +841,24 @@ void test_cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_cod
 {
     // The case of a file and the case built in code from the same moments
     // agree bit for bit in their quadrature and their initial state, with the
-    // normal continuation and nu = 2, and with the beta continuation on the
-    // bounds [-3, 3].
+    // normal continuation and nu = 2, with the beta continuation on the bounds
+    // [-3, 3], and with the generalized coordinate first in conditioning order,
+    // where its eight distinct values give a continued GQMOM quadrature whose
+    // children come from the GCQMOM solve.
     struct Case
     {
         std::string lines;
         qmomkit::GeneralizedOptions options;
         std::optional<qmomkit::AbscissaBounds> bounds;
+        std::vector<std::size_t> conditioning_order;
     };
     const std::vector<Case> cases{
-        {generalized_last_lines("generalized_nu = none, 2\n"), {6, qmomkit::GeneralizedContinuation::normal, 2.0}, std::nullopt},
+        {generalized_last_lines("generalized_nu = none, 2\n"), {6, qmomkit::GeneralizedContinuation::normal, 2.0}, std::nullopt, {0, 1}},
         {generalized_last_lines("generalized_continuation = none, beta\nsupport_lower = none, -3\nsupport_upper = none, 3\n"),
          {6, qmomkit::GeneralizedContinuation::beta, 1.0},
-         qmomkit::AbscissaBounds{-3.0, 3.0}},
+         qmomkit::AbscissaBounds{-3.0, 3.0},
+         {0, 1}},
+        {generalized_last_lines("conditioning_order = 1, 0\n"), {6, qmomkit::GeneralizedContinuation::normal, 1.0}, std::nullopt, {1, 0}},
     };
     const qmomkit::RawMomentTensor tensor = hyperbolic_last_tensor();
     for (const Case& c : cases)
@@ -862,7 +867,7 @@ void test_cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_cod
         assert(configured.ok());
         qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
         families.coordinates[1] = {qmomkit::QmomFamily::generalized, c.options};
-        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, c.conditioning_order, families);
         qmomkit::CqmomCase built{qmomkit::extract_cqmom_moments(tensor, qmomkit::create_cqmom_moment_layout(hierarchy))};
         if (c.bounds.has_value())
         {
@@ -933,15 +938,6 @@ void test_cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_fi
     const auto bounded = qmomkit::config::parse_cqmom(
         cqmom_file_with_tensor(generalized_last_lines("support_lower = none, -5\nsupport_upper = none, 5\n"), hyperbolic_last_tensor()), "f.qmom");
     assert(bounded.error() == "f.qmom:5: The normal continuation of the generalized QMOM family takes no abscissa bounds.");
-}
-
-void test_cqmom_generalized_coordinate_must_be_last_in_a_file()
-{
-    // The hierarchy refuses a generalized coordinate that is not last in
-    // conditioning order, and the file reports its message.
-    const auto first = qmomkit::config::parse_cqmom(
-        cqmom_file_with_tensor("qmom_family = generalized, classical\ngeneralized_node_counts = 6, none\n", hyperbolic_last_tensor()), "f.qmom");
-    assert(first.error() == "f.qmom: CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
 }
 
 void test_cqmom_initial_condition_parser_accepts_the_qmom_family_key()
@@ -5253,7 +5249,6 @@ int main(const int argc, char** argv)
             {"cqmom_generalized_node_counts_are_required", test_cqmom_generalized_node_counts_are_required},
             {"cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_file",
              test_cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_file},
-            {"cqmom_generalized_coordinate_must_be_last_in_a_file", test_cqmom_generalized_coordinate_must_be_last_in_a_file},
             {"cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file",
              test_cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file},
             {"cqmom_initial_condition_parser_accepts_the_qmom_family_key", test_cqmom_initial_condition_parser_accepts_the_qmom_family_key},

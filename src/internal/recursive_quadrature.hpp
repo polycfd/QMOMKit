@@ -105,6 +105,52 @@ struct BranchMomentSlice
 [[nodiscard]] const BranchMomentChildLayout& child_layout_for_parent_node_count(const BranchMomentLayout& layout, std::size_t parent_node_count);
 
 /**
+ * The result of solve_gcqmom_system(...). On success, child_moments holds one
+ * row per node of the GQMOM quadrature, with the columns of the right-hand
+ * side. On failure, child_moments is empty and message says why.
+ */
+struct GcqmomSolveResult
+{
+    DenseMatrix child_moments{0, 0};
+    bool success = false;
+    std::string message;
+    ConditionalMomentDiagnostics diagnostics;
+};
+
+/**
+ * The child moments at the nodes of a continued GQMOM quadrature, solved from
+ * the joint moments of the branch by GCQMOM (Fox, Posey, Houim & Laurent 2024,
+ * App. F). The continued quadrature has the abscissas xi_a and the weights w_a,
+ * and rests on the classical quadrature of k nodes with the abscissas c_b. Each
+ * classical node carries a hat function f_b, which is one at that node, zero
+ * at the other classical nodes, linear in between and constant beyond the
+ * outer classical nodes (eq. F.8). The rows Phi_b solve A Phi = rhs (eq. F.6),
+ * with A(p, b) = sum_a w_a xi_a^p f_b(xi_a) for p = 0, ..., k - 1 (eq. F.5),
+ * and the child of GQMOM node a receives sum_b f_b(xi_a) Phi_b, a combination
+ * of at most two rows.
+ *
+ * The pivoted QR with its default rank tolerance solves A after each column is
+ * divided by its first entry and each row p by 2^(e p), where 2^e is the power
+ * of two above the largest |xi_a|. The first row of the scaled matrix is then
+ * all ones, its entries lie in [-1, 1], and its rank decision depends on
+ * neither m_0 nor a change of the unit of the coordinate by a power of two.
+ * The system is singular when a hat function reaches no GQMOM node, which
+ * leaves a zero column, or when the QR finds the scaled matrix rank-deficient.
+ * With detailed_diagnostics, diagnostics holds the relative residual and the
+ * condition estimate of the scaled system, and the conditioning warning, as
+ * for a conditional Vandermonde system. Each call counts as one pivoted QR
+ * conditional solve in the performance counters.
+ *
+ * The caller guarantees at least one classical abscissa, classical abscissas
+ * in ascending order, one positive weight per abscissa, finite values and a
+ * right-hand side of k rows. The rows Phi_b are not checked for overflow,
+ * which only subnormal weights could cause.
+ */
+[[nodiscard]] GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_abscissas, const std::vector<double>& abscissas,
+                                                    const std::vector<double>& weights, DenseMatrix rhs, const ConditionalMomentOptions& options,
+                                                    bool detailed_diagnostics);
+
+/**
  * Stores multidimensional quadrature data for recursive CQMOM.
  *
  * Fixed results keep rectangular phase-space-order storage. Adaptive

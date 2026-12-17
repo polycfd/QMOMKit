@@ -5,6 +5,7 @@
 #include "internal/coordinate_scales.hpp"
 #include "internal/cqmom_validation.hpp"
 #include "internal/generalized_quadrature.hpp"
+#include "internal/householder_qr.hpp"
 #include "internal/hyperbolic_quadrature.hpp"
 #include "internal/linear_algebra.hpp"
 #include "internal/numeric_utils.hpp"
@@ -376,6 +377,153 @@ DenseMatrix make_branch_rhs_matrix(const BranchMomentSlice& slice, const std::si
         }
     }
     return rhs;
+}
+
+namespace
+{
+
+// The two hat functions of GCQMOM that can be nonzero at an abscissa: f_lower
+// takes 1 - t and f_upper takes t. Between the classical abscissas c_lower and
+// c_upper = c_(lower + 1), t is the position of the abscissa between them.
+// Below the first and from the last classical abscissa on, lower and upper are
+// the same outer node and t is zero, so that its hat function takes one.
+struct HatValues
+{
+    std::size_t lower = 0;
+    std::size_t upper = 0;
+    double t = 0.0;
+};
+
+[[nodiscard]] HatValues hat_values(const std::vector<double>& classical_abscissas, const double abscissa)
+{
+    const auto above = std::upper_bound(classical_abscissas.begin(), classical_abscissas.end(), abscissa);
+    if (above == classical_abscissas.begin())
+    {
+        return HatValues{0, 0, 0.0};
+    }
+    if (above == classical_abscissas.end())
+    {
+        const std::size_t last = classical_abscissas.size() - 1;
+        return HatValues{last, last, 0.0};
+    }
+    const auto lower = static_cast<std::size_t>(std::distance(classical_abscissas.begin(), above)) - 1;
+    const double t = (abscissa - classical_abscissas[lower]) / (classical_abscissas[lower + 1] - classical_abscissas[lower]);
+    return HatValues{lower, lower + 1, t};
+}
+
+} // namespace
+
+GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_abscissas, const std::vector<double>& abscissas,
+                                      const std::vector<double>& weights, DenseMatrix rhs, const ConditionalMomentOptions& options,
+                                      const bool detailed_diagnostics)
+{
+    performance::record_vandermonde_solve(performance::VandermondeSolveKind::pivoted_qr);
+    const char* const singular_message = "Branch-local GCQMOM system is singular.";
+    const std::size_t classical_node_count = classical_abscissas.size();
+    const std::size_t node_count = abscissas.size();
+    GcqmomSolveResult result;
+
+    std::vector<HatValues> hats;
+    hats.reserve(node_count);
+    double largest_abscissa = 0.0;
+    for (const double abscissa : abscissas)
+    {
+        hats.push_back(hat_values(classical_abscissas, abscissa));
+        largest_abscissa = std::max(largest_abscissa, std::abs(abscissa));
+    }
+    int exponent = 0;
+    if (largest_abscissa > 0.0)
+    {
+        static_cast<void>(std::frexp(largest_abscissa, &exponent));
+    }
+
+    // Row p of column b accumulates w_a f_b(xi_a) (xi_a / 2^e)^p, which is
+    // A(p, b) / 2^(e p). Dividing by 2^e is exact, so only the sums round.
+    DenseMatrix system(classical_node_count, classical_node_count);
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        const HatValues& hat = hats[node];
+        const double lower_weight = weights[node] * (1.0 - hat.t);
+        const double upper_weight = weights[node] * hat.t;
+        const double scaled_abscissa = std::ldexp(abscissas[node], -exponent);
+        double power = 1.0;
+        for (std::size_t row = 0; row < classical_node_count; ++row)
+        {
+            system(row, hat.lower) += lower_weight * power;
+            system(row, hat.upper) += upper_weight * power;
+            power *= scaled_abscissa;
+        }
+    }
+    // The first entry of column b, A(0, b), is the GQMOM weight that hat
+    // function b carries. It is zero when no GQMOM node reaches the hat
+    // function, and the system is then singular.
+    std::vector<double> column_weights(classical_node_count);
+    for (std::size_t col = 0; col < classical_node_count; ++col)
+    {
+        column_weights[col] = system(0, col);
+        if (!(column_weights[col] > 0.0))
+        {
+            result.message = singular_message;
+            return result;
+        }
+        for (std::size_t row = 0; row < classical_node_count; ++row)
+        {
+            system(row, col) /= column_weights[col];
+        }
+    }
+    for (std::size_t row = 0; row < classical_node_count; ++row)
+    {
+        for (std::size_t col = 0; col < rhs.cols(); ++col)
+        {
+            rhs(row, col) = std::ldexp(rhs(row, col), -exponent * static_cast<int>(row));
+        }
+    }
+
+    // The solver takes the system and the right-hand side by value. Only the
+    // detailed diagnostics read them after the solve, so only they keep copies.
+    std::optional<DenseMatrix> diagnostic_system;
+    std::optional<DenseMatrix> diagnostic_rhs;
+    if (detailed_diagnostics)
+    {
+        diagnostic_system = system;
+        diagnostic_rhs = rhs;
+    }
+    QrSolveResult solve = solve_qr(std::move(system), std::move(rhs));
+    if (solve.status != QrStatus::success)
+    {
+        result.message = singular_message;
+        return result;
+    }
+    DenseMatrix& rows = solve.solution;
+    if (detailed_diagnostics)
+    {
+        const double residual = residual_norm(*diagnostic_system, rows, *diagnostic_rhs);
+        const double scale = std::max(matrix_infinity_norm(*diagnostic_system) * matrix_infinity_norm(rows), matrix_infinity_norm(*diagnostic_rhs));
+        const double estimate = condition_estimate(*diagnostic_system, options.singular_tolerance);
+        result.diagnostics.residual_norm = scale > 0.0 ? residual / scale : residual;
+        result.diagnostics.condition_estimate = estimate;
+        result.diagnostics.conditioning_warning = estimate > options.conditioning_warning_threshold;
+    }
+
+    // The scaled solve returns A(0, b) Phi_b in row b.
+    for (std::size_t row = 0; row < classical_node_count; ++row)
+    {
+        for (std::size_t col = 0; col < rows.cols(); ++col)
+        {
+            rows(row, col) /= column_weights[row];
+        }
+    }
+    result.child_moments = DenseMatrix(node_count, rows.cols());
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        const HatValues& hat = hats[node];
+        for (std::size_t col = 0; col < rows.cols(); ++col)
+        {
+            result.child_moments(node, col) = ((1.0 - hat.t) * rows(hat.lower, col)) + (hat.t * rows(hat.upper, col));
+        }
+    }
+    result.success = true;
+    return result;
 }
 
 } // namespace internal

@@ -2818,6 +2818,221 @@ void test_multi_index_table_matches_enumerate_multi_indices()
     }
 }
 
+// The right-hand side of a GCQMOM solve with the given number of rows, whose
+// row p and column col is sum_a w_a xi_a^p children[a][col]: the joint moments
+// of the weighted points xi_a that carry the child moments children[a].
+qmomkit::internal::DenseMatrix gcqmom_rhs(const std::vector<double>& abscissas, const std::vector<double>& weights,
+                                          const std::vector<std::vector<double>>& children, const std::size_t rows)
+{
+    qmomkit::internal::DenseMatrix rhs(rows, children.front().size());
+    for (std::size_t node = 0; node < abscissas.size(); ++node)
+    {
+        double power = weights[node];
+        for (std::size_t row = 0; row < rows; ++row)
+        {
+            for (std::size_t col = 0; col < rhs.cols(); ++col)
+            {
+                rhs(row, col) += power * children[node][col];
+            }
+            power *= abscissas[node];
+        }
+    }
+    return rhs;
+}
+
+// Three classical nodes at 0.5, 1.5 and 2.5, and six weighted points in place of
+// a GQMOM quadrature, one of them below the first and one above the last
+// classical node.
+struct GcqmomCase
+{
+    std::vector<double> classical{0.5, 1.5, 2.5};
+    std::vector<double> abscissas{0.2, 0.7, 1.1, 1.6, 2.2, 2.9};
+    std::vector<double> weights{0.1, 0.2, 0.25, 0.2, 0.15, 0.1};
+};
+
+// The child moments 1 and xi^2 at each point of the case.
+std::vector<std::vector<double>> gcqmom_case_children(const GcqmomCase& gcqmom_case)
+{
+    std::vector<std::vector<double>> children;
+    for (const double abscissa : gcqmom_case.abscissas)
+    {
+        children.push_back({1.0, abscissa * abscissa});
+    }
+    return children;
+}
+
+void test_gcqmom_solve_interpolates_the_solved_rows_with_hat_functions()
+{
+    // Two classical nodes at 0 and 1 carry the rows Phi_1 and Phi_2. The GQMOM
+    // node below 0 receives Phi_1, the node above 1 receives Phi_2, and a node
+    // at the position t between them receives (1 - t) Phi_1 + t Phi_2. The
+    // right-hand side holds the joint moments of the points with these
+    // children, exact in dyadic numbers, so the solve must return the children,
+    // and the children must reproduce the right-hand side. With one classical
+    // node, every child receives the same row.
+    const std::vector<double> phi_1{1.0, 2.0, -0.5};
+    const std::vector<double> phi_2{1.0, -1.0, 0.25};
+    const auto mix = [&phi_1, &phi_2](const double t)
+    {
+        std::vector<double> row;
+        for (std::size_t col = 0; col < phi_1.size(); ++col)
+        {
+            row.push_back(((1.0 - t) * phi_1[col]) + (t * phi_2[col]));
+        }
+        return row;
+    };
+    struct Case
+    {
+        std::vector<double> classical;
+        std::vector<double> abscissas;
+        std::vector<double> weights;
+        std::vector<std::vector<double>> children;
+    };
+    const std::vector<double> single_row{1.0, 0.375};
+    const std::vector<Case> cases{
+        {{0.0, 1.0}, {-0.5, 0.25, 0.75, 1.5}, {0.125, 0.25, 0.375, 0.25}, {phi_1, mix(0.25), mix(0.75), phi_2}},
+        {{0.5}, {0.25, 0.75, 1.0}, {0.25, 0.5, 0.25}, {single_row, single_row, single_row}},
+    };
+    for (const Case& c : cases)
+    {
+        const qmomkit::internal::DenseMatrix rhs = gcqmom_rhs(c.abscissas, c.weights, c.children, c.classical.size());
+        const qmomkit::internal::GcqmomSolveResult result =
+            qmomkit::internal::solve_gcqmom_system(c.classical, c.abscissas, c.weights, rhs, {}, false);
+        assert(result.success && result.message.empty());
+        assert(result.child_moments.rows() == c.abscissas.size() && result.child_moments.cols() == c.children.front().size());
+        std::vector<std::vector<double>> returned(c.abscissas.size());
+        for (std::size_t node = 0; node < c.abscissas.size(); ++node)
+        {
+            for (std::size_t col = 0; col < result.child_moments.cols(); ++col)
+            {
+                assert(std::abs(result.child_moments(node, col) - c.children[node][col]) <= 1.0e-14);
+                returned[node].push_back(result.child_moments(node, col));
+            }
+        }
+        const qmomkit::internal::DenseMatrix reproduced = gcqmom_rhs(c.abscissas, c.weights, returned, c.classical.size());
+        for (std::size_t row = 0; row < rhs.rows(); ++row)
+        {
+            for (std::size_t col = 0; col < rhs.cols(); ++col)
+            {
+                assert(std::abs(reproduced(row, col) - rhs(row, col)) <= 1.0e-14);
+            }
+        }
+    }
+}
+
+void test_gcqmom_solve_answers_the_moments_of_the_parent_with_ones()
+{
+    // The hat functions sum to one, so rows of ones reproduce a column that
+    // holds the moments of the GQMOM points themselves. This is the column of
+    // the zeroth child moment, so the children are normalized. The condition
+    // estimate of the scaled system is 122, so rounding can reach about 122
+    // units of roundoff, 2.7e-14, which the tolerance covers.
+    const GcqmomCase gcqmom_case;
+    const std::vector<std::vector<double>> ones(gcqmom_case.abscissas.size(), std::vector<double>{1.0});
+    const qmomkit::internal::GcqmomSolveResult result =
+        qmomkit::internal::solve_gcqmom_system(gcqmom_case.classical, gcqmom_case.abscissas, gcqmom_case.weights,
+                                               gcqmom_rhs(gcqmom_case.abscissas, gcqmom_case.weights, ones, 3), {}, false);
+    assert(result.success);
+    for (std::size_t node = 0; node < gcqmom_case.abscissas.size(); ++node)
+    {
+        assert(std::abs(result.child_moments(node, 0) - 1.0) <= 1.0e-13);
+    }
+}
+
+void test_gcqmom_solve_fails_on_a_singular_system()
+{
+    // GQMOM nodes that all lie above the largest classical node reach only its
+    // hat function, which leaves the other columns zero. One GQMOM node between
+    // two classical nodes gives both hat functions the same column, which the
+    // QR finds rank-deficient. Both fail without child moments.
+    struct Case
+    {
+        std::vector<double> abscissas;
+        std::vector<double> weights;
+    };
+    const std::vector<Case> cases{{{1.5, 2.0, 3.0}, {0.25, 0.5, 0.25}}, {{0.5}, {1.0}}};
+    for (const Case& c : cases)
+    {
+        const std::vector<std::vector<double>> ones(c.abscissas.size(), std::vector<double>{1.0});
+        const qmomkit::internal::GcqmomSolveResult result =
+            qmomkit::internal::solve_gcqmom_system({0.0, 1.0}, c.abscissas, c.weights, gcqmom_rhs(c.abscissas, c.weights, ones, 2), {}, true);
+        assert(!result.success);
+        assert(result.message == "Branch-local GCQMOM system is singular.");
+        assert(result.child_moments.rows() == 0 && result.child_moments.cols() == 0);
+        assert(!result.diagnostics.residual_norm.has_value() && !result.diagnostics.condition_estimate.has_value());
+    }
+}
+
+void test_gcqmom_diagnostics_are_those_of_the_scaled_system()
+{
+    // The diagnostics describe the system after the scaling by the first entry
+    // of each column and by powers of two in each row, which a change of m_0 or
+    // of the unit of the coordinate by a power of two leaves exactly as it is.
+    // Weights scaled by 2^10 and abscissas by 2^-7, with the right-hand side
+    // scaled to match, therefore give the same child moments, residual and
+    // condition estimate, bit for bit. The conditioning warning compares the
+    // estimate with the threshold of the options.
+    const GcqmomCase gcqmom_case;
+    const qmomkit::internal::DenseMatrix rhs = gcqmom_rhs(gcqmom_case.abscissas, gcqmom_case.weights, gcqmom_case_children(gcqmom_case), 3);
+    GcqmomCase scaled_case = gcqmom_case;
+    qmomkit::internal::DenseMatrix scaled_rhs = rhs;
+    for (double& abscissa : scaled_case.classical)
+    {
+        abscissa = std::ldexp(abscissa, -7);
+    }
+    for (std::size_t node = 0; node < scaled_case.abscissas.size(); ++node)
+    {
+        scaled_case.abscissas[node] = std::ldexp(scaled_case.abscissas[node], -7);
+        scaled_case.weights[node] = std::ldexp(scaled_case.weights[node], 10);
+    }
+    for (std::size_t row = 0; row < rhs.rows(); ++row)
+    {
+        for (std::size_t col = 0; col < rhs.cols(); ++col)
+        {
+            scaled_rhs(row, col) = std::ldexp(rhs(row, col), 10 - (7 * static_cast<int>(row)));
+        }
+    }
+
+    const qmomkit::internal::GcqmomSolveResult result =
+        qmomkit::internal::solve_gcqmom_system(gcqmom_case.classical, gcqmom_case.abscissas, gcqmom_case.weights, rhs, {}, true);
+    const qmomkit::internal::GcqmomSolveResult scaled =
+        qmomkit::internal::solve_gcqmom_system(scaled_case.classical, scaled_case.abscissas, scaled_case.weights, scaled_rhs, {}, true);
+    assert(result.success && scaled.success);
+    for (std::size_t node = 0; node < gcqmom_case.abscissas.size(); ++node)
+    {
+        for (std::size_t col = 0; col < rhs.cols(); ++col)
+        {
+            assert(scaled.child_moments(node, col) == result.child_moments(node, col));
+        }
+    }
+    assert(result.diagnostics.residual_norm.has_value() && result.diagnostics.condition_estimate.has_value());
+    assert(*scaled.diagnostics.residual_norm == *result.diagnostics.residual_norm);
+    assert(*scaled.diagnostics.condition_estimate == *result.diagnostics.condition_estimate);
+    assert(*result.diagnostics.condition_estimate >= 1.0 && !result.diagnostics.conditioning_warning);
+
+    qmomkit::ConditionalMomentOptions low_threshold;
+    low_threshold.conditioning_warning_threshold = 0.5;
+    const qmomkit::internal::GcqmomSolveResult warned =
+        qmomkit::internal::solve_gcqmom_system(gcqmom_case.classical, gcqmom_case.abscissas, gcqmom_case.weights, rhs, low_threshold, true);
+    assert(warned.success && warned.diagnostics.conditioning_warning);
+}
+
+void test_gcqmom_diagnostics_stay_empty_below_detailed()
+{
+    // Without the detailed diagnostics, the residual and the condition
+    // estimate stay empty and the warning stays false, also with a threshold
+    // that the estimate would exceed.
+    const GcqmomCase gcqmom_case;
+    qmomkit::ConditionalMomentOptions low_threshold;
+    low_threshold.conditioning_warning_threshold = 0.5;
+    const qmomkit::internal::GcqmomSolveResult result = qmomkit::internal::solve_gcqmom_system(
+        gcqmom_case.classical, gcqmom_case.abscissas, gcqmom_case.weights,
+        gcqmom_rhs(gcqmom_case.abscissas, gcqmom_case.weights, gcqmom_case_children(gcqmom_case), 3), low_threshold, false);
+    assert(result.success);
+    assert(!result.diagnostics.residual_norm.has_value() && !result.diagnostics.condition_estimate.has_value());
+    assert(!result.diagnostics.conditioning_warning);
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -2929,5 +3144,10 @@ int main(const int argc, char** argv)
             {"multi_index_table_grows_and_compares", test_multi_index_table_grows_and_compares},
             {"multi_index_table_iterates_and_finds_rows", test_multi_index_table_iterates_and_finds_rows},
             {"multi_index_table_matches_enumerate_multi_indices", test_multi_index_table_matches_enumerate_multi_indices},
+            {"gcqmom_solve_interpolates_the_solved_rows_with_hat_functions", test_gcqmom_solve_interpolates_the_solved_rows_with_hat_functions},
+            {"gcqmom_solve_answers_the_moments_of_the_parent_with_ones", test_gcqmom_solve_answers_the_moments_of_the_parent_with_ones},
+            {"gcqmom_solve_fails_on_a_singular_system", test_gcqmom_solve_fails_on_a_singular_system},
+            {"gcqmom_diagnostics_are_those_of_the_scaled_system", test_gcqmom_diagnostics_are_those_of_the_scaled_system},
+            {"gcqmom_diagnostics_stay_empty_below_detailed", test_gcqmom_diagnostics_stay_empty_below_detailed},
         });
 }

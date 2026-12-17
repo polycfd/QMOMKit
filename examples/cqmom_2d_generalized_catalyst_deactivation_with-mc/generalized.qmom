@@ -1,6 +1,8 @@
 # Two-dimensional CQMOM case in (d, theta), the particle diameter relative to
 # the mean initial diameter and the coked fraction of the particle's surface.
-# classical.qmom is the same case with classical QMOM for the coked fraction.
+# classical.qmom is the same case with classical QMOM for the coked fraction,
+# and generalized_first.qmom with the coked fraction first in the conditioning
+# order.
 # The Monte Carlo run reads its initial distribution and its output settings
 # from this file.
 
@@ -9,7 +11,7 @@ names = d, theta
 # Three diameter nodes and, conditioned on each, the coked-fraction nodes.
 node_counts = 3, 2
 # CQMOM inverts the diameter first, then the coked fraction conditioned on each
-# diameter node. A generalized coordinate must come last in this order.
+# diameter node.
 conditioning_order = 0, 1
 # The diameter uses classical QMOM. The coked fraction uses GQMOM, which reads
 # the conditioned moments up to order 2N = 4 and holds N_G = 20 nodes for each

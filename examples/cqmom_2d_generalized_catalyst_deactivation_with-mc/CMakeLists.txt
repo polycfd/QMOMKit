@@ -19,4 +19,5 @@ target_link_libraries(
 )
 
 configure_file(generalized.qmom generalized.qmom COPYONLY)
+configure_file(generalized_first.qmom generalized_first.qmom COPYONLY)
 configure_file(classical.qmom classical.qmom COPYONLY)

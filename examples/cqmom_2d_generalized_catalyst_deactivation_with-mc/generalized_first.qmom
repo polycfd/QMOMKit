@@ -1,0 +1,50 @@
+# Two-dimensional CQMOM case in (d, theta), the particle diameter relative to
+# the mean initial diameter and the coked fraction of the particle's surface.
+# It is generalized.qmom with the coked fraction first in the conditioning
+# order instead of last.
+
+[phase_space]
+names = d, theta
+# Three diameter nodes conditioned on each of the coked-fraction nodes.
+node_counts = 3, 2
+# CQMOM inverts the coked fraction first, then the diameter conditioned on each
+# coked-fraction node.
+conditioning_order = 1, 0
+# The diameter uses classical QMOM. The coked fraction uses GQMOM, which reads
+# its moments up to order 2N = 4 and holds N_G = 20 nodes, with the beta
+# continuation for a number density on [0, 1]. GCQMOM conditions the diameter
+# on these 20 nodes, interpolating its moments between the two classical nodes
+# on which the GQMOM nodes rest.
+qmom_family = classical, generalized
+generalized_node_counts = none, 20
+generalized_continuation = none, beta
+
+[initial]
+# The marginals are normalized individually, then combined and scaled once by
+# the number density below.
+type = independent_product
+number_density = 1.0
+# The raw moments the sample provides, up to these orders per coordinate. GQMOM
+# reads the coked-fraction moments up to order 4, and three diameter nodes read
+# the diameter moments up to order 5.
+maximum_orders = 5, 4
+
+# Diameters with mean 1 and standard deviation 0.5.
+[initial.dimension.0]
+family = gamma
+shape = 4.0
+scale = 0.25
+
+# Coked fractions with mean 0.4.
+[initial.dimension.1]
+family = beta
+alpha = 2.0
+beta = 3.0
+
+# The QMOMKit run names its moment and quadrature files after this file.
+[output]
+directory = output
+write_moments = true
+write_quadrature = true
+# Simulated-time interval between writes, not a step count.
+interval = 1.0

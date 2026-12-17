@@ -61,8 +61,8 @@ $u \sim \mathcal{N}(0, (0.02\ \text{m/s})^2)$ and the log-normal distribution of
 $d$ with a median of 20 µm and `sigma_log = 0.35`, with a total of one particle
 per cubic meter, which only scales the moments, since the particles do not
 interact. 95 % of the diameters lie between about 10 and 40 µm, with response
-times between about 0.3 and 5 ms. All three executables draw the same
-$N = 10000$ samples with a fixed seed ([sampling.hpp](./sampling.hpp)).
+times between about 0.3 and 5 ms. All three runs draw the same $N = 10000$
+samples with a fixed seed ([sampling.hpp](./sampling.hpp)).
 
 ## The two conditioning orders
 
@@ -90,14 +90,14 @@ From this directory:
 cmake -S . -B build -DCMAKE_PREFIX_PATH=../../install
 cmake --build build
 cd build
-./cqmom_2d_hyperbolic_drag_dispersion_with_mc_velocity_first_example
-./cqmom_2d_hyperbolic_drag_dispersion_with_mc_size_first_example
+./cqmom_2d_hyperbolic_drag_dispersion_with_mc_example velocity_first.qmom
+./cqmom_2d_hyperbolic_drag_dispersion_with_mc_example size_first.qmom
 ./cqmom_2d_hyperbolic_drag_dispersion_with_mc_mc_example
 ```
 
 ## Output
 
-Each executable prints the initial and final raw moments $M_{0,0}$, $M_{1,0}$,
+Each run prints the initial and final raw moments $M_{0,0}$, $M_{1,0}$,
 $M_{0,1}$, $M_{2,0}$, $M_{1,1}$, $M_{0,2}$ and $M_{2,1}$. Every millisecond, the
 QMOMKit runs write `build/output/moment_history_velocity_first.txt` and
 `build/output/quadrature_history_velocity_first.txt`, or the same files ending

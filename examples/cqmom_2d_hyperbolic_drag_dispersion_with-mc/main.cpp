@@ -11,11 +11,16 @@
 #include <string>
 #include <utility>
 
-int main()
+int main(int argc, char* argv[])
 {
-    // CMake builds this driver twice, with velocity_first.qmom and with
+    // The driver runs once with velocity_first.qmom and once with
     // size_first.qmom, which differ only in the conditioning order.
-    const std::filesystem::path configuration_file = CONFIGURATION_FILE;
+    if (argc != 2)
+    {
+        std::cerr << "Usage: " << argv[0] << " <path-to-configuration.qmom>\n";
+        return 1;
+    }
+    const std::filesystem::path configuration_file = argv[1];
     const std::string run_name = configuration_file.stem().string();
     const double initial_time = 0.0;
     const double final_time = 0.01;

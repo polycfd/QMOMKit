@@ -215,9 +215,9 @@ multiple phase-space dimensions -> CQMOM
 For QMOM, `QmomCase::family` or `[phase_space] qmom_family` selects how the
 moments become quadrature nodes: `classical`, the default, `hyperbolic`
 (HyQMOM), or `generalized` (GQMOM). For CQMOM, the family of each coordinate,
-`classical` or `hyperbolic`, is part of its `PhaseSpaceHierarchy`, and a file
-gives it as a `[phase_space] qmom_family` list. See
-`docs/developer/qmom_families.md`.
+`classical`, `hyperbolic` or, for the last coordinate in conditioning order,
+`generalized`, is part of its `PhaseSpaceHierarchy`, and a file gives it as a
+`[phase_space] qmom_family` list. See `docs/developer/qmom_families.md`.
 
 The normal configured workflows are:
 

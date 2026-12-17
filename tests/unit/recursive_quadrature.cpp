@@ -1540,9 +1540,13 @@ void test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve(
     // requested solver, reports the pivoted QR as the selected one, and carries
     // the detailed diagnostics of the solve. At two points, on the boundary,
     // the parent holds its classical quadrature of 2 nodes, whose 2 children
-    // come from the requested Vandermonde solver.
+    // come from the requested Vandermonde solver. In both cases the terminal
+    // quadrature reproduces every moment of the layout, which for the GCQMOM
+    // solve holds only if each child receives the moments interpolated at its
+    // own parent node. The largest error observed is 1.3e-15.
     const qmomkit::PhaseSpaceHierarchy hierarchy = generalized_parent_hierarchy();
     const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(hierarchy);
     struct Case
     {
         std::vector<std::vector<double>> abscissas;
@@ -1573,6 +1577,18 @@ void test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve(
         assert(static_cast<std::size_t>(std::count_if(result.diagnostics.begin(), result.diagnostics.end(),
                                                       [](const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record)
                                                       { return record.conditioning_level == 1; })) == c.children);
+        const std::vector<double>& weights = result.quadrature.weights();
+        const std::vector<std::vector<double>>& abscissas = result.quadrature.abscissas();
+        for (const qmomkit::MultiIndexView index : layout.required_indices)
+        {
+            double reproduced = 0.0;
+            for (std::size_t node = 0; node < weights.size(); ++node)
+            {
+                reproduced += weights[node] * std::pow(abscissas[0][node], static_cast<int>(index[0])) *
+                              std::pow(abscissas[1][node], static_cast<int>(index[1]));
+            }
+            assert(std::abs(reproduced - moments[qmomkit::flatten_multi_index(index.to_multi_index(), extents)]) <= 1.0e-14);
+        }
     }
 }
 

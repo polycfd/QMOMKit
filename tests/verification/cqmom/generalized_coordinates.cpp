@@ -35,13 +35,20 @@
 //     N_G = 6 and the normal continuation at four points in each branch, and z
 //     classical with n = 2 at two points at each point of y, correlated with x
 //     and y. The terminal nodes must reproduce every moment of the layout.
+//   - generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments:
+//     x generalized with n = 5, N_G = 20 and the gamma continuation, a mixture
+//     of three gamma laws, and y classical with n = 1, whose scaled GCQMOM
+//     matrix has the condition number 1.6e7. In fixed mode, the reconstruction
+//     must return the 20 nodes of x, each with one child, and reproduce every
+//     moment of the layout.
 //   - generalized_parent_on_the_boundary_equals_a_classical_parent: x
 //     generalized with n = 2 and N_G = 6 at exactly two points, on the boundary
 //     of moment space, holds its classical two-node rule, and its children come
 //     from the conditional Vandermonde solve. The terminal nodes, weights and
 //     paths must equal those of the same hierarchy with a classical x, bit for
 //     bit. This case runs in adaptive mode, in which the boundary is accepted.
-//   Every other case runs in fixed and in adaptive mode.
+//   Every other case except the one at the condition-number extreme runs in
+//   fixed and in adaptive mode.
 //
 // How the reference is constructed
 //   The script generalized_coordinates.py, beside this file, generated the
@@ -68,6 +75,14 @@
 //   CQMOM, so the points of the child spread evenly around a mean that varies
 //   smoothly with the parent. The joint moments need no reference beyond the
 //   exact moments of the points.
+//   For the case at the condition-number extreme, the script draws 200
+//   mixtures of three gamma laws with a seeded generator, as the probe of the
+//   GCQMOM plan did: component weights from 1 to 20, normalized, shapes in
+//   [0.5, 20] by halves, scales in [0.2, 3] by tenths, and one nonzero child
+//   value in [-1, 1] by tenths per component. Of the draws whose decisions
+//   have the margins above, it keeps the one whose scaled GCQMOM matrix has the
+//   largest condition number, computed at 50 digits, and stores its exact
+//   moments rounded to double.
 //
 // Error metric and pass criteria
 //   Positions relative to the largest |position| of their coordinate in the
@@ -82,12 +97,20 @@
 //   GCQMOM systems of these cases have condition estimates of at most 36. The
 //   largest errors observed with a generalized parent are 5.7e-16 in the
 //   weights and 1.1e-15 in the positions of the terminal nodes, and 1.2e-15
-//   in the moments of two dimensions and 5.3e-16 in those of three.
+//   in the moments of two dimensions and 5.3e-16 in those of three. The case
+//   at the condition-number extreme has the tolerance 1e-10. The mixed
+//   moments it reproduces measure the residual of the GCQMOM solve, not the
+//   error of its rows, and the pivoted QR keeps that residual at rounding
+//   level whatever the condition number: QMOMKit reports 1.2e-16 for it here.
+//   The rest comes from the GQMOM rule in double, whose tolerance for the
+//   gamma mixture at N = 5 of
+//   tests/verification/qmom/generalized_quadrature_exact.cpp is 1e-10, for
+//   errors up to 2.4e-12. The largest error observed is 2.1e-14.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_generalized_coordinates_"
 //   The references: python3 generalized_coordinates.py, with mpmath, prints
-//   the arrays stored below.
+//   the arrays stored below, in about 20 seconds.
 //
 // Build modes
 //   Both. QMOMKIT_VERIFY_CHECK and QMOMKIT_VERIFY_NEAR report and exit rather
@@ -108,6 +131,7 @@ namespace
 
 constexpr double tolerance = 1.0e-12;
 constexpr double three_dimensional_tolerance = 1.0e-11;
+constexpr double hard_tolerance = 1.0e-10;
 
 // A terminal node: its path in conditioning order, its weight and its
 // abscissas in phase-space order.
@@ -319,6 +343,29 @@ const std::vector<double> boundary_moments{1.0,         0.84375,       2.109375,
                                            5.70703125,  1.5,           2.0859375, 4.27734375,  8.396484375,  2.0625,        3.17578125,
                                            6.298828125, 12.6767578125, 3.1875,    4.740234375, 9.5068359375, 18.97412109375};
 
+const std::vector<double> hard_moments{1.0,
+                                       0.5222222222222223,
+                                       14.255555555555556,
+                                       7.561111111111111,
+                                       380.09222222222223,
+                                       199.79611111111112,
+                                       10975.754333333334,
+                                       5736.502166666667,
+                                       335177.6875666667,
+                                       174674.65628333334,
+                                       10767880.829816667,
+                                       5607143.508658334,
+                                       362805085.387715,
+                                       189103049.4282325,
+                                       12794433862.908176,
+                                       6685985933.993151,
+                                       471637155180.4094,
+                                       247513722193.03674,
+                                       18161196077248.203,
+                                       9589336828847.295,
+                                       730487852017315.1,
+                                       388900279754036.06};
+
 // x classical with n = 2, and y generalized with n = 2, N_G = 6 and the given
 // continuation, conditioned on x.
 qmomkit::PhaseSpaceHierarchy hierarchy_of(const qmomkit::GeneralizedContinuation continuation)
@@ -484,6 +531,19 @@ void verify_generalized_middle_coordinate_reproduces_the_joint_moments_in_three_
     }
 }
 
+void verify_generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments()
+{
+    // x generalized with n = 5, N_G = 20 and the gamma continuation, and y
+    // classical with n = 1, in fixed mode. Each node of x has one child.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0].family = qmomkit::QmomFamily::generalized;
+    families.coordinates[0].generalized_options = {20, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::PhaseSpaceHierarchy hierarchy({5, 1}, {0, 1}, families);
+    const qmomkit::CqmomResult result = qmomkit::compute_cqmom(case_of(hierarchy, hard_moments, false, std::nullopt));
+    QMOMKIT_VERIFY_CHECK(result.ok() && result.quadrature.weights().size() == 20);
+    verify_layout_moments(result, hard_moments, hard_tolerance);
+}
+
 void verify_generalized_parent_on_the_boundary_equals_a_classical_parent()
 {
     // A generalized parent at exactly two points holds its classical quadrature,
@@ -516,6 +576,8 @@ int main(const int argc, char** argv)
              verify_generalized_parent_gives_the_gcqmom_quadrature_in_two_dimensions},
             {"generalized_middle_coordinate_reproduces_the_joint_moments_in_three_dimensions",
              verify_generalized_middle_coordinate_reproduces_the_joint_moments_in_three_dimensions},
+            {"generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments",
+             verify_generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments},
             {"generalized_parent_on_the_boundary_equals_a_classical_parent", verify_generalized_parent_on_the_boundary_equals_a_classical_parent},
         });
 }

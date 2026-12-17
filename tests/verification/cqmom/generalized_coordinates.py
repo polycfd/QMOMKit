@@ -29,11 +29,18 @@ App. F):
 - boundary: x generalized with n = 2 and N_G = 6 at exactly two points, on the
   boundary of moment space, each with two points of y, classical with n = 2.
   The moment tensor.
+- hard: x generalized with n = 5, N_G = 20 and the gamma continuation, a
+  mixture of three gamma laws, each with one value of y, classical with
+  n = 1. Of 200 seeded draws of such mixtures whose decisions have their
+  margins, the one whose scaled GCQMOM matrix has the largest condition
+  number, computed at 50 digits. Its exact moments rounded to double, and that
+  condition number.
 
-Every raw moment is exactly a double. The GQMOM rules come from the reference
-functions of tests/verification/qmom/generalized_quadrature_exact.py, which
-compute the recurrence and the continuation in exact rational arithmetic and
-the Gauss quadrature of the Jacobi matrix with mpmath at 50 digits.
+Except in the hard case, every raw moment is exactly a double. The GQMOM rules
+come from the reference functions of
+tests/verification/qmom/generalized_quadrature_exact.py, which compute the
+recurrence and the continuation in exact rational arithmetic and the Gauss
+quadrature of the Jacobi matrix with mpmath at 50 digits.
 
 The script asserts that the decisions QMOMKit takes on the moments in double
 are not marginal. For every GQMOM rule, every sigma(k, k), k = 1, ..., n,
@@ -44,13 +51,15 @@ with a margin, and the nodes of the gamma and beta rules lie inside their
 supports with a margin. Below a generalized parent, the script solves the
 GCQMOM system at 50 digits and interpolates the children with the hat
 functions, and asserts the same of the classical two-node rule of every child.
-Prints the C++ arrays stored in the test. Requires mpmath.
+Prints the C++ arrays stored in the test, in about 20 seconds. Requires
+mpmath.
 
     python3 generalized_coordinates.py
 """
 
 import itertools
 import math
+import random
 import sys
 from fractions import Fraction as F
 from pathlib import Path
@@ -90,16 +99,21 @@ def coordinate_scale(values, extents=EXTENTS, dimension=1):
     return F(float(mp.sqrt(q(values[second] / values[0]))))
 
 
-def assert_decisions(m, scale, n=N):
+def decisions_hold(m, scale, n=N):
     # QMOMKit selects n base nodes and continues them: every sigma(k, k), k = 1,
     # ..., n, lies far above its rounding bound 100 eps max(bound, m_0 s^(2k)),
     # and the classical n-node rule passes the rmin test with a margin.
     _, _, diagonal = gqmom.recurrence(m, n)
     for k in range(1, n + 1):
         tau = max(diagonal[k][1], 100 * EPS * m[0] * scale ** (2 * k))
-        assert diagonal[k][0] > 1000 * tau, k
+        if not diagonal[k][0] > 1000 * tau:
+            return False
     _, w = gqmom.classical(m, n)
-    assert min(w) / max(w) > 10 * RMIN
+    return min(w) / max(w) > 10 * RMIN
+
+
+def assert_decisions(m, scale, n=N):
+    assert decisions_hold(m, scale, n)
 
 
 def generalized_rule(m, continuation, bounds, n=N, n_g=N_G):
@@ -298,6 +312,59 @@ def boundary():
     return values
 
 
+
+def gcqmom_condition(m, n, n_g):
+    # The infinity-norm condition number of the scaled GCQMOM matrix of a gamma
+    # parent, A~(p, b) = A(p, b) / (2^(e p) A(0, b)), where 2^e is the power of
+    # two above the largest |xi_a|, as QMOMKit scales it.
+    nodes, weights = gqmom.gamma(m, n, n_g, F(0), n)
+    classical_nodes, _ = gqmom.classical(m, n)
+    e = math.frexp(float(max(abs(x) for x in nodes)))[1]
+    A = mp.matrix(n, n)
+    for x, w in zip(nodes, weights):
+        for b, f in hat_values(classical_nodes, x).items():
+            for p in range(n):
+                A[p, b] += w * (x / mp.mpf(2) ** e) ** p * f
+    for b in range(n):
+        first = A[0, b]
+        for p in range(n):
+            A[p, b] /= first
+    return mp.mnorm(A, "inf") * mp.mnorm(A**-1, "inf")
+
+
+def hard():
+    # Mixtures of three gamma laws drawn as in the probe of the GCQMOM plan:
+    # component weights from 1 to 20, normalized, shapes in [0.5, 20] by halves,
+    # scales in [0.2, 3] by tenths, and one child value in [-1, 1] by tenths,
+    # not zero, per component. x is generalized with n = 5, N_G = 20 and the
+    # gamma continuation, and y classical with n = 1. Of 200 draws whose
+    # decisions have their margins, the one whose scaled GCQMOM matrix has the
+    # largest condition number. Its exact moments are rounded to double.
+    rng = random.Random(4)
+    best = None
+    for _ in range(200):
+        weights = [F(rng.randint(1, 20)) for _ in range(3)]
+        total = sum(weights)
+        weights = [w / total for w in weights]
+        shapes = [F(rng.randint(1, 40), 2) for _ in range(3)]
+        scales = [F(rng.randint(2, 30), 10) for _ in range(3)]
+        child = [F(rng.choice([-1, 1]) * rng.randint(1, 10), 10) for _ in range(3)]
+        moment = lambda i, p: scales[i] ** p * math.prod(shapes[i] + j for j in range(p))
+        values = [F(float(sum(weights[i] * moment(i, p) * child[i] ** c for i in range(3)))) for p in range(11) for c in range(2)]
+        m = values[0::2]
+        if not decisions_hold(m, F(0), 5):
+            continue
+        _, continued_b = gqmom.gamma_recurrence(m, 5, 20, F(0), 5)
+        if not all(v > 0 for v in continued_b[1:]):
+            continue
+        condition = gcqmom_condition(m, 5, 20)
+        if best is None or condition > best[0]:
+            best = (condition, values, m)
+    condition, values, m = best
+    generalized_rule(m, "gamma", (F(0), F(gqmom.MAX_DOUBLE)), 5, 20)
+    return values, condition
+
+
 def main():
     mp.mp.dps = 50
     fmt = lambda values: ", ".join(repr(float(v)) for v in values)
@@ -322,6 +389,9 @@ def main():
     print("};")
     print(f"const std::vector<double> joint_three_d_moments{{{fmt(joint_three_d())}}};")
     print(f"const std::vector<double> boundary_moments{{{fmt(boundary())}}};")
+    values, condition = hard()
+    print(f"// The condition number of the scaled GCQMOM matrix of the hard case is {mp.nstr(condition, 3)}.")
+    print(f"const std::vector<double> hard_moments{{{fmt(values)}}};")
 
 
 if __name__ == "__main__":

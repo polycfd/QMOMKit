@@ -10,7 +10,10 @@
 //   of coordinate d times 2^p_d and the weights times 2^q, bit for bit. This
 //   covers the Wheeler inversions, the conditional Vandermonde solves with
 //   every solver, the coordinate scales of adaptive inversion, and failures
-//   as well as accepted rules.
+//   as well as accepted rules (results_scale_exactly). The same holds with
+//   generalized coordinates: a generalized parent, whose children GCQMOM
+//   conditions on the nodes of its GQMOM rule, and a generalized last
+//   coordinate (generalized_results_scale_exactly).
 //
 // How the reference is constructed
 //   No reference rule is needed: the reconstruction is compared with itself.
@@ -24,13 +27,20 @@
 //   conditioning orders all occur; the case checks that they do, so it cannot
 //   pass vacuously. Four random
 //   scalings with p_d in [-20, 20] and q in [-30, 30] are applied to each.
+//   The generalized case draws 50 rules in two dimensions in the same way.
+//   Its x is generalized with the normal continuation, and its y is
+//   generalized with the gamma continuation on its default support, whose
+//   lower end 0 does not change under scaling, each with n = 2 and N_G = 6.
+//   Its values of y are moved into [0.5, 5.5]. Of its 100 reconstructions,
+//   about a quarter have a continued parent and about half fail, and the
+//   case checks that both occur.
 //
 // Error metric and pass criteria
 //   Exact equality, no tolerance. Scalings that would take a moment out of the
 //   normal double range are skipped, because they are not exact.
 //
 // Reproduce
-//   ctest -R verification_cqmom_power_of_two_scaling_results_scale_exactly
+//   ctest -R "^verification_cqmom_power_of_two_scaling_"
 //
 // Build modes
 //   Both. Checks go through QMOMKIT_VERIFY_*, not assert().
@@ -50,6 +60,7 @@ namespace
 {
 
 constexpr int rule_count = 300;
+constexpr int generalized_rule_count = 50;
 
 struct WeightedPoint
 {
@@ -127,6 +138,61 @@ std::vector<double> required_moments(const std::vector<WeightedPoint>& points, c
     return moments;
 }
 
+// Scales the moments of the case four times, coordinate d by 2^p_d with p_d in
+// [-20, 20] and the number density by 2^q with q in [-30, 30], and checks that
+// the result of each scaled case is the result of the case, scaled exactly.
+// Returns the number of scalings that stay exact and are reconstructed.
+std::size_t verify_scalings(std::mt19937_64& generator, const qmomkit::CqmomCase& cqmom_case, const qmomkit::CqmomResult& base,
+                            const std::vector<qmomkit::MultiIndex>& indices)
+{
+    const std::vector<double>& moments = cqmom_case.moments.values;
+    const std::size_t dimensions = cqmom_case.moments.layout.hierarchy.number_of_dimensions();
+    std::size_t scaled_reconstructions = 0;
+    for (int scaling = 0; scaling < 4; ++scaling)
+    {
+        std::vector<int> coordinate_exponents(dimensions);
+        for (int& exponent : coordinate_exponents)
+        {
+            exponent = static_cast<int>(generator() % 41U) - 20;
+        }
+        const int density_exponent = static_cast<int>(generator() % 61U) - 30;
+
+        std::vector<double> scaled(moments.size());
+        bool exact = true;
+        for (std::size_t entry = 0; entry < moments.size(); ++entry)
+        {
+            int exponent = density_exponent;
+            for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+            {
+                exponent += coordinate_exponents[dimension] * static_cast<int>(indices[entry][dimension]);
+            }
+            scaled[entry] = std::ldexp(moments[entry], exponent);
+            exact = exact && (moments[entry] == 0.0 || std::fpclassify(scaled[entry]) == FP_NORMAL);
+        }
+        if (!exact)
+        {
+            continue;
+        }
+
+        qmomkit::CqmomCase scaled_case = cqmom_case;
+        scaled_case.moments = qmomkit::CqmomMomentData{cqmom_case.moments.layout, scaled};
+        const qmomkit::CqmomResult result = qmomkit::compute_cqmom(scaled_case);
+        ++scaled_reconstructions;
+        QMOMKIT_VERIFY_CHECK(result.status == base.status);
+        QMOMKIT_VERIFY_CHECK(result.quadrature.total_nodes() == base.quadrature.total_nodes());
+        for (std::size_t node = 0; node < base.quadrature.total_nodes(); ++node)
+        {
+            QMOMKIT_VERIFY_CHECK(result.quadrature.weights()[node] == std::ldexp(base.quadrature.weights()[node], density_exponent));
+            for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+            {
+                QMOMKIT_VERIFY_CHECK(result.quadrature.abscissas()[dimension][node] ==
+                                     std::ldexp(base.quadrature.abscissas()[dimension][node], coordinate_exponents[dimension]));
+            }
+        }
+    }
+    return scaled_reconstructions;
+}
+
 void verify_results_scale_exactly()
 {
     std::mt19937_64 generator(7);
@@ -161,49 +227,7 @@ void verify_results_scale_exactly()
                 const qmomkit::CqmomResult base = qmomkit::compute_cqmom(cqmom_case);
                 failures += !base.ok();
                 reductions += base.ok() && base.quadrature.total_nodes() < full_node_count;
-
-                for (int scaling = 0; scaling < 4; ++scaling)
-                {
-                    std::vector<int> coordinate_exponents(node_counts.size());
-                    for (int& exponent : coordinate_exponents)
-                    {
-                        exponent = static_cast<int>(generator() % 41U) - 20;
-                    }
-                    const int density_exponent = static_cast<int>(generator() % 61U) - 30;
-
-                    std::vector<double> scaled(moments.size());
-                    bool exact = true;
-                    for (std::size_t entry = 0; entry < moments.size(); ++entry)
-                    {
-                        int exponent = density_exponent;
-                        for (std::size_t dimension = 0; dimension < node_counts.size(); ++dimension)
-                        {
-                            exponent += coordinate_exponents[dimension] * static_cast<int>(indices[entry][dimension]);
-                        }
-                        scaled[entry] = std::ldexp(moments[entry], exponent);
-                        exact = exact && (moments[entry] == 0.0 || std::fpclassify(scaled[entry]) == FP_NORMAL);
-                    }
-                    if (!exact)
-                    {
-                        continue;
-                    }
-
-                    qmomkit::CqmomCase scaled_case = cqmom_case;
-                    scaled_case.moments = qmomkit::CqmomMomentData{layout, scaled};
-                    const qmomkit::CqmomResult result = qmomkit::compute_cqmom(scaled_case);
-                    ++scaled_reconstructions;
-                    QMOMKIT_VERIFY_CHECK(result.status == base.status);
-                    QMOMKIT_VERIFY_CHECK(result.quadrature.total_nodes() == base.quadrature.total_nodes());
-                    for (std::size_t node = 0; node < base.quadrature.total_nodes(); ++node)
-                    {
-                        QMOMKIT_VERIFY_CHECK(result.quadrature.weights()[node] == std::ldexp(base.quadrature.weights()[node], density_exponent));
-                        for (std::size_t dimension = 0; dimension < node_counts.size(); ++dimension)
-                        {
-                            QMOMKIT_VERIFY_CHECK(result.quadrature.abscissas()[dimension][node] ==
-                                                 std::ldexp(base.quadrature.abscissas()[dimension][node], coordinate_exponents[dimension]));
-                        }
-                    }
-                }
+                scaled_reconstructions += verify_scalings(generator, cqmom_case, base, indices);
             }
         }
     }
@@ -213,6 +237,55 @@ void verify_results_scale_exactly()
     QMOMKIT_VERIFY_CHECK(reordered_rules > 0);
 }
 
+void verify_generalized_results_scale_exactly()
+{
+    // x generalized with the normal continuation and y generalized with the
+    // gamma continuation on its default support [0, the largest double], whose
+    // lower end does not change under scaling, each with n = 2 and N_G = 6. x
+    // lies at one to four points, and y at one to four points each, moved into
+    // [0.5, 5.5]. A parent whose GQMOM rule is continued conditions its
+    // children through GCQMOM. The case checks that this and failed
+    // reconstructions both occur.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0] = {qmomkit::QmomFamily::generalized, {6, qmomkit::GeneralizedContinuation::normal, 1.0}};
+    families.coordinates[1] = {qmomkit::QmomFamily::generalized, {6, qmomkit::GeneralizedContinuation::gamma, 1.0}};
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families));
+    const std::vector<qmomkit::MultiIndex> indices = layout.required_indices.to_multi_indices();
+    std::mt19937_64 generator(11);
+    std::size_t scaled_reconstructions = 0;
+    std::size_t continued_parents = 0;
+    std::size_t failures = 0;
+    for (int trial = 0; trial < generalized_rule_count; ++trial)
+    {
+        std::vector<WeightedPoint> points = draw_rule(generator, {4, 4}, {0, 1});
+        for (WeightedPoint& point : points)
+        {
+            point.coordinates[1] += 3.0;
+        }
+        const std::vector<double> moments = required_moments(points, indices);
+        for (const bool adaptive : {false, true})
+        {
+            qmomkit::CqmomCase cqmom_case{qmomkit::CqmomMomentData{layout, moments}};
+            cqmom_case.qmom_options.adaptive = adaptive;
+            const qmomkit::CqmomResult base = qmomkit::compute_cqmom(cqmom_case);
+            failures += !base.ok();
+            if (base.ok())
+            {
+                std::size_t parent_nodes = 0;
+                for (std::size_t node = 0; node < base.quadrature.total_nodes(); ++node)
+                {
+                    parent_nodes = std::max(parent_nodes, base.quadrature.terminal_paths()[node].node_index_at_level(0) + 1);
+                }
+                continued_parents += parent_nodes == 6;
+            }
+            scaled_reconstructions += verify_scalings(generator, cqmom_case, base, indices);
+        }
+    }
+    QMOMKIT_VERIFY_CHECK(scaled_reconstructions > 0);
+    QMOMKIT_VERIFY_CHECK(continued_parents > 0);
+    QMOMKIT_VERIFY_CHECK(failures > 0);
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -220,5 +293,6 @@ int main(const int argc, char** argv)
     return qmomkit::test::dispatch_test_case(argc, argv,
                                              {
                                                  {"results_scale_exactly", verify_results_scale_exactly},
+                                                 {"generalized_results_scale_exactly", verify_generalized_results_scale_exactly},
                                              });
 }

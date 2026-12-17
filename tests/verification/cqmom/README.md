@@ -84,6 +84,10 @@ random rules in two and three dimensions with random conditioning orders, in
 fixed and adaptive mode and with every Vandermonde solver, the status, the
 terminal node count, the abscissas and the weights must scale bit for bit,
 failed reconstructions included.
+`verification_cqmom_power_of_two_scaling_generalized_results_scale_exactly`
+checks the same for a generalized parent with the normal continuation, whose
+children GCQMOM conditions, and a generalized last coordinate with the gamma
+continuation on its default support.
 
 ### Public workflows
 
@@ -210,6 +214,12 @@ child has a wide margin to the boundary of moment space.
   a classical, a generalized and a classical coordinate, with the generalized
   one in the middle of the conditioning order. The terminal nodes must
   reproduce every moment of the layout with the tolerance $10^{-11}$.
+- `generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments`:
+  a generalized parent with $n = 5$, $N_G = 20$ and the gamma continuation, a
+  mixture of three gamma laws with one child point each. Of 200 seeded draws of
+  such mixtures, the script keeps the one whose scaled GCQMOM matrix has the
+  largest condition number, $1.6\times10^7$. In fixed mode, the terminal nodes
+  must reproduce every moment of the layout with the tolerance $10^{-10}$.
 - `generalized_parent_on_the_boundary_equals_a_classical_parent`: a generalized
   parent at exactly two points, in adaptive mode, holds its classical rule and
   must give the terminal nodes of a classical parent, bit for bit.

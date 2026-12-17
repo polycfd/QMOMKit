@@ -32,8 +32,8 @@ A configured workflow passes through the library in this order:
    points validate them once.
 2. Reconstruction turns the moments into a quadrature: Wheeler inversion for
    QMOM ([QMOM](qmom.md)), and for CQMOM a recursion that alternates Wheeler
-   inversions with conditional Vandermonde solves ([CQMOM](cqmom.md),
-   [Linear algebra](linear_algebra.md)).
+   inversions with conditional Vandermonde or GCQMOM solves
+   ([CQMOM](cqmom.md), [Linear algebra](linear_algebra.md)).
 3. A state stores the accepted quadrature and the moments summed from it.
 4. A step moves the nodes without reconstructing, integrates the moments with
    the source, and reconstructs once after it; a source may also request a

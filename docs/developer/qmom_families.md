@@ -19,7 +19,7 @@ other than `classical`.
 | Reconstruction | `compute_qmom_from_moments` ([`src/public_api.cpp`](../../src/public_api.cpp)) | `compute_qmom(const QmomCase&)` and state candidates pass the case's family and its settings, which a state keeps (`QmomState::family()`, `QmomState::generalized_options()`). The `compute_qmom` overloads that take options pass `classical`. `classical` takes the paths of [QMOM](qmom.md), `hyperbolic` calls `compute_hyperbolic_quadrature` and `generalized` calls `compute_generalized_quadrature` for the normal continuation and `compute_bounded_generalized_quadrature` for the gamma, lognormal and beta continuations, each with `node_count` as $N$. Abscissa bounds with `hyperbolic` or the normal continuation are `invalid_input` before any reconstruction. For `generalized`, `internal::takes_abscissa_bounds` ([`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp)) decides which continuations take bounds, for the reconstruction and the configuration alike. |
 | Evolution | `holds_full_quadrature`, `full_quadrature_request`, `reduced_quadrature_request`, `current_reconstruction_request` ([`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp)) | The count rule of [Phase-space evolution](phase_space_evolution.md#node-counts). The family's full quadrature is requested from the family. A reduced quadrature is requested from the classical family for `classical` and `hyperbolic`, and from the family itself for `generalized`. Every request carries the state's abscissa bounds. A growth trial of `generalized` is a single attempt at the base node count it asks for, through `internal::compute_qmom_growth_trial` ([`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp), defined in [`src/public_api.cpp`](../../src/public_api.cpp)). |
 | Configuration | `parse_qmom_family`, `parse_generalized_options`, `infer_qmom_initial_maximum_order`, `create_family_qmom_case`, `parse_cqmom_families`, `parse_cqmom_generalized_options`, `parse_cqmom_case_settings` ([`src/configuration.cpp`](../../src/configuration.cpp)) | `[phase_space] qmom_family`, the `generalized_node_counts`, `generalized_continuation` and `generalized_nu` of the generalized family, the default `[initial] maximum_order` from the moments the family reads, and the case with the family and its moments. In a CQMOM file, the `qmom_family` list and the lists of the generalized keys, with one entry per coordinate, and the refusal of bounds on a `hyperbolic` coordinate and on a `generalized` coordinate with the `normal` continuation ([Configuration and output](configuration_and_output.md#mapping-to-objects)). |
-| CQMOM | `PhaseSpaceHierarchy::families()` ([`include/qmomkit/phase_space_hierarchy.hpp`](../../include/qmomkit/phase_space_hierarchy.hpp)) | The hierarchy holds the family of each coordinate and accepts `generalized` only for the last coordinate in conditioning order ([Hyperbolic coordinates in CQMOM](#hyperbolic-coordinates-in-cqmom), [Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom)). |
+| CQMOM | `PhaseSpaceHierarchy::families()` ([`include/qmomkit/phase_space_hierarchy.hpp`](../../include/qmomkit/phase_space_hierarchy.hpp)) | The hierarchy holds the family of each coordinate and accepts every family at every level of the conditioning order ([Hyperbolic coordinates in CQMOM](#hyperbolic-coordinates-in-cqmom), [Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom), [Children of a generalized coordinate](#children-of-a-generalized-coordinate)). |
 | Characteristic speeds | `compute_hyqmom_characteristic_speeds` ([`src/public_api.cpp`](../../src/public_api.cpp)) | `invalid_input` for every family other than `hyperbolic`, for which they are the [speeds](#characteristic-speeds) of the quadrature reconstructed from the stored moments, with their [weights and the closure moment](#weights-and-closure-moment). |
 
 Every `switch` over `QmomFamily` has a case per family and no `default`, so the
@@ -507,10 +507,12 @@ rejects. The continuation does not read $\nu$.
 
 A coordinate of a CQMOM hierarchy is `generalized` when its entry in
 `HierarchyFamilies` says so, with its `GeneralizedOptions`
-([CQMOM](cqmom.md#counts-of-a-coordinate)). The hierarchy accepts it only as
-the last coordinate in conditioning order, so its branches have no children.
-With node count $N$, the coordinate reads $m_0,\ldots,m_{2N}$ in every branch,
-and its quadrature holds up to $N_G$ nodes. Each branch is reconstructed by
+([CQMOM](cqmom.md#counts-of-a-coordinate)). With node count $N$, the
+coordinate reads $m_0,\ldots,m_{2N}$ in every branch, its quadrature holds up
+to $N_G$ nodes, and the mixed moments of its children have the parent orders
+$0,\ldots,N-1$
+([Children of a generalized coordinate](#children-of-a-generalized-coordinate)).
+Each branch is reconstructed by
 `compute_generalized_quadrature`, or by `compute_bounded_generalized_quadrature`
 for the gamma, lognormal and beta continuations, with the bounds of the
 coordinate or, without them, the default support of the continuation, as in
@@ -538,24 +540,117 @@ record of the branch in place of the state:
   recorded number of nodes makes one growth trial. The trial asks for exactly
   $b+1$ base nodes and is kept only if it gets them, as
   `select_post_source_qmom` decides for a QMOM state.
+- A branch whose number of nodes changes drops the records of its subtree,
+  and a branch whose base node count alone changes keeps the records of its
+  children ([CQMOM](cqmom.md#active-branch-counts)).
 
 The verification cases of
 [`generalized_coordinates.cpp`](../../tests/verification/cqmom/generalized_coordinates.cpp)
 check, for the normal, gamma and beta continuations in fixed and in adaptive
-mode, that each branch holds the GQMOM quadrature of its conditional moments,
-against references from exact rational arithmetic and mpmath.
+mode, that each branch of a generalized last coordinate holds the GQMOM
+quadrature of its conditional moments, against references from exact rational
+arithmetic and mpmath.
+
+### Children of a generalized coordinate
+
+A branch of a `generalized` coordinate that holds the classical quadrature of
+$k$ nodes conditions its children on those nodes by the Vandermonde system of
+[CQMOM](cqmom.md#the-recursion), with the parent orders $0,\ldots,k-1$, as a
+classical branch of $k$ nodes does. A branch that holds the $N_G$ nodes
+$\xi_\alpha$ with weights $w_\alpha$, continued from the classical quadrature
+of $k$ nodes, has more nodes than the layout has parent orders, so a
+Vandermonde system at its nodes would have more unknowns than equations. Its
+children are conditioned by GCQMOM
+[[Fox, Posey, Houim & Laurent, 2024](https://doi.org/10.1016/j.ijmultiphaseflow.2023.104698), App. F]
+through the classical quadrature on which the continued quadrature rests, with
+its nodes $\hat\xi_1<\cdots<\hat\xi_k$:
+
+1. Each classical node $\hat\xi_\beta$ carries a hat function $f_\beta$
+   (eq. F.8), which is one at $\hat\xi_\beta$, zero at the other classical
+   nodes and linear between two neighboring classical nodes. Beyond the outer
+   classical nodes, the hat functions are constant, so $f_1=1$ below
+   $\hat\xi_1$ and $f_k=1$ above $\hat\xi_k$, and for $k=1$, $f_1=1$
+   everywhere. The hat functions are non-negative and sum to one, and at most
+   two of them are nonzero at any abscissa.
+2. One row $\Phi_\beta$ of child moments per classical node, with one column
+   $q$ per trailing multi-index as in the Vandermonde system, solves the
+   $k\times k$ system of eqs. F.5 and F.6,
+
+   ```math
+   \sum_{\beta=1}^{k} A_{p\beta}\,\Phi_{\beta,q} = M_{p,q},
+   \qquad
+   A_{p\beta} = \sum_{\alpha=1}^{N_G} w_\alpha\,\xi_\alpha^{p}\,f_\beta(\xi_\alpha),
+   \qquad p = 0,\ldots,k-1,
+   ```
+
+   whose right-hand side is that of a classical branch of $k$ nodes.
+3. The child of node $\xi_\alpha$ receives the moments
+   $\sum_\beta f_\beta(\xi_\alpha)\,\Phi_{\beta,q}$ (eq. F.3), a combination of
+   at most two rows.
+
+QMOMKit adds no node of known value, such as the node at $\xi=0$ that the paper
+adds for its application (eq. F.2). `reconstruct_child_slices` calls
+`solve_gcqmom_system` with the classical abscissas that GQMOM returns with a
+continued quadrature, and the solve scales the system and solves it with the
+pivoted QR ([Linear algebra](linear_algebra.md#gcqmom-systems)). The children
+use the child case of $k$ parent orders
+([CQMOM](cqmom.md#branch-layouts)), so a `generalized` coordinate with node
+count $N$ needs the parent orders $0,\ldots,N-1$, as a `classical` one does.
+
+The solution has these properties:
+
+- The children reproduce the moments of the branch with the parent orders below
+  $k$ by construction, up to the rounding of the solve, since
+  $\sum_\alpha w_\alpha\xi_\alpha^p\sum_\beta f_\beta(\xi_\alpha)\Phi_{\beta,q}=\sum_\beta A_{p\beta}\Phi_{\beta,q}=M_{p,q}$.
+- The children are normalized. Column $q=0$ holds the moments
+  $m_0,\ldots,m_{k-1}$ of the parent coordinate, which the continued quadrature
+  reproduces, so $\Phi_{\beta,0}=1$ solves it, because the hat functions sum to
+  one, and every child receives one, up to rounding.
+- Each child receives a combination of at most two rows with non-negative
+  coefficients that sum to one. Realizable moment vectors form a convex set, so
+  the children of realizable rows are realizable.
+- A successful solve gives the only rows that reproduce the moments of the
+  branch with these hat functions, so the moments decide whether the rows are
+  realizable. A child whose moment sequence is not
+  realizable is reduced in adaptive mode and fails a fixed reconstruction, as
+  the child of any other branch does.
+- If the conditional moments do not depend on the parent coordinate,
+  $M_{p,q}=m_p\,c_q$, then $\Phi_{\beta,q}=c_q$ solves the system, since the
+  continued quadrature reproduces $m_p$, and every child receives $c_q$. The
+  quadrature below every node of the branch is then the same.
+
+The verification cases of
+[`generalized_coordinates.cpp`](../../tests/verification/cqmom/generalized_coordinates.cpp)
+check GCQMOM on data that
+[`generalized_coordinates.py`](../../tests/verification/cqmom/generalized_coordinates.py)
+builds, which also solves the GCQMOM system at 50 digits. They check that
+
+- a child that does not depend on its generalized parent gives the product of
+  the GQMOM quadrature of the parent and the quadrature of the child;
+- the terminal nodes of a two-dimensional case, with GQMOM nodes below the
+  first and above the last classical node, are those of the script's GCQMOM
+  solution;
+- the terminal nodes reproduce the moments of the layout in three dimensions,
+  with the generalized coordinate in the middle of the conditioning order;
+- the terminal nodes reproduce the moments of the layout for the case whose
+  scaled GCQMOM matrix has the largest condition number of 200 seeded draws,
+  $9.7\times10^4$;
+- a generalized parent on the boundary of moment space gives the terminal
+  nodes of a classical parent, bit for bit.
 
 ### Where the code lives
 
 | Function | File | Role |
 | --- | --- | --- |
-| `compute_generalized_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Internal GQMOM reconstruction at the coordinate scale $s$, with its base node count. |
+| `compute_generalized_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Internal GQMOM reconstruction at the coordinate scale $s$, with its base node count and, for a continued quadrature, the classical quadrature on which it rests. |
 | `is_supported_continuation`, `normal_continuation`, `gamma_continuation`, `lognormal_continuation`, `beta_continuation` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | The check of the continuation; the normal continuation of eqs. 21 and 22; the gamma continuation of eqs. 23–26; the lognormal continuation of eqs. 23, 26, 29 and 30; the beta continuation of eqs. 23, 26 and 31–35. |
 | `known_zetas`, `recurrence_from_zetas` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | The $\zeta$ form of the recurrence of $k$ nodes (eq. 23) and the recurrence of $N_G$ nodes from the continued $\zeta$ (eq. 26), shared by the gamma, lognormal and beta continuations. |
 | `compute_bounded_generalized_quadrature`, `abscissas_inside_bounds` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | The selection within abscissa bounds for the gamma, lognormal and beta continuations, with the node check of bounded classical QMOM. |
 | `input_failure_through_m2n` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | The input checks of $m_0,\ldots,m_{2N}$, shared with HyQMOM. |
 | `default_continuation_support` | [`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp) | The default supports of the gamma, lognormal and beta continuations, for QMOM and CQMOM. |
 | `compute_recursive_quadrature_from_validated_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The reconstruction of a branch of a `generalized` CQMOM coordinate, its growth trial and the refusal of a fixed branch on the boundary. |
+| `mixed_parent_order_count` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The parent orders $0,\ldots,N-1$ of the children of a `generalized` CQMOM coordinate. |
+| `reconstruct_child_slices`, `solve_gcqmom_system` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | GCQMOM for the children of a branch that holds a continued GQMOM quadrature: the hat functions of eq. F.8, the scaled system of eqs. F.5 and F.6, and the interpolation of eq. F.3. |
 
 ## Adding a family
 
@@ -582,13 +677,16 @@ A family is a value of `QmomFamily` with:
 5. its settings, if it has any, as members of `QmomCase`, `QmomState` and
    `QmomReconstructionRequest`, as for `generalized`;
 6. if CQMOM accepts it, as for `hyperbolic` and `generalized`, in
-   [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp): its
-   acceptance in `validated_families`, its maximum node count in the
-   `PhaseSpaceHierarchy` constructor, the parent orders of its children in
-   `mixed_parent_order_count`, and the reconstruction of its branches in
+   [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp): the
+   checks of its settings, if it has any, in `validated_families`, its maximum
+   node count in the `PhaseSpaceHierarchy` constructor, the parent orders of its
+   children in `mixed_parent_order_count`, the reconstruction of its branches in
    `compute_branch_quadrature`, or in the branch loop of
    `compute_recursive_quadrature_from_validated_moment_data` where, as for
-   `generalized`, a record limits its base node count; its settings in
+   `generalized`, a record limits its base node count, and, if the Vandermonde
+   system at its nodes does not condition its children, as it does not for a
+   continued `generalized` branch, their conditioning in
+   `reconstruct_child_slices`; its settings in
    `internal::same_hierarchy`; and in
    [`src/configuration.cpp`](../../src/configuration.cpp): its name in
    `parse_cqmom_families`, the keys of its settings, as

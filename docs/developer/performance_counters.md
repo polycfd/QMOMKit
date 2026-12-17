@@ -40,8 +40,8 @@ Each counter is incremented once per event.
 | | `moment_layout_builds` | `create_cqmom_moment_layout` or `create_branch_moment_layout` |
 | | `cqmom_prepared_metadata_builds` | prepared branch structure built |
 | | `cqmom_prepared_metadata_uses`, `cqmom_dynamic_metadata_builds` | CQMOM reconstruction with prepared metadata, or building its own |
-| `linear_algebra` | `vandermonde_solves` | conditional Vandermonde solve, any solver |
-| | `bjorck_pereyra_solves`, `pivoted_qr_solves`, `svd_solves` | solve with that solver; `moore_penrose` counts as `svd`, and `dense` has no counter of its own |
+| `linear_algebra` | `vandermonde_solves` | conditional Vandermonde solve, any solver, or GCQMOM solve (`solve_gcqmom_system`) |
+| | `bjorck_pereyra_solves`, `pivoted_qr_solves`, `svd_solves` | solve with that solver; `moore_penrose` counts as `svd`, `dense` has no counter of its own, and a GCQMOM solve counts as `pivoted_qr` |
 | | `bjorck_pereyra_transform_updates` | right-hand-side update in the Björck–Pereyra elimination |
 | | `dense_linear_solves` | `solve_dense`: a `dense` Vandermonde solve or a condition estimate |
 | | `residual_checks`, `condition_estimates` | conditional-solve diagnostic computed |

@@ -48,7 +48,7 @@ see its [README](../tools/monte_carlo/README.md).
 Examples with a local `configuration.qmom` copy it into `build/` during CMake
 configuration, so their output is written under the build directory.
 `cqmom_2d_hyperbolic_drag_dispersion_with-mc` and
-`cqmom_2d_generalized_catalyst_deactivation_with-mc` copy two configuration
+`cqmom_2d_generalized_catalyst_deactivation_with-mc` copy their configuration
 files and take the one to run as a command-line argument.
 `cqmom_5d_non-spherical-particles` takes its configuration file as an argument
 without copying it. Their READMEs show how they are run.

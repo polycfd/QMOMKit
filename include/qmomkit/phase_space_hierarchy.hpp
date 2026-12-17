@@ -12,9 +12,8 @@ namespace qmomkit
 /**
  * The QMOM family of one coordinate of a CQMOM hierarchy, and the settings of
  * the generalized family, as `QmomCase` holds them for QMOM. The settings of
- * the generalized family are ignored for any other family. CQMOM accepts
- * `classical` and `hyperbolic` coordinates, and a `generalized` coordinate as
- * the last coordinate in conditioning order.
+ * the generalized family are ignored for any other family. CQMOM accepts every
+ * family for every coordinate.
  */
 struct CoordinateFamily
 {
@@ -59,9 +58,8 @@ public:
     /**
      * A hierarchy whose coordinates have the given families. Throws
      * `std::invalid_argument` when `families.coordinates` is neither empty nor
-     * of one entry per phase-space dimension, when a `generalized` coordinate
-     * is not the last in conditioning order, and when its N_G does not exceed
-     * its node count.
+     * of one entry per phase-space dimension, and when the N_G of a
+     * `generalized` coordinate does not exceed its node count.
      */
     PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, std::vector<std::size_t> conditioning_order, HierarchyFamilies families);
 

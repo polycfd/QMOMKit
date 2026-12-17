@@ -330,7 +330,8 @@ ancestor is reported as removed and created even when its path and count are
 unchanged (`record_cqmom_node_count_transitions`). The transitions describe
 numbers of nodes, so a `generalized` branch that keeps its $N_G$ nodes while
 its base node count changes has none, and the change shows only in the active
-branch counts.
+branch counts. The children of such a branch keep their records
+([CQMOM](cqmom.md#active-branch-counts)).
 
 ## Realizability policies during evolution
 

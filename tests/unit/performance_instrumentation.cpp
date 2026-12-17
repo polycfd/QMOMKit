@@ -3,6 +3,7 @@
 #include "internal/hyperbolic_quadrature.hpp"
 #include "internal/moment_source.hpp"
 #include "internal/performance.hpp"
+#include "internal/recursive_quadrature.hpp"
 #include "internal/vandermonde.hpp"
 #include "qmomkit/qmom.hpp"
 #include "qmomkit/qmomkit.hpp"
@@ -381,6 +382,82 @@ void test_explicit_svd_vandermonde_rank_deficiency_still_records_attempt_when_en
     assert(counters.linear_algebra.pivoted_qr_solves == 0);
     assert(counters.linear_algebra.dense_linear_solves == 0);
     assert(counters.linear_algebra.residual_checks == 0);
+#endif
+}
+
+void test_gcqmom_solve_records_one_pivoted_qr_solve_when_enabled()
+{
+    // The GCQMOM solve of a continued generalized branch counts as one pivoted
+    // QR conditional solve, as the conditional Vandermonde solver counts its
+    // own. The right-hand side holds the moments m_0 and m_1 of the points.
+    const std::vector<double> abscissas{-0.5, 0.25, 0.75, 1.5};
+    const std::vector<double> weights{0.125, 0.25, 0.375, 0.25};
+    qmomkit::internal::DenseMatrix rhs(2, 1);
+    rhs(0, 0) = 1.0;
+    rhs(1, 0) = 0.65625;
+
+    qmomkit::internal::performance::CounterSession session;
+    {
+        qmomkit::internal::performance::CounterScope scope(session);
+        const qmomkit::internal::GcqmomSolveResult result =
+            qmomkit::internal::solve_gcqmom_system({0.0, 1.0}, abscissas, weights, rhs, qmomkit::ConditionalMomentOptions{}, false);
+        assert(result.success);
+    }
+
+    const qmomkit::internal::performance::PerformanceCounters counters = session.snapshot();
+#if defined(QMOMKIT_ENABLE_PERFORMANCE_INSTRUMENTATION)
+    assert(counters.linear_algebra.vandermonde_solves == 1);
+    assert(counters.linear_algebra.pivoted_qr_solves == 1);
+#else
+    assert(counters.linear_algebra.vandermonde_solves == 0);
+    assert(counters.linear_algebra.pivoted_qr_solves == 0);
+#endif
+    assert(counters.linear_algebra.bjorck_pereyra_solves == 0);
+    assert(counters.linear_algebra.svd_solves == 0);
+    assert(counters.linear_algebra.dense_linear_solves == 0);
+}
+
+void test_continued_generalized_branch_records_one_pivoted_qr_solve_when_enabled()
+{
+    // A two-dimensional reconstruction whose generalized root holds the
+    // continued GQMOM quadrature of its four distinct values solves for its
+    // children once, with the GCQMOM solve, which counts as one pivoted QR
+    // conditional solve. The branches of the last coordinate solve nothing.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0] = {qmomkit::QmomFamily::generalized, {6, qmomkit::GeneralizedContinuation::normal, 1.0}};
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+    const std::vector<double> x{-1.0, -1.0, -0.5, -0.5, 0.5, 0.5, 1.25, 1.25};
+    const std::vector<double> y{0.5, 1.0, 0.25, 1.5, 0.75, 1.25, 1.0, 2.0};
+    const std::vector<double> weights{0.1, 0.15, 0.1, 0.1, 0.15, 0.1, 0.15, 0.15};
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    std::vector<double> values(extents[0] * extents[1], 0.0);
+    for (std::size_t i = 0; i < extents[0]; ++i)
+    {
+        for (std::size_t j = 0; j < extents[1]; ++j)
+        {
+            for (std::size_t point = 0; point < x.size(); ++point)
+            {
+                values[(i * extents[1]) + j] += weights[point] * std::pow(x[point], static_cast<int>(i)) * std::pow(y[point], static_cast<int>(j));
+            }
+        }
+    }
+    const qmomkit::CqmomCase cqmom_case{
+        qmomkit::extract_cqmom_moments(qmomkit::RawMomentTensor{extents, values}, qmomkit::create_cqmom_moment_layout(hierarchy))};
+
+    qmomkit::internal::performance::CounterSession session;
+    {
+        qmomkit::internal::performance::CounterScope scope(session);
+        const qmomkit::CqmomResult result = qmomkit::compute_cqmom(cqmom_case);
+        assert(result.ok());
+    }
+
+    const qmomkit::internal::performance::PerformanceCounters counters = session.snapshot();
+#if defined(QMOMKIT_ENABLE_PERFORMANCE_INSTRUMENTATION)
+    assert(counters.linear_algebra.vandermonde_solves == 1);
+    assert(counters.linear_algebra.pivoted_qr_solves == 1);
+#else
+    assert(counters.linear_algebra.vandermonde_solves == 0);
+    assert(counters.linear_algebra.pivoted_qr_solves == 0);
 #endif
 }
 
@@ -1008,6 +1085,9 @@ int main(const int argc, char** argv)
             {"explicit_svd_vandermonde_records_only_svd_counter_when_enabled", test_explicit_svd_vandermonde_records_only_svd_counter_when_enabled},
             {"explicit_svd_vandermonde_rank_deficiency_still_records_attempt_when_enabled",
              test_explicit_svd_vandermonde_rank_deficiency_still_records_attempt_when_enabled},
+            {"gcqmom_solve_records_one_pivoted_qr_solve_when_enabled", test_gcqmom_solve_records_one_pivoted_qr_solve_when_enabled},
+            {"continued_generalized_branch_records_one_pivoted_qr_solve_when_enabled",
+             test_continued_generalized_branch_records_one_pivoted_qr_solve_when_enabled},
             {"qmom_workflow_records_coarse_reconstruction_events_when_enabled", test_qmom_workflow_records_coarse_reconstruction_events_when_enabled},
             {"hyperbolic_quadrature_records_one_wheeler_call_when_enabled", test_hyperbolic_quadrature_records_one_wheeler_call_when_enabled},
             {"hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled",

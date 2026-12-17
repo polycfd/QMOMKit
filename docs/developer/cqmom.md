@@ -13,16 +13,17 @@ order is a separate permutation that only sets the traversal; see
 coordinate at conditioning level $l$, $N_l$ its node count and $K_l$ its
 maximum node count.
 
-Each coordinate is `classical`, `hyperbolic` or, as the last coordinate in
-conditioning order, `generalized`
+Each coordinate is `classical`, `hyperbolic` or `generalized`
 ([Counts of a coordinate](#counts-of-a-coordinate)). A branch of a `classical`
 coordinate is inverted by the Wheeler inversion of [QMOM](qmom.md), a
 branch of a `hyperbolic` coordinate by HyQMOM or by a classical quadrature of at
 most $N_l$ nodes
 ([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)), and a
 branch of a `generalized` coordinate by GQMOM
-([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). A
-`CqmomCase` holds `QmomOptions`, which carry no family.
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). The
+children of a branch that holds a continued GQMOM quadrature are conditioned by
+GCQMOM ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
+A `CqmomCase` holds `QmomOptions`, which carry no family.
 
 ## The recursion
 
@@ -38,8 +39,7 @@ needs, indexed in conditioning order with $c_l$ first.
    the Wheeler algorithm
    [[Wheeler, 1974](https://www.doi.org/10.1216/RMJ-1974-4-2-287)] as in
    [QMOM](qmom.md), the marginal of a `hyperbolic` coordinate by HyQMOM, and the
-   marginal of a `generalized` coordinate, which is the root only in a
-   one-dimensional hierarchy, by GQMOM.
+   marginal of a `generalized` coordinate by GQMOM.
    The root weights add up to $M_{0,\ldots,0}$.
 2. **Conditional moments.** For a nonterminal branch whose inversion accepted
    $n$ nodes $\xi_i$ with weights $w_i$, the slices of its $n$ children solve
@@ -61,6 +61,16 @@ needs, indexed in conditioning order with $c_l$ first.
    inversion matched, so $C_{i,0}=1$ up to rounding: child slices are
    normalized conditional moments, and weights below the root are conditional
    probabilities.
+
+   A branch of a `generalized` coordinate that holds the $N_G$ nodes continued
+   from a classical quadrature of $k$ nodes has more nodes than the layout has
+   parent orders, so a Vandermonde system at its nodes would have more unknowns
+   than equations. Its children come from the GCQMOM system instead, which
+   `solve_gcqmom_system` solves for one row of child moments at each of the $k$
+   classical nodes, from the parent orders $p<k$. Each child receives an
+   interpolation between at most two of these rows
+   ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
+   These children are normalized conditional moments as well.
 3. **Next level.** The leading sequence of every child slice is inverted as
    at the root, by the family of its coordinate.
    Conditional moments carry the rounding of the solve that produced them,
@@ -81,12 +91,11 @@ conditional step is the file-local `reconstruct_child_slices`.
 ## Counts of a coordinate
 
 The hierarchy holds the family of each coordinate, a `CoordinateFamily` in
-`HierarchyFamilies`, which `families()` returns. The constructor accepts
-`classical` and `hyperbolic` coordinates, and a `generalized` coordinate whose
-generalized node count $N_G$ exceeds its node count, as the last coordinate in
-conditioning order. It throws `std::invalid_argument` for a `generalized`
-coordinate anywhere else or with a smaller $N_G$. The reconstruction checks
-the continuation and $\nu$, as for QMOM. When
+`HierarchyFamilies`, which `families()` returns. The constructor accepts every
+family at every level of the conditioning order. It throws
+`std::invalid_argument` for a `generalized` coordinate whose generalized node
+count $N_G$ does not exceed its node count. The reconstruction checks the
+continuation and $\nu$, as for QMOM. When
 every coordinate is `classical`, the families are empty, also for a hierarchy
 built with `classical` entries, and otherwise they hold one entry per
 phase-space dimension. A hierarchy is copied into every layout, quadrature and
@@ -101,7 +110,11 @@ moments the coordinate requires. Its maximum node count $K_l$,
 `maximum_node_counts()`, is the largest number of nodes its quadrature holds:
 it fixes the node structure. $K_l=N_l$ for a `classical` coordinate,
 $K_l=N_l+1$ for a `hyperbolic` one and $K_l=N_G$ for a `generalized` one. The
-code reads each count for its own purpose:
+mixed moments of the children of a coordinate have the parent orders
+$0,\ldots,P_l-1$, with $P_l=K_l$ for a `classical` or `hyperbolic` coordinate
+and $P_l=N_l$ for a `generalized` one, whose continued branches condition their
+children through their classical quadrature of at most $N_l$ nodes. The code
+reads each count for its own purpose:
 
 | Use | Count | Read through |
 | --- | --- | --- |
@@ -109,7 +122,7 @@ code reads each count for its own purpose:
 | The number of nodes a branch may return | at most $K_l$ | a branch's ceiling: the maximum node count, or the count recorded for the branch |
 | The node count passed to HyQMOM, and to GQMOM without a record | $N_l$ | `node_counts()` |
 | The moments of the coordinate while it is the active axis | $S_l$: $2N_l$, or $2N_l+1$ for `hyperbolic` and `generalized` | `moment_extents()` |
-| The parent orders of the mixed moments of its children | $0,\ldots,K_l-1$ | `maximum_node_counts()` |
+| The parent orders of the mixed moments of its children | $0,\ldots,P_l-1$ | `mixed_parent_order_count` |
 
 A branch's ceiling is a count of nodes of the quadrature. For a `classical`
 coordinate, it is the node count requested from Wheeler and from the bounded
@@ -137,14 +150,14 @@ $l$ it enumerates, in conditioning order:
 
 | Coordinates | Orders | Reason |
 | --- | --- | --- |
-| $c_j$, $j<l$ | $0,\ldots,K_j-1$ | rows of the conditional systems at earlier levels |
+| $c_j$, $j<l$ | $0,\ldots,P_j-1$ | rows of the conditional systems at earlier levels |
 | $c_l$ | $0,\ldots,S_l-1$ | the sequence inverted at level $l$ |
 | $c_j$, $j>l$ | $0$ | not yet reached |
 
 The union over levels, deduplicated in first-occurrence order, is stored in
 phase-space order in `CqmomMomentLayout::required_indices`. Each level adds the
 indices whose order in $c_l$ is positive, so the layout holds
-$S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}K_j\bigr)(S_l-1)$ moments; both the set
+$S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}P_j\bigr)(S_l-1)$ moments; both the set
 and its size depend on the conditioning order. The layout is the same in
 adaptive mode, where a reduced branch reads only part of it.
 
@@ -162,16 +175,18 @@ values in stored order without lookups.
 
 ### Branch layouts
 
-`create_branch_moment_layout` turns a slice's indices, with the maximum node
-count of each level, into lookup metadata: the offsets of the Wheeler sequence,
-a table from each multi-index to its position, and, for each parent node count,
-a *child case*: the slice offsets that form each right-hand-side column and the
-child slice's own layout, built recursively. The maximum node counts are passed
-in, since the extent $2N_l+1$ of a `hyperbolic` coordinate does not determine
-its $N_l+1$ nodes. Child cases depend only on the parent node count, so every
-branch with the same accepted count uses the same one. A fixed layout has a
-child case only for the maximum node count; an adaptive layout has one for
-every count from one to the maximum node count.
+`create_branch_moment_layout` turns a slice's indices, with the number of parent
+orders $P_l$ of each level, into lookup metadata: the offsets of the Wheeler
+sequence, a table from each multi-index to its position, and, for each number
+of parent orders, a *child case*: the slice offsets that form each
+right-hand-side column and the child slice's own layout, built recursively. The
+numbers of parent orders are passed in, since the extent $2N_l+1$ of a
+`hyperbolic` or `generalized` coordinate does not determine them. Child cases
+depend only on the number of parent orders, so every branch that conditions its
+children through the same number uses the same one. That number is the
+accepted count of the branch, or the base node count of a `generalized` branch
+that holds a continued GQMOM quadrature. A fixed layout has a child case only
+for $P_l$, and an adaptive layout has one for every number from one to $P_l$.
 
 ## Fixed and adaptive reconstruction
 
@@ -183,7 +198,8 @@ its moments lie on the boundary of moment space, GQMOM returns the classical
 $N_l$ nodes, and the branch fails with the Wheeler status `not_realizable` and
 a message that says so, unlike fixed GQMOM in QMOM, which returns those nodes.
 In adaptive mode, each branch accepts at most its ceiling, and
-the children of a reduced branch use the child case of the accepted count. The
+the children of a reduced branch use the child case of the number of parent
+orders they are conditioned through ([Branch layouts](#branch-layouts)). The
 two storage layouts are in
 [Numerical conventions](numerical_conventions.md#quadrature-storage).
 
@@ -218,7 +234,10 @@ base node count and grows by one base node
 A branch whose accepted count differs from its record has different children:
 they condition on other nodes, so the records below it do not describe them.
 The traversal therefore drops the records of its whole subtree, and those
-branches are reconstructed up to their maximum node counts. Which
+branches are reconstructed up to their maximum node counts. Only the number of
+nodes decides whether the records are dropped. A `generalized` branch that
+keeps its number of nodes while its base node count changes keeps the records
+of its children, whose paths are unchanged. Which
 reconstructions of phase-space evolution pass the records, and whether they
 allow growth, is in
 [Phase-space evolution](phase_space_evolution.md#node-counts).
@@ -243,8 +262,9 @@ coordinate, or the default support of the continuation, to
 required moment layout, the root branch layout with every child case below
 it, and the adaptive flag. It holds no moment values, quadratures, or solver
 workspaces, and depends only on the hierarchy and the flag. The adaptive
-structure holds a child case for every count a branch can return, so it too is
-built once and never depends on the moments.
+structure holds a child case for every number of parent orders through which a
+branch can condition its children, so it too is built once and never depends on
+the moments.
 
 `CqmomPreparedCase` builds it once in its constructor, which throws
 `std::invalid_argument` for a layout other than the required one, and shares it
@@ -281,7 +301,9 @@ successors. Both routes give the same quadrature.
 | `detailed` | As `basic`, plus the relative residual and condition estimate of each conditional system and `conditioning_warning` when the estimate exceeds `ConditionalMomentOptions::conditioning_warning_threshold`. |
 
 The detailed quantities describe the scaled system the solvers decide on,
-with the invariances given in [Linear algebra](linear_algebra.md#diagnostics).
+with the invariances given in [Linear algebra](linear_algebra.md#diagnostics)
+and, for the GCQMOM system, in
+[Linear algebra](linear_algebra.md#gcqmom-systems).
 They need the explicit matrix and its full inverse, which is why they have
 their own level. The level never fails a solve or changes a quadrature, a
 status or a node count.
@@ -294,7 +316,9 @@ the branch does not hold the GQMOM quadrature of the base node count it asked
 for, because it holds a classical quadrature or one continued from fewer base
 nodes. Of the bounded fields, such a branch sets only those of the interval,
 and only for bounds given to its coordinate. The selected solver is the one
-`automatic` resolves to. Records of the last level have no conditional solve, so
+`automatic` resolves to, and `pivoted_qr` for a branch whose children come from
+the GCQMOM system, whichever solver was requested. Records of the last level
+have no conditional solve, so
 their solver fields keep their defaults, `automatic` and `dense`, which mean
 nothing there.
 
@@ -344,5 +368,6 @@ the layout checks. Source contexts and output writers use the public functions.
 | `create_branch_moment_layout`, `create_prepared_cqmom_metadata` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Branch layouts and prepared metadata. |
 | `compute_recursive_quadrature_from_moment_data`, `..._from_trusted_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Checked and trusted entries into the recursion. |
 | `validate_active_branch_counts`, `recursive_branch_node_count_limit` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Active counts and ceilings. |
-| `solve_conditional_vandermonde_system` | [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) | Conditional systems. |
+| `reconstruct_child_slices`, `solve_gcqmom_system` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The conditional step of a branch, and the GCQMOM system of a branch that holds a continued GQMOM quadrature. |
+| `solve_conditional_vandermonde_system` | [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) | Conditional Vandermonde systems. |
 | `reconstruct_raw_moments`, `reconstruct_cqmom_moments`, `evaluate_generalized_moment` | [`src/moment_reconstruction.cpp`](../../src/moment_reconstruction.cpp) | Moments from a quadrature. |

@@ -5,6 +5,7 @@
 #include "internal/coordinate_scales.hpp"
 #include "internal/cqmom_validation.hpp"
 #include "internal/generalized_quadrature.hpp"
+#include "internal/householder_qr.hpp"
 #include "internal/hyperbolic_quadrature.hpp"
 #include "internal/linear_algebra.hpp"
 #include "internal/numeric_utils.hpp"
@@ -36,6 +37,28 @@ namespace internal
 namespace
 {
 
+// The number of parent orders in the mixed moments that the children of a
+// coordinate need. For a classical or hyperbolic coordinate, it is one per node
+// of the coordinate's largest quadrature, so that the conditional system at
+// those nodes is square. That is the node count n of a classical coordinate,
+// and n + 1 for a hyperbolic one, whose children need the parent order n as
+// well. GCQMOM conditions the children of a generalized coordinate through the
+// classical quadrature on which its GQMOM quadrature rests, of at most n
+// nodes, so it uses the joint moments of classical CQMOM, and a branch with
+// base node count k < n uses the parent orders below k.
+[[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
+{
+    switch (coordinate_family(hierarchy, dimension))
+    {
+    case QmomFamily::classical:
+    case QmomFamily::generalized:
+        return hierarchy.node_counts()[dimension];
+    case QmomFamily::hyperbolic:
+        return hierarchy.node_counts()[dimension] + 1;
+    }
+    return hierarchy.node_counts()[dimension];
+}
+
 [[nodiscard]] std::shared_ptr<const BranchMomentLayout> create_ordered_root_layout(const CqmomMomentLayout& layout, const bool adaptive_branch_counts)
 {
     const PhaseSpaceHierarchy& hierarchy = layout.hierarchy;
@@ -44,12 +67,12 @@ namespace
     ordered_extents.reserve(hierarchy.number_of_dimensions());
     std::vector<MultiIndex> ordered_indices;
     ordered_indices.reserve(layout.required_indices.size());
-    std::vector<std::size_t> ordered_maximum_node_counts;
-    ordered_maximum_node_counts.reserve(hierarchy.number_of_dimensions());
+    std::vector<std::size_t> ordered_parent_order_counts;
+    ordered_parent_order_counts.reserve(hierarchy.number_of_dimensions());
     for (const std::size_t dimension : hierarchy.conditioning_order())
     {
         ordered_extents.push_back(moment_extents[dimension]);
-        ordered_maximum_node_counts.push_back(hierarchy.maximum_node_counts()[dimension]);
+        ordered_parent_order_counts.push_back(mixed_parent_order_count(hierarchy, dimension));
     }
 
     // Branch-local layouts are ordered by conditioning level. Raw/global
@@ -63,7 +86,7 @@ namespace
         }
         ordered_indices.push_back(std::move(ordered_index));
     }
-    return create_branch_moment_layout(std::move(ordered_extents), std::move(ordered_indices), adaptive_branch_counts, ordered_maximum_node_counts);
+    return create_branch_moment_layout(std::move(ordered_extents), std::move(ordered_indices), adaptive_branch_counts, ordered_parent_order_counts);
 }
 
 // Mixed-radix code of a multi-index over `bounds`, or nullopt when the index
@@ -164,7 +187,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
 [[nodiscard]] BranchMomentChildLayout create_child_layout_case(const BranchMomentLayout& layout, const std::size_t parent_node_count,
                                                                const bool adaptive_parent_node_counts,
-                                                               const std::vector<std::size_t>& child_maximum_node_counts)
+                                                               const std::vector<std::size_t>& child_parent_order_counts)
 {
     BranchMomentChildLayout child_case;
     child_case.parent_node_count = parent_node_count;
@@ -206,7 +229,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
     const std::vector<std::size_t> child_extents(layout.extents.begin() + 1, layout.extents.end());
     child_case.child_layout =
-        create_branch_moment_layout(child_extents, std::move(child_indices), adaptive_parent_node_counts, child_maximum_node_counts);
+        create_branch_moment_layout(child_extents, std::move(child_indices), adaptive_parent_node_counts, child_parent_order_counts);
     return child_case;
 }
 
@@ -214,7 +237,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
 std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vector<std::size_t> extents, std::vector<MultiIndex> indices,
                                                                       const bool adaptive_parent_node_counts,
-                                                                      const std::vector<std::size_t>& maximum_node_counts)
+                                                                      const std::vector<std::size_t>& parent_order_counts)
 {
     internal::performance::record_moment_layout_build();
     if (extents.empty())
@@ -257,23 +280,23 @@ std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vecto
         return layout;
     }
 
-    // The children are conditioned on at most the maximum node count of the
-    // leading coordinate.
-    const std::size_t max_parent_node_count = maximum_node_counts.front();
-    const std::vector<std::size_t> child_maximum_node_counts(maximum_node_counts.begin() + 1, maximum_node_counts.end());
-    layout->child_layouts_by_parent_node_count.resize(max_parent_node_count + 1);
+    // The children are conditioned through at most the parent order count of
+    // the leading coordinate.
+    const std::size_t parent_order_count = parent_order_counts.front();
+    const std::vector<std::size_t> child_parent_order_counts(parent_order_counts.begin() + 1, parent_order_counts.end());
+    layout->child_layouts_by_parent_node_count.resize(parent_order_count + 1);
     if (adaptive_parent_node_counts)
     {
-        for (std::size_t parent_node_count = 1; parent_node_count <= max_parent_node_count; ++parent_node_count)
+        for (std::size_t parent_node_count = 1; parent_node_count <= parent_order_count; ++parent_node_count)
         {
             layout->child_layouts_by_parent_node_count[parent_node_count] =
-                create_child_layout_case(*layout, parent_node_count, adaptive_parent_node_counts, child_maximum_node_counts);
+                create_child_layout_case(*layout, parent_node_count, adaptive_parent_node_counts, child_parent_order_counts);
         }
     }
     else
     {
-        layout->child_layouts_by_parent_node_count[max_parent_node_count] =
-            create_child_layout_case(*layout, max_parent_node_count, adaptive_parent_node_counts, child_maximum_node_counts);
+        layout->child_layouts_by_parent_node_count[parent_order_count] =
+            create_child_layout_case(*layout, parent_order_count, adaptive_parent_node_counts, child_parent_order_counts);
     }
 
     return layout;
@@ -295,10 +318,10 @@ std::shared_ptr<const PreparedCqmomMetadata> create_prepared_cqmom_metadata(Cqmo
 {
     validate_fixed_cqmom_moment_layout(moment_layout, "Prepared CQMOM metadata requires the canonical CQMOM moment layout.");
     // An adaptive tree is built the same way, only wider: create_branch_moment_layout
-    // materializes a child case for every parent node count a branch can
-    // return, so the result covers every runtime outcome and depends on nothing
-    // but the hierarchy. That is what makes it cacheable rather than rebuilt per
-    // reconstruction.
+    // materializes a child case for every number of parent orders through which
+    // a branch can condition its children, so the result covers every runtime
+    // outcome and depends on nothing but the hierarchy. That is what makes it
+    // cacheable rather than rebuilt per reconstruction.
     std::shared_ptr<const BranchMomentLayout> root_branch_layout = create_ordered_root_layout(moment_layout, adaptive_branch_counts);
     std::shared_ptr<const PreparedCqmomMetadata> metadata(
         new PreparedCqmomMetadata(std::move(moment_layout), std::move(root_branch_layout), adaptive_branch_counts));
@@ -378,6 +401,157 @@ DenseMatrix make_branch_rhs_matrix(const BranchMomentSlice& slice, const std::si
     return rhs;
 }
 
+namespace
+{
+
+// The two hat functions of GCQMOM that can be nonzero at an abscissa: f_lower
+// takes 1 - t and f_upper takes t. Between the classical abscissas c_lower and
+// c_upper = c_(lower + 1), t is the position of the abscissa between them.
+// Below the first and from the last classical abscissa on, lower and upper are
+// the same outer node and t is zero, so that its hat function takes one.
+struct HatValues
+{
+    std::size_t lower = 0;
+    std::size_t upper = 0;
+    double t = 0.0;
+};
+
+[[nodiscard]] HatValues hat_values(const std::vector<double>& classical_abscissas, const double abscissa)
+{
+    const auto above = std::upper_bound(classical_abscissas.begin(), classical_abscissas.end(), abscissa);
+    if (above == classical_abscissas.begin())
+    {
+        return HatValues{0, 0, 0.0};
+    }
+    if (above == classical_abscissas.end())
+    {
+        const std::size_t last = classical_abscissas.size() - 1;
+        return HatValues{last, last, 0.0};
+    }
+    const auto lower = static_cast<std::size_t>(std::distance(classical_abscissas.begin(), above)) - 1;
+    const double t = (abscissa - classical_abscissas[lower]) / (classical_abscissas[lower + 1] - classical_abscissas[lower]);
+    return HatValues{lower, lower + 1, t};
+}
+
+} // namespace
+
+GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_abscissas, const std::vector<double>& abscissas,
+                                      const std::vector<double>& weights, DenseMatrix rhs, const ConditionalMomentOptions& options,
+                                      const bool detailed_diagnostics)
+{
+    performance::record_vandermonde_solve(performance::VandermondeSolveKind::pivoted_qr);
+    const char* const singular_message = "Branch-local GCQMOM system is singular.";
+    const std::size_t classical_node_count = classical_abscissas.size();
+    const std::size_t node_count = abscissas.size();
+    GcqmomSolveResult result;
+
+    std::vector<HatValues> hats;
+    hats.reserve(node_count);
+    for (const double abscissa : abscissas)
+    {
+        hats.push_back(hat_values(classical_abscissas, abscissa));
+    }
+    // 2^e is the power of two above the largest classical abscissa, on which
+    // the hat functions live. A continuation such as the lognormal one can
+    // place GQMOM nodes far beyond the classical abscissas, with tiny weights.
+    // Scaling by those nodes would shrink every row p >= 1 for the nodes that
+    // carry the weight, until the QR found the matrix rank-deficient.
+    const double largest_abscissa = std::max(std::abs(classical_abscissas.front()), std::abs(classical_abscissas.back()));
+    int exponent = 0;
+    if (largest_abscissa > 0.0)
+    {
+        static_cast<void>(std::frexp(largest_abscissa, &exponent));
+    }
+
+    // Row p of column b accumulates w_a f_b(xi_a) (xi_a / 2^e)^p, which is
+    // A(p, b) / 2^(e p). Dividing by 2^e is exact, so only the sums round.
+    DenseMatrix system(classical_node_count, classical_node_count);
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        const HatValues& hat = hats[node];
+        const double lower_weight = weights[node] * (1.0 - hat.t);
+        const double upper_weight = weights[node] * hat.t;
+        const double scaled_abscissa = std::ldexp(abscissas[node], -exponent);
+        double power = 1.0;
+        for (std::size_t row = 0; row < classical_node_count; ++row)
+        {
+            system(row, hat.lower) += lower_weight * power;
+            system(row, hat.upper) += upper_weight * power;
+            power *= scaled_abscissa;
+        }
+    }
+    // The first entry of column b, A(0, b), is the GQMOM weight that hat
+    // function b carries. It is zero when no GQMOM node reaches the hat
+    // function, and the system is then singular.
+    std::vector<double> column_weights(classical_node_count);
+    for (std::size_t col = 0; col < classical_node_count; ++col)
+    {
+        column_weights[col] = system(0, col);
+        if (!(column_weights[col] > 0.0))
+        {
+            result.message = singular_message;
+            return result;
+        }
+        for (std::size_t row = 0; row < classical_node_count; ++row)
+        {
+            system(row, col) /= column_weights[col];
+        }
+    }
+    for (std::size_t row = 0; row < classical_node_count; ++row)
+    {
+        for (std::size_t col = 0; col < rhs.cols(); ++col)
+        {
+            rhs(row, col) = std::ldexp(rhs(row, col), -exponent * static_cast<int>(row));
+        }
+    }
+
+    // The solver takes the system and the right-hand side by value. Only the
+    // detailed diagnostics read them after the solve, so only they keep copies.
+    std::optional<DenseMatrix> diagnostic_system;
+    std::optional<DenseMatrix> diagnostic_rhs;
+    if (detailed_diagnostics)
+    {
+        diagnostic_system = system;
+        diagnostic_rhs = rhs;
+    }
+    QrSolveResult solve = solve_qr(std::move(system), std::move(rhs));
+    if (solve.status != QrStatus::success)
+    {
+        result.message = singular_message;
+        return result;
+    }
+    DenseMatrix& rows = solve.solution;
+    if (detailed_diagnostics)
+    {
+        const double residual = residual_norm(*diagnostic_system, rows, *diagnostic_rhs);
+        const double scale = std::max(matrix_infinity_norm(*diagnostic_system) * matrix_infinity_norm(rows), matrix_infinity_norm(*diagnostic_rhs));
+        const double estimate = condition_estimate(*diagnostic_system, options.singular_tolerance);
+        result.diagnostics.residual_norm = scale > 0.0 ? residual / scale : residual;
+        result.diagnostics.condition_estimate = estimate;
+        result.diagnostics.conditioning_warning = estimate > options.conditioning_warning_threshold;
+    }
+
+    // The scaled solve returns A(0, b) Phi_b in row b.
+    for (std::size_t row = 0; row < classical_node_count; ++row)
+    {
+        for (std::size_t col = 0; col < rows.cols(); ++col)
+        {
+            rows(row, col) /= column_weights[row];
+        }
+    }
+    result.child_moments = DenseMatrix(node_count, rows.cols());
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        const HatValues& hat = hats[node];
+        for (std::size_t col = 0; col < rows.cols(); ++col)
+        {
+            result.child_moments(node, col) = ((1.0 - hat.t) * rows(hat.lower, col)) + (hat.t * rows(hat.upper, col));
+        }
+    }
+    result.success = true;
+    return result;
+}
+
 } // namespace internal
 
 namespace
@@ -434,25 +608,13 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
     }
 }
 
-// The number of parent orders in the mixed moments that the children of a
-// coordinate need. It is one per node of the coordinate's largest quadrature,
-// so that the conditional system at those nodes is square. That is the node
-// count n of a classical coordinate, and n + 1 for a hyperbolic one, whose
-// children need the parent order n as well.
-[[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
-{
-    return hierarchy.maximum_node_counts()[dimension];
-}
-
 // Returns the families, empty when every coordinate is classical and otherwise
 // with one entry per dimension. Empty families make every coordinate
 // classical. Families that are kept keep the settings of the generalized family
-// as given, which a classical or hyperbolic coordinate ignores. A generalized
-// coordinate must be the last in the conditioning order, which has been
-// validated, and its node count N_G, which fixes its node structure, must
-// exceed its node count. The reconstruction checks nu, as for QMOM.
-[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts,
-                                                   const std::vector<std::size_t>& conditioning_order)
+// as given, which a classical or hyperbolic coordinate ignores. The node count
+// N_G of a generalized coordinate, which fixes its node structure, must exceed
+// its node count. The reconstruction checks nu, as for QMOM.
+[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts)
 {
     if (families.coordinates.empty())
     {
@@ -465,15 +627,7 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
     for (std::size_t dimension = 0; dimension < node_counts.size(); ++dimension)
     {
         const CoordinateFamily& coordinate = families.coordinates[dimension];
-        if (coordinate.family != QmomFamily::generalized)
-        {
-            continue;
-        }
-        if (dimension != conditioning_order.back())
-        {
-            throw std::invalid_argument("CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
-        }
-        if (coordinate.generalized_options.node_count <= node_counts[dimension])
+        if (coordinate.family == QmomFamily::generalized && coordinate.generalized_options.node_count <= node_counts[dimension])
         {
             throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
         }
@@ -584,8 +738,13 @@ struct ConditionalSliceResult
     return internal::extract_wheeler_moments(slice);
 }
 
+// The child slices of a branch with the given quadrature. The children of a
+// branch that holds a continued GQMOM quadrature come from the GCQMOM solve,
+// through the classical abscissas on which that quadrature rests, which are
+// empty for every other branch.
 [[nodiscard]] ConditionalSliceResult reconstruct_child_slices(const BranchMomentSlice& parent_slice, const std::vector<double>& parent_abscissas,
-                                                              const std::vector<double>& parent_weights, const ConditionalMomentOptions& options,
+                                                              const std::vector<double>& parent_weights,
+                                                              const std::vector<double>& classical_abscissas, const ConditionalMomentOptions& options,
                                                               const CqmomDiagnosticLevel diagnostic_level, const VandermondeSolver vandermonde_solver)
 {
     ConditionalSliceResult result;
@@ -601,7 +760,11 @@ struct ConditionalSliceResult
         result.message = "Parent abscissas and weights must be non-empty and same-sized.";
         return result;
     }
-    if (parent_slice.layout->extents.front() < parent_abscissas.size())
+    // A branch uses one parent order per node, except that the GCQMOM solve of
+    // a continued GQMOM quadrature uses one per classical abscissa.
+    const std::size_t parent_node_count = parent_abscissas.size();
+    const std::size_t parent_order_count = classical_abscissas.empty() ? parent_node_count : classical_abscissas.size();
+    if (parent_slice.layout->extents.front() < parent_order_count)
     {
         result.status = ConditionalMomentStatus::invalid_input;
         result.message = "Branch-local slice does not contain enough parent moment orders.";
@@ -614,11 +777,10 @@ struct ConditionalSliceResult
         return result;
     }
 
-    const std::size_t parent_node_count = parent_abscissas.size();
     const BranchMomentChildLayout* child_case = nullptr;
     try
     {
-        child_case = &internal::child_layout_for_parent_node_count(*parent_slice.layout, parent_node_count);
+        child_case = &internal::child_layout_for_parent_node_count(*parent_slice.layout, parent_order_count);
     }
     catch (const std::exception& ex)
     {
@@ -627,10 +789,49 @@ struct ConditionalSliceResult
         return result;
     }
     const std::size_t rhs_cols = child_case->rhs_columns.size();
-    DenseMatrix rhs = internal::make_branch_rhs_matrix(parent_slice, parent_node_count);
+    DenseMatrix rhs = internal::make_branch_rhs_matrix(parent_slice, parent_order_count);
+    const bool detailed_diagnostics = diagnostic_level == CqmomDiagnosticLevel::detailed;
+
+    // Row 'node' of the solution is the complete moment slice of the child
+    // branch conditioned on that parent node.
+    const auto set_child_slices = [&result, child_case, parent_node_count, rhs_cols](const DenseMatrix& solution)
+    {
+        result.child_slices.reserve(parent_node_count);
+        for (std::size_t node = 0; node < parent_node_count; ++node)
+        {
+            std::vector<double> values;
+            values.reserve(rhs_cols);
+            for (std::size_t col = 0; col < rhs_cols; ++col)
+            {
+                values.push_back(solution(node, col));
+            }
+            result.child_slices.push_back(BranchMomentSlice{child_case->child_layout.get(), std::move(values)});
+        }
+        result.status = ConditionalMomentStatus::success;
+        result.message = "Branch-local conditional moments reconstructed.";
+    };
+
+    // The GCQMOM solve always uses the pivoted QR, which the diagnostics report
+    // as the selected solver beside the requested one.
+    if (!classical_abscissas.empty())
+    {
+        result.vandermonde_requested_solver = vandermonde_solver;
+        result.vandermonde_selected_solver = VandermondeSolver::pivoted_qr;
+        const internal::GcqmomSolveResult solve =
+            internal::solve_gcqmom_system(classical_abscissas, parent_abscissas, parent_weights, std::move(rhs), options, detailed_diagnostics);
+        if (!solve.success)
+        {
+            result.status = ConditionalMomentStatus::singular_system;
+            result.message = solve.message;
+            return result;
+        }
+        result.diagnostics = solve.diagnostics;
+        set_child_slices(solve.child_moments);
+        return result;
+    }
+
     // The solver takes the right-hand side by value. Only the detailed
     // diagnostics read it after the solve, so only they keep a copy.
-    const bool detailed_diagnostics = diagnostic_level == CqmomDiagnosticLevel::detailed;
     std::optional<DenseMatrix> diagnostic_rhs;
     if (detailed_diagnostics)
     {
@@ -660,22 +861,7 @@ struct ConditionalSliceResult
         result.diagnostics.conditioning_warning = diagnostics.condition_estimate > options.conditioning_warning_threshold;
     }
 
-    result.child_slices.reserve(parent_node_count);
-    for (std::size_t node = 0; node < parent_node_count; ++node)
-    {
-        // Solution row 'node' is the complete moment slice for the child
-        // branch conditioned on that parent node.
-        std::vector<double> values;
-        values.reserve(rhs_cols);
-        for (std::size_t col = 0; col < rhs_cols; ++col)
-        {
-            values.push_back(solve.solution(node, col));
-        }
-        result.child_slices.push_back(BranchMomentSlice{child_case->child_layout.get(), std::move(values)});
-    }
-
-    result.status = ConditionalMomentStatus::success;
-    result.message = "Branch-local conditional moments reconstructed.";
+    set_child_slices(solve.solution);
     return result;
 }
 
@@ -1182,7 +1368,7 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
                                          HierarchyFamilies families)
     : PhaseSpaceHierarchy(std::move(node_counts), std::move(conditioning_order))
 {
-    families_ = validated_families(std::move(families), node_counts_, conditioning_order_);
+    families_ = validated_families(std::move(families), node_counts_);
     if (families_.coordinates.empty())
     {
         return;
@@ -1276,7 +1462,7 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
             const std::size_t phase_space_dimension = order[axis];
             if (axis < level)
             {
-                ordered_ranges[axis] = mixed_parent_order_count(hierarchy, phase_space_dimension);
+                ordered_ranges[axis] = internal::mixed_parent_order_count(hierarchy, phase_space_dimension);
             }
             else if (axis == level)
             {
@@ -1766,9 +1952,12 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             std::size_t selected_node_count_ceiling = node_count_limit.ceiling;
             bool support_driven_reduction = false;
             // Set for a generalized coordinate only: the base node count its
-            // GQMOM reconstruction requested and the one its result rests on.
+            // GQMOM reconstruction requested, the one its result rests on, and
+            // the abscissas of the classical quadrature on which a continued
+            // result rests, through which GCQMOM conditions its children.
             std::size_t requested_base_node_count = 0;
             std::size_t generalized_base_node_count = 0;
+            std::vector<double> classical_abscissas;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
             if (family == QmomFamily::generalized)
             {
@@ -1807,6 +1996,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
                 quadrature = std::move(generalized.quadrature);
                 generalized_base_node_count = generalized.base_node_count;
+                classical_abscissas = std::move(generalized.classical.abscissas);
                 selected_node_count_ceiling = maximum_node_count;
                 // Fixed mode holds the N_G nodes of a generalized coordinate in
                 // every branch, as it holds the n + 1 nodes of a hyperbolic one.
@@ -1903,8 +2093,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             if (level + 1 < dimensions)
             {
                 conditional_slices =
-                    reconstruct_child_slices(branch.moment_slice, quadrature.abscissas, quadrature.weights, request.conditional_options,
-                                             request.diagnostic_level, request.conditional_vandermonde_solver);
+                    reconstruct_child_slices(branch.moment_slice, quadrature.abscissas, quadrature.weights, classical_abscissas,
+                                             request.conditional_options, request.diagnostic_level, request.conditional_vandermonde_solver);
                 branch_diagnostics.conditional_moment_status = conditional_slices.status;
                 branch_diagnostics.conditional_moment_diagnostics = conditional_slices.diagnostics;
                 branch_diagnostics.conditional_vandermonde_requested_solver = conditional_slices.vandermonde_requested_solver;

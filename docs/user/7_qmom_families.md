@@ -17,7 +17,7 @@ or in a file with `[phase_space] qmom_family = hyperbolic`.
 | --- | --- | --- | --- | --- | --- |
 | `classical` | the default, any coordinate | $m_0, \ldots, m_{2N-1}$ | up to $N$ | yes | QMOM, CQMOM |
 | `hyperbolic` | a velocity coordinate whose moments your code transports in physical space | $m_0, \ldots, m_{2N}$ | up to $N + 1$ | no | QMOM, CQMOM |
-| `generalized` | source terms that $N$ nodes evaluate poorly | $m_0, \ldots, m_{2N}$ | up to $N_G > N$ | with `gamma`, `lognormal` or `beta` | QMOM, CQMOM as the last coordinate |
+| `generalized` | source terms that $N$ nodes evaluate poorly | $m_0, \ldots, m_{2N}$ | up to $N_G > N$ | with `gamma`, `lognormal` or `beta` | QMOM, CQMOM |
 
 How each family reconstructs its quadrature is described in the developer
 docs' [QMOM families](../developer/qmom_families.md).
@@ -110,9 +110,7 @@ const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
 ```
 
 or in a file with `[phase_space] qmom_family = hyperbolic, classical`, one
-entry per coordinate in phase-space order. Only the last coordinate in
-conditioning order can be `generalized`
-([Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom)).
+entry per coordinate in phase-space order.
 
 A hyperbolic coordinate with node count $N$ reads its moments up to order $2N$,
 so a full tensor needs the extent $2N + 1$ on its axis. It holds up to $N + 1$
@@ -202,8 +200,8 @@ fraction, with the `beta` continuation.
 
 ### Generalized coordinates in CQMOM
 
-In CQMOM, a `generalized` coordinate must be the last in conditioning order.
-Its settings are those of `generalized_options` in QMOM:
+In CQMOM, the settings of a `generalized` coordinate are those of
+`generalized_options` in QMOM:
 
 ```cpp
 qmomkit::HierarchyFamilies families;
@@ -237,8 +235,16 @@ adaptive node counts where the moments can reach the boundary. Each entry of
 branch in `base_node_count`, which is below $N$ where adaptive reconstruction
 has reduced the branch.
 
+A `generalized` coordinate can take any place in the conditioning order. The
+children of a branch with $N_G$ nodes are conditioned by GCQMOM
+[[Fox, Posey, Houim & Laurent, 2024](https://doi.org/10.1016/j.ijmultiphaseflow.2023.104698)],
+which interpolates their moments linearly between the classical nodes on which
+the GQMOM quadrature rests. The children therefore need the orders of the
+coordinate only up to $N - 1$, as those of a `classical` coordinate do.
+
 The
 [`cqmom_2d_generalized_catalyst_deactivation_with-mc`](../../examples/cqmom_2d_generalized_catalyst_deactivation_with-mc/README.md)
 example adds the particle diameter to the catalyst example above. It runs the
-coked fraction as a `generalized` coordinate with the `beta` continuation and
-as a `classical` coordinate, and compares both with a Monte Carlo reference.
+coked fraction as a `generalized` coordinate with the `beta` continuation, last
+and first in the conditioning order, and as a `classical` coordinate, beside a
+Monte Carlo reference.

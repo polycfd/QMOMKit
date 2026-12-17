@@ -164,8 +164,8 @@ the hierarchy, whose families are empty when every coordinate is `classical`
 is `classical`. A list of
 another length, and an entry of another name, are
 errors at the line of the key. The hierarchy refuses a `generalized`
-coordinate that is not the last in conditioning order, or whose $N_G$ does not
-exceed its node count, and the parser reports its message without a line.
+coordinate whose $N_G$ does not exceed its node count, and the parser reports
+its message without a line.
 `parse_cqmom_generalized_options` reads the lists `generalized_node_counts`,
 `generalized_continuation` and `generalized_nu`, with one entry per coordinate
 and `none` exactly where the coordinate does not read the key. Every

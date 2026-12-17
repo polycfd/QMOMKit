@@ -62,8 +62,8 @@ node counts ([CQMOM](cqmom.md#counts-of-a-coordinate)). The default order is
 the identity, and the default family is `classical`. The constructor rejects
 no node counts, a zero node count, a total node count beyond `std::size_t`, an
 order that is not a permutation, families that are neither empty nor one entry
-per dimension, a `generalized` coordinate that is not the last in conditioning
-order, and a generalized node count $N_G$ that does not exceed the node count.
+per dimension, and a generalized node count $N_G$ that does not exceed the node
+count.
 
 The conditioning order changes the reconstruction, never the meaning of an
 index or a node count: every per-coordinate index, from multi-index components
@@ -174,8 +174,8 @@ Terms the [user guide](../user/3_concepts.md#terms) does not define:
 | base node count | `QmomResult::base_node_count`, `QmomState::base_node_count()` and, for a CQMOM branch, `CqmomActiveBranchCount::base_node_count`, the number of nodes $k\le N$ of the classical quadrature on which a QMOM quadrature rests. It is the number of nodes for `classical`, $N$ for the $N+1$ nodes of `hyperbolic`, $k$ for the $N_G$ nodes of `generalized` continued from $k$ nodes, and 0 for a failed result. A value below $N$ shows an adaptive reduction in every family. It is also the node count the evolution passes when it reconstructs a state at its own count ([Phase-space evolution](phase_space_evolution.md#node-counts)). |
 | canonical moments | Moments recomputed from an accepted quadrature; a state stores these, not the moments it was given. |
 | ceiling | The largest node count a branch may return in one reconstruction, apart from the growth trial: its recorded active count when a state's counts are passed in, otherwise the maximum node count of its coordinate. A branch of a `generalized` coordinate may always return its $N_G$ nodes, and its record limits its base node count instead. |
-| child case | Internal layout data for the children of a branch with a given node count ([CQMOM](cqmom.md#branch-layouts)). |
-| conditional moments | Moments of later coordinates conditioned on a node of earlier ones, from a conditional Vandermonde solve. |
+| child case | Internal layout data for the children of a branch with a given number of parent orders ([CQMOM](cqmom.md#branch-layouts)). |
+| conditional moments | Moments of later coordinates conditioned on a node of earlier ones, from a conditional Vandermonde solve or, for the children of a branch that holds a continued GQMOM quadrature, from the GCQMOM solve. |
 | conditioning level | Position `l` in the conditioning order. |
 | conditioning path | `ConditioningPath`: the node index chosen at each level from the root to a node. |
 | configured node count | Node count of a dimension in the hierarchy, `node_counts()`, the node count of its reconstruction. For a `classical` coordinate it equals the maximum node count, for a `hyperbolic` coordinate it is one less, and for a `generalized` coordinate it is less than $N_G$. `CqmomActiveBranchCount::configured_node_count` records the maximum node count. For QMOM, the case's `node_count` $N$. |

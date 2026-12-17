@@ -42,7 +42,7 @@ string.
 | `names` | none | One label per coordinate, for the reader; QMOMKit does not use them. | — |
 | `conditioning_order` | `0, 1, …` | CQMOM conditioning order. | `PhaseSpaceHierarchy` |
 | `support_lower`, `support_upper` | none | Interval the nodes must lie in, per coordinate; `none` for no bound. Both or neither, finite, `lower < upper`. | `abscissa_bounds` |
-| `qmom_family` | `classical` | QMOM: `classical`, `hyperbolic` or `generalized`. CQMOM: one entry per coordinate, `classical` or `hyperbolic`, or `generalized` for the last coordinate in conditioning order ([QMOM families](7_qmom_families.md)). | `QmomCase::family`, `PhaseSpaceHierarchy` |
+| `qmom_family` | `classical` | QMOM: `classical`, `hyperbolic` or `generalized`. CQMOM: one entry per coordinate in phase-space order ([QMOM families](7_qmom_families.md)). | `QmomCase::family`, `PhaseSpaceHierarchy` |
 | `generalized_node_counts` | required with `generalized` | Number of nodes $N_G$ of the GQMOM quadrature, greater than `node_counts`. | `QmomCase::generalized_options.node_count` |
 | `generalized_continuation` | `normal` | GQMOM continuation of the recurrence, `normal`, `gamma`, `lognormal` or `beta`. | `QmomCase::generalized_options.continuation` |
 | `generalized_nu` | `1` | Tail parameter $\nu$ of the `normal` GQMOM continuation, any finite number. Not allowed with `gamma`, `lognormal` or `beta`. | `QmomCase::generalized_options.nu` |
@@ -235,7 +235,7 @@ These throw instead of returning a status:
 | --- | --- |
 | `initial_state()` | `std::runtime_error` when the moments of the case cannot be reconstructed or any of them is not finite; for a `CqmomCase` also `std::invalid_argument` for a layout that is not the required layout of its hierarchy |
 | Every function that reconstructs a `generalized` quadrature: `compute_qmom(...)`, `compute_cqmom(...)`, `initial_state()`, `state_candidate(...)` and the evolution functions | `std::bad_alloc` or `std::length_error` when $N_G$ is too large for the memory |
-| `PhaseSpaceHierarchy` constructor | `std::invalid_argument` for no node counts, a zero node count, an invalid conditioning order, families that are neither empty nor one per coordinate, a `generalized` coordinate that is not the last in conditioning order or whose $N_G$ does not exceed its node count, or too many nodes in total |
+| `PhaseSpaceHierarchy` constructor | `std::invalid_argument` for no node counts, a zero node count, an invalid conditioning order, families that are neither empty nor one per coordinate, a `generalized` coordinate whose $N_G$ does not exceed its node count, or too many nodes in total |
 | `CqmomPreparedCase` constructor | `std::invalid_argument` for a layout that is not the required layout of its hierarchy; wrong values show up when the case is used |
 | `extract_cqmom_moments(...)` | `std::invalid_argument` when the tensor's rank or value count is wrong; `std::out_of_range` when it lacks a required moment |
 | `create_cqmom_moment_data(...)` | `std::invalid_argument` when the result failed, or its indices, count or values do not match the layout |
@@ -260,7 +260,6 @@ These throw instead of returning a status:
 | `phase_space.qmom_family must be classical, hyperbolic or generalized.` | Set one of the three families; in a QMOM file, `[phase_space] qmom_family` takes a single value. |
 | `phase_space.qmom_family must contain one entry per phase-space dimension.` | In a CQMOM file, give one family per coordinate. |
 | `phase_space.qmom_family must contain classical, hyperbolic or generalized entries.` | A CQMOM coordinate is `classical`, `hyperbolic` or `generalized`. |
-| `CQMOM supports generalized coordinates only as the last coordinate in conditioning order.` | Make the `generalized` coordinate the last entry of `conditioning_order`. |
 | `The generalized node count of a coordinate must exceed its node count.` | Set `generalized_options.node_count` of the `generalized` CQMOM coordinate, or its entry of `generalized_node_counts` in a file, above its node count $N$. |
 | `QMOM requires at least 2 * node_count moments.` | Give $2N$ moments, or leave `[initial] maximum_order` out so that it defaults to $2N - 1$. |
 | `QMOM requires at least 2 * node_count + 1 moments for the hyperbolic family.` | Give $2N + 1$ moments, or leave `[initial] maximum_order` out so that it defaults to $2N$. |

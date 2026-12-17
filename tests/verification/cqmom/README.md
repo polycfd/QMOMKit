@@ -84,6 +84,10 @@ random rules in two and three dimensions with random conditioning orders, in
 fixed and adaptive mode and with every Vandermonde solver, the status, the
 terminal node count, the abscissas and the weights must scale bit for bit,
 failed reconstructions included.
+`verification_cqmom_power_of_two_scaling_generalized_results_scale_exactly`
+checks the same for a generalized parent with the normal continuation, whose
+children GCQMOM conditions, and a generalized last coordinate with the gamma
+continuation on its default support.
 
 ### Public workflows
 
@@ -168,10 +172,11 @@ boundary.
 
 ### Generalized coordinates
 
-`verification_cqmom_generalized_coordinates_*` (`generalized_coordinates.cpp`):
-a classical parent with $n = 2$ at exactly two points, so that its nodes are
-those points, and a `generalized` child with $n = 2$ and $N_G = 6$ at four
-points in each branch ([QMOM families](../../../docs/developer/qmom_families.md)).
+`verification_cqmom_generalized_coordinates_*` (`generalized_coordinates.cpp`).
+The cases of a generalized last coordinate have a classical parent with $n = 2$
+at exactly two points, so that its nodes are those points, and a `generalized`
+child with $n = 2$ and $N_G = 6$ at four points in each branch
+([QMOM families](../../../docs/developer/qmom_families.md)).
 Each branch must return the GQMOM rule of the moments of its points, with its
 weights scaled by the weight of its parent node, in fixed and in adaptive mode.
 The script `generalized_coordinates.py` builds points whose raw moments are
@@ -187,6 +192,37 @@ QMOMKit takes on the conditional moments has a wide margin.
   continuation without abscissa bounds, on $[0, \text{the largest double}]$.
 - `generalized_last_coordinate_beta_on_given_bounds`: the beta continuation on
   the abscissa bounds $[-1, 4]$.
+
+The cases of a generalized parent check that GCQMOM (Fox, Posey, Houim &
+Laurent, 2024, App. F) conditions its children on the nodes of its GQMOM rule.
+The script also solves the GCQMOM system at 50 digits and checks that every
+child has a wide margin to the boundary of moment space.
+
+- `generalized_parent_with_an_independent_child_gives_the_product_rule`: a
+  generalized parent with $n = 3$, $N_G = 9$ and the normal continuation at five
+  points, with the same two child points at every point. The terminal nodes
+  must be the product of the GQMOM rule of the parent and the two points, with
+  the tolerance $10^{-12}$.
+- `generalized_parent_gives_the_gcqmom_quadrature_in_two_dimensions`: a
+  generalized parent with $n = 2$, $N_G = 6$ and the gamma continuation at six
+  positive points, each with two child points, with GQMOM nodes below its
+  first and above its last classical node. The terminal nodes must be the GQMOM
+  nodes, each with the classical rule of the child moments that the script's
+  GCQMOM solve gives it, and must reproduce every moment of the layout,
+  relative to the corresponding absolute moment, with the tolerance $10^{-12}$.
+- `generalized_middle_coordinate_reproduces_the_joint_moments_in_three_dimensions`:
+  a classical, a generalized and a classical coordinate, with the generalized
+  one in the middle of the conditioning order. The terminal nodes must
+  reproduce every moment of the layout with the tolerance $10^{-11}$.
+- `generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments`:
+  a generalized parent with $n = 5$, $N_G = 20$ and the gamma continuation, a
+  mixture of three gamma laws with one child point each. Of 200 seeded draws of
+  such mixtures, the script keeps the one whose scaled GCQMOM matrix has the
+  largest condition number, $9.7\times10^4$. In fixed mode, the terminal nodes
+  must reproduce every moment of the layout with the tolerance $10^{-10}$.
+- `generalized_parent_on_the_boundary_equals_a_classical_parent`: a generalized
+  parent at exactly two points, in adaptive mode, holds its classical rule and
+  must give the terminal nodes of a classical parent, bit for bit.
 
 ### Abscissa bounds
 

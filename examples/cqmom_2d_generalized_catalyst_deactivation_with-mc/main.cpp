@@ -13,9 +13,10 @@
 
 int main(int argc, char* argv[])
 {
-    // The driver runs once with generalized.qmom and once with classical.qmom,
-    // which differ in the family of the coked fraction and in the coked-fraction
-    // moments that family reads.
+    // The driver runs once with each of generalized.qmom, generalized_first.qmom
+    // and classical.qmom. generalized_first.qmom differs from generalized.qmom in
+    // the conditioning order, and classical.qmom in the family of the coked
+    // fraction and in the coked-fraction moments that family reads.
     if (argc != 2)
     {
         std::cerr << "Usage: " << argv[0] << " <path-to-configuration.qmom>\n";
@@ -43,7 +44,7 @@ int main(int argc, char* argv[])
     const qmomkit::OutputOptions output = std::move(configured_output).value();
 
     // Starting from the moments of the sample rather than from the configured
-    // analytical moments makes the runs comparable, since all three begin from
+    // analytical moments makes the runs comparable, since all four begin from
     // the same finite population. The case keeps its hierarchy and settings.
     const std::optional<qmomkit::monte_carlo::TensorSampledInitialization> sampled =
         cqmom_2d_generalized_catalyst_deactivation_with_mc::sample_initial_distribution(configuration_file);

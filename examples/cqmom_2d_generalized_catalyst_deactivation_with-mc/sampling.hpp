@@ -15,7 +15,7 @@ constexpr unsigned long long initialization_seed = 12345;
 /**
  * Samples the independent-product initial distribution configured in
  * `configuration_file` and estimates its moment tensor from the sample, up to
- * the orders that `initial.maximum_orders` gives. All three runs start from
+ * the orders that `initial.maximum_orders` gives. All four runs start from
  * this sample, so they begin from the same finite population. A failure is
  * reported on standard error and returns no value.
  */

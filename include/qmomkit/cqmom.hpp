@@ -131,6 +131,10 @@ struct CqmomDiagnostics
     QmomStatus qmom_status = QmomStatus::success;
     ConditionalMomentStatus conditional_moment_status = ConditionalMomentStatus::success;
     ConditionalMomentDiagnostics conditional_moment_diagnostics;
+    // The children of a branch of a `generalized` coordinate that holds a
+    // continued GQMOM quadrature come from the GCQMOM solve, which always uses
+    // the pivoted QR, so its selected solver is `pivoted_qr` whatever solver
+    // was requested.
     VandermondeSolver conditional_vandermonde_requested_solver = VandermondeSolver::automatic;
     VandermondeSolver conditional_vandermonde_selected_solver = VandermondeSolver::dense;
     std::string message;

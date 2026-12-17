@@ -17,9 +17,10 @@ row-major, with bounds asserted in Debug builds.
 Every kernel reports failure through a flag or status; a solution returned with
 a failure is diagnostic. Every rank, singularity and convergence test is
 relative to the matrix it is made on, so scaling the whole matrix by a power of
-two changes no decision. The conditional Vandermonde systems are also scaled by
-powers of two, which is exact, so that their decisions depend neither on the
-number density nor on a change of the coordinate's unit by a power of two.
+two changes no decision. The conditional Vandermonde systems and the GCQMOM
+systems of CQMOM are also scaled, by powers of two, which is exact, and by
+their weights, so that their decisions depend neither on the number density nor
+on a change of the coordinate's unit by a power of two.
 
 ## Symmetric eigensolver
 
@@ -93,7 +94,7 @@ the first components in the same order.
 | --- | --- | --- | --- | --- |
 | Gaussian elimination, partial pivoting | `solve_dense`, [`linear_algebra.cpp`](../../src/internal/linear_algebra.cpp) | `dense` solver, condition estimate | largest pivot candidate $\le\tau\,\lVert A\rVert_\infty$ of the input matrix | $\tau$ = `singular_tolerance` |
 | Björck–Pereyra | `solve_bjorck_pereyra`, [`bjorck_pereyra.cpp`](../../src/internal/bjorck_pereyra.cpp) | `bjorck_pereyra`, `automatic` | $n\,\beta\,\tau\ge1$, $\beta$ the Gautschi bound below | $\tau$ = `singular_tolerance` |
-| Householder QR, column pivoting | `factorize_qr`, `solve_qr`, [`householder_qr.cpp`](../../src/internal/householder_qr.cpp) | `pivoted_qr` | numerical rank $<n$: $\lvert R_{kk}\rvert\le10^{-14}\lvert R_{00}\rvert$ | `relative_rank_tolerance` = `1e-14`, [`householder_qr.hpp`](../../src/internal/householder_qr.hpp) |
+| Householder QR, column pivoting | `factorize_qr`, `solve_qr`, [`householder_qr.cpp`](../../src/internal/householder_qr.cpp) | `pivoted_qr`, GCQMOM systems | numerical rank $<n$: $\lvert R_{kk}\rvert\le10^{-14}\lvert R_{00}\rvert$ | `relative_rank_tolerance` = `1e-14`, [`householder_qr.hpp`](../../src/internal/householder_qr.hpp) |
 | One-sided Jacobi SVD | `factorize_svd`, `solve_svd`, [`jacobi_svd.cpp`](../../src/internal/jacobi_svd.cpp) | `svd` | numerical rank $<n$: $\sigma_j\le10^{-14}\sigma_0$; no convergence | `SvdOptions::relative_rank_tolerance` = `1e-14`, [`jacobi_svd.hpp`](../../src/internal/jacobi_svd.hpp) |
 | Truncated Moore–Penrose | `solve_svd_pseudoinverse`, [`jacobi_svd.cpp`](../../src/internal/jacobi_svd.cpp) | `moore_penrose` | no convergence; rank deficiency is truncated, not a failure | keeps $\sigma_j>\texttt{rcond}\,\sigma_0$ |
 
@@ -155,7 +156,8 @@ solved together. `solve_conditional_vandermonde_system` in
 [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) solves the
 system; `reconstruct_child_slices` in
 [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) builds
-$M$ and calls it.
+$M$ and calls it. A branch of a `generalized` coordinate that holds a
+continued GQMOM quadrature solves a [GCQMOM system](#gcqmom-systems) instead.
 
 ### Weights and node scale
 
@@ -228,3 +230,67 @@ the three changes the result. No solver checks its residual: a solve fails only
 by its own test in the table above. `make_conditional_vandermonde_matrix`,
 which forms $A$ explicitly as an independent reference, lives with the tests in
 [`tests/conditional_vandermonde_matrix.hpp`](../../tests/conditional_vandermonde_matrix.hpp).
+
+## GCQMOM systems
+
+A branch of a `generalized` coordinate that holds $N_G$ nodes $\xi_\alpha$ with
+weights $w_\alpha$, continued from a classical quadrature with the nodes
+$\hat\xi_1<\cdots<\hat\xi_k$, conditions its children through one row
+$\Phi_\beta$ of child moments per classical node
+([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)). With
+the hat functions $f_\beta$ of the classical nodes, the rows solve
+
+```math
+A\Phi=M,\qquad A_{p\beta}=\sum_{\alpha=1}^{N_G}w_\alpha\,\xi_\alpha^p\,f_\beta(\xi_\alpha),\qquad p<k,
+```
+
+for all columns of $M$ together. `solve_gcqmom_system` in
+[`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) forms $A$,
+solves the system and interpolates the children from the rows. It uses the
+factorization
+
+```math
+A=S\,\tilde A\,D,\qquad S=\mathrm{diag}(2^{ep}),\qquad D=\mathrm{diag}(A_{0\beta}),
+```
+
+with $2^e$ the power of two above $\max_\beta|\hat\xi_\beta|$, solves
+$\tilde AY=S^{-1}M$ and returns $\Phi=D^{-1}Y$. The first entry $A_{0\beta}$ of
+a column is the weight of the GQMOM nodes that hat function $\beta$ carries, so
+the first row of $\tilde A$ holds ones, and the other entries of column $\beta$
+are averages of $(\xi_\alpha/2^e)^p$ weighted by $w_\alpha f_\beta(\xi_\alpha)$.
+Every hat function other than the outer two is zero beyond its neighboring
+classical nodes, so its column has entries in $[-1,1]$. Only the two outer
+columns, which also take the GQMOM nodes beyond the classical abscissas, can
+exceed one in magnitude. Scaling by the GQMOM nodes instead, as a Vandermonde
+system is scaled by its nodes, would make every row $p\ge1$ small when some
+nodes lie far beyond the classical abscissas, as a continuation such as the
+lognormal one can place them with tiny weights, and the QR could then find the
+matrix rank-deficient. A unit test with continued nodes up to
+$3.3\times10^8$ and weights down to $10^{-134}$ checks that such a branch
+conditions its children by the GCQMOM solve and that the terminal nodes
+reproduce the moments of the layout.
+
+A change of the number density by a power of two scales $M$, $D$ and $Y$
+exactly and leaves $\tilde A$ unchanged. A change of the parent coordinate's
+unit by a power of two changes $e$ and leaves $\tilde A$ and $S^{-1}M$
+unchanged. The rank decision therefore depends on neither, and
+[`power_of_two_scaling.cpp`](../../tests/verification/cqmom/power_of_two_scaling.cpp)
+checks that the results of a generalized parent scale bit for bit.
+
+The system is singular, `ConditionalMomentStatus::singular_system` with the
+message `Branch-local GCQMOM system is singular.`, when a column of $A$ is zero
+because no GQMOM node reaches its hat function, or when the pivoted QR fails on
+$\tilde A$ by its test in [Dense solvers](#dense-solvers). Unlike a Vandermonde
+system, the GCQMOM system tests no weight against the largest one. It always
+uses the pivoted QR, which `vandermonde_solver` does not change, and the branch
+diagnostics record the requested solver and `pivoted_qr` as the selected one.
+A failed solve is reported and never retried, as for a Vandermonde system.
+
+At `CqmomDiagnosticLevel::detailed`, `condition_estimate` is the condition
+estimate of $\tilde A$, `residual_norm` is the relative residual
+$\lVert\tilde AY-S^{-1}M\rVert_F/\max\bigl(\lVert\tilde A\rVert_\infty\lVert Y\rVert_\infty,\lVert S^{-1}M\rVert_\infty\bigr)$,
+and `conditioning_warning` is set when the estimate exceeds the threshold.
+Neither value depends on the number density, nor on a change of the parent
+coordinate's unit by a power of two. Of `ConditionalMomentOptions`, the GCQMOM
+system reads only `singular_tolerance`, for the condition estimate, and
+`conditioning_warning_threshold`.

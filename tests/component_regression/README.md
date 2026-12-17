@@ -46,13 +46,21 @@ All names start with `component_regression_`.
   child and a parent. A fixed hyperbolic branch on the boundary fails as
   `qmom_failed` through `compute_cqmom(...)`, `state_candidate(...)` and the
   post-source reconstruction.
-- `cqmom_generalized_coordinates_*` (2): hierarchies with a `generalized` last
-  coordinate. An adaptive branch that starts from one point grows by one base
-  node per source step, from 1 to 2 and then to 3, and holds the $N_G$ nodes of
-  the continued rule as soon as it is continued. A branch whose record holds its
-  classical rule of two nodes holds the $N_G$ nodes within a later stage of a
-  source step whose moments are interior, since its record limits its base node
-  count, not its number of nodes.
+- `cqmom_generalized_coordinates_*` (5): hierarchies with a `generalized`
+  coordinate. With a generalized last coordinate, an adaptive branch that
+  starts from one point grows by one base node per source step, from 1 to 2
+  and then to 3, and holds the $N_G$ nodes of the continued rule as soon as it
+  is continued. A branch whose record holds its classical rule of two nodes
+  holds the $N_G$ nodes within a later stage of a source step whose moments are
+  interior, since its record limits its base node count, not its number of
+  nodes. A generalized parent grows in the same way, and the steps that change
+  only its base node count record no transition. Its children keep their
+  records when only its base node count grows, so each child grows by one node
+  instead of starting from its node count. A `CqmomCase` and its
+  `CqmomPreparedCase` with a generalized parent give the same quadrature and
+  initial state, and replacing their moments with
+  `config::with_initial_moments` gives the quadrature of a case built from
+  those moments, bit for bit.
 - `cqmom_physical_transport`: a fixture of unknown provenance, so it pins
   behavior, not correctness. Adaptive reconstruction collapses each terminal
   branch to one node, and zero-rate evolution keeps those counts.

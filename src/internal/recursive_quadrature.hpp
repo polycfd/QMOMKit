@@ -30,7 +30,10 @@ struct BranchMomentLayout;
 
 struct BranchMomentChildLayout
 {
-    // Layout case used when the current branch has this many parent nodes.
+    // Layout case used when the current branch solves for its children with
+    // this many parent orders. That is its number of nodes, except for a branch
+    // of a generalized coordinate that holds a continued GQMOM quadrature,
+    // whose GCQMOM solve uses its base node count.
     std::size_t parent_node_count = 0;
     // RHS columns assembled from the parent slice to recover child moments.
     std::vector<BranchMomentRhsColumn> rhs_columns;
@@ -88,14 +91,16 @@ struct BranchMomentSlice
     std::vector<double> values;
 };
 
-// `maximum_node_counts` holds the maximum node count of the coordinate of each
-// level, one per extent, in conditioning order. The count of a level bounds
-// the parent node counts of its child cases. The extents do not determine it,
-// since a hyperbolic coordinate with node count n has the extent 2n + 1 and
-// holds up to n + 1 nodes.
+// `parent_order_counts` holds one count per extent, in conditioning order. The
+// count of a level is the number of parent orders in the mixed moments of the
+// children of its coordinate, and it bounds the number of parent orders of the
+// level's child cases. For a classical or hyperbolic coordinate, it is the
+// maximum node count, and for a generalized coordinate its node count n. The
+// extents do not determine it, since a hyperbolic and a generalized coordinate
+// with node count n both have the extent 2n + 1.
 [[nodiscard]] std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vector<std::size_t> extents, std::vector<MultiIndex> indices,
                                                                                     bool adaptive_parent_node_counts,
-                                                                                    const std::vector<std::size_t>& maximum_node_counts);
+                                                                                    const std::vector<std::size_t>& parent_order_counts);
 [[nodiscard]] std::shared_ptr<const PreparedCqmomMetadata> create_prepared_cqmom_metadata(CqmomMomentLayout moment_layout,
                                                                                           bool adaptive_branch_counts);
 [[nodiscard]] bool prepared_cqmom_metadata_is_compatible(const PreparedCqmomMetadata& metadata, const PhaseSpaceHierarchy& hierarchy,
@@ -103,6 +108,55 @@ struct BranchMomentSlice
 [[nodiscard]] std::vector<double> extract_wheeler_moments(const BranchMomentSlice& slice);
 [[nodiscard]] DenseMatrix make_branch_rhs_matrix(const BranchMomentSlice& slice, std::size_t parent_node_count);
 [[nodiscard]] const BranchMomentChildLayout& child_layout_for_parent_node_count(const BranchMomentLayout& layout, std::size_t parent_node_count);
+
+/**
+ * The result of solve_gcqmom_system(...). On success, child_moments holds one
+ * row per node of the GQMOM quadrature, with the columns of the right-hand
+ * side. On failure, child_moments is empty and message says why.
+ */
+struct GcqmomSolveResult
+{
+    DenseMatrix child_moments{0, 0};
+    bool success = false;
+    std::string message;
+    ConditionalMomentDiagnostics diagnostics;
+};
+
+/**
+ * The child moments at the nodes of a continued GQMOM quadrature, solved from
+ * the joint moments of the branch by GCQMOM (Fox, Posey, Houim & Laurent 2024,
+ * App. F). The continued quadrature has the abscissas xi_a and the weights w_a,
+ * and rests on the classical quadrature of k nodes with the abscissas c_b. Each
+ * classical node carries a hat function f_b, which is one at that node, zero
+ * at the other classical nodes, linear in between and constant beyond the
+ * outer classical nodes (eq. F.8). The rows Phi_b solve A Phi = rhs (eq. F.6),
+ * with A(p, b) = sum_a w_a xi_a^p f_b(xi_a) for p = 0, ..., k - 1 (eq. F.5),
+ * and the child of GQMOM node a receives sum_b f_b(xi_a) Phi_b, a combination
+ * of at most two rows.
+ *
+ * The pivoted QR with its default rank tolerance solves A after each column is
+ * divided by its first entry and each row p by 2^(e p), where 2^e is the power
+ * of two above the largest |c_b|. The first row of the scaled matrix is then
+ * all ones, and the columns of the inner hat functions have entries in
+ * [-1, 1]. Only the two outer columns, which also take the GQMOM nodes beyond
+ * the classical abscissas, can exceed one in magnitude. The rank decision
+ * depends on neither m_0 nor a change of the unit of the coordinate by a power
+ * of two.
+ * The system is singular when a hat function reaches no GQMOM node, which
+ * leaves a zero column, or when the QR finds the scaled matrix rank-deficient.
+ * With detailed_diagnostics, diagnostics holds the relative residual and the
+ * condition estimate of the scaled system, and the conditioning warning, as
+ * for a conditional Vandermonde system. Each call counts as one pivoted QR
+ * conditional solve in the performance counters.
+ *
+ * The caller guarantees at least one classical abscissa, classical abscissas
+ * in ascending order, one positive weight per abscissa, finite values and a
+ * right-hand side of k rows. The rows Phi_b are not checked for overflow,
+ * which only subnormal weights could cause.
+ */
+[[nodiscard]] GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_abscissas, const std::vector<double>& abscissas,
+                                                    const std::vector<double>& weights, DenseMatrix rhs, const ConditionalMomentOptions& options,
+                                                    bool detailed_diagnostics);
 
 /**
  * Stores multidimensional quadrature data for recursive CQMOM.

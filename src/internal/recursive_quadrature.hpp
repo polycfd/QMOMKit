@@ -95,9 +95,9 @@ struct BranchMomentSlice
 // count of a level is the number of parent orders in the mixed moments of the
 // children of its coordinate, and it bounds the number of parent orders of the
 // level's child cases. For a classical or hyperbolic coordinate, it is the
-// maximum node count. The extents do not determine it, since a hyperbolic
-// coordinate with node count n has the extent 2n + 1 and holds up to n + 1
-// nodes.
+// maximum node count, and for a generalized coordinate its node count n. The
+// extents do not determine it, since a hyperbolic and a generalized coordinate
+// with node count n both have the extent 2n + 1.
 [[nodiscard]] std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vector<std::size_t> extents, std::vector<MultiIndex> indices,
                                                                                     bool adaptive_parent_node_counts,
                                                                                     const std::vector<std::size_t>& parent_order_counts);

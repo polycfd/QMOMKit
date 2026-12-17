@@ -447,12 +447,16 @@ GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_absci
 
     std::vector<HatValues> hats;
     hats.reserve(node_count);
-    double largest_abscissa = 0.0;
     for (const double abscissa : abscissas)
     {
         hats.push_back(hat_values(classical_abscissas, abscissa));
-        largest_abscissa = std::max(largest_abscissa, std::abs(abscissa));
     }
+    // 2^e is the power of two above the largest classical abscissa, on which
+    // the hat functions live. A continuation such as the lognormal one can
+    // place GQMOM nodes far beyond the classical abscissas, with tiny weights.
+    // Scaling by those nodes would shrink every row p >= 1 for the nodes that
+    // carry the weight, until the QR found the matrix rank-deficient.
+    const double largest_abscissa = std::max(std::abs(classical_abscissas.front()), std::abs(classical_abscissas.back()));
     int exponent = 0;
     if (largest_abscissa > 0.0)
     {

@@ -1592,6 +1592,54 @@ void test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve(
     }
 }
 
+void test_generalized_lognormal_parent_with_far_continued_nodes_conditions_its_children()
+{
+    // A generalized parent with n = 3, N_G = 15 and the lognormal continuation
+    // at the six points 1, 2, 4, ..., 32, each with two child points. Its
+    // continued nodes reach 3.3e8 with weights down to 1e-134, far beyond the
+    // classical abscissas on which the hat functions live. Scaled by the
+    // classical abscissas, the GCQMOM matrix has the condition estimate 36, and
+    // the children come from the GCQMOM solve in fixed and adaptive mode. Every
+    // moment of the layout is reproduced relative to the corresponding absolute
+    // moment, with the largest error observed 1.0e-15.
+    qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::generalized, qmomkit::QmomFamily::classical});
+    families.coordinates[0].generalized_options = {15, qmomkit::GeneralizedContinuation::lognormal, 1.0};
+    const qmomkit::PhaseSpaceHierarchy hierarchy({3, 2}, {0, 1}, families);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    std::vector<std::vector<double>> points(2);
+    for (std::size_t point = 0; point < 6; ++point)
+    {
+        const double x = std::ldexp(1.0, static_cast<int>(point));
+        points[0].insert(points[0].end(), {x, x});
+        points[1].insert(points[1].end(), {-0.5 + (0.125 * static_cast<double>(point)), 0.75 - (0.0625 * static_cast<double>(point))});
+    }
+    const std::vector<double> moments = raw_moments_from_terminal_quadrature(points, std::vector<double>(12, 0.0625), extents);
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(hierarchy);
+    for (const bool adaptive : {false, true})
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+            moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{adaptive}, qmomkit::CqmomDiagnosticLevel::basic));
+        assert(result.ok());
+        assert(result.diagnostics.front().conditional_vandermonde_selected_solver == qmomkit::VandermondeSolver::pivoted_qr);
+        const std::vector<double>& weights = result.quadrature.weights();
+        const std::vector<std::vector<double>>& abscissas = result.quadrature.abscissas();
+        assert(weights.size() == 30);
+        for (const qmomkit::MultiIndexView index : layout.required_indices)
+        {
+            double reproduced = 0.0;
+            double scale = 0.0;
+            for (std::size_t node = 0; node < weights.size(); ++node)
+            {
+                const double term = weights[node] * std::pow(abscissas[0][node], static_cast<int>(index[0])) *
+                                    std::pow(abscissas[1][node], static_cast<int>(index[1]));
+                reproduced += term;
+                scale += std::abs(term);
+            }
+            assert(std::abs(reproduced - moments[qmomkit::flatten_multi_index(index.to_multi_index(), extents)]) <= 1.0e-13 * scale);
+        }
+    }
+}
+
 void test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count()
 {
     qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::classical, qmomkit::QmomFamily::generalized});
@@ -3196,6 +3244,8 @@ int main(const int argc, char** argv)
             {"generalized_parent_has_child_cases_for_one_to_its_node_count", test_generalized_parent_has_child_cases_for_one_to_its_node_count},
             {"children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve",
              test_children_of_a_continued_generalized_branch_come_from_the_gcqmom_solve},
+            {"generalized_lognormal_parent_with_far_continued_nodes_conditions_its_children",
+             test_generalized_lognormal_parent_with_far_continued_nodes_conditions_its_children},
             {"hierarchy_rejects_a_generalized_node_count_not_above_the_node_count",
              test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count},
             {"same_hierarchy_compares_the_generalized_settings", test_same_hierarchy_compares_the_generalized_settings},

@@ -218,7 +218,7 @@ child has a wide margin to the boundary of moment space.
   a generalized parent with $n = 5$, $N_G = 20$ and the gamma continuation, a
   mixture of three gamma laws with one child point each. Of 200 seeded draws of
   such mixtures, the script keeps the one whose scaled GCQMOM matrix has the
-  largest condition number, $1.6\times10^7$. In fixed mode, the terminal nodes
+  largest condition number, $9.7\times10^4$. In fixed mode, the terminal nodes
   must reproduce every moment of the layout with the tolerance $10^{-10}$.
 - `generalized_parent_on_the_boundary_equals_a_classical_parent`: a generalized
   parent at exactly two points, in adaptive mode, holds its classical rule and

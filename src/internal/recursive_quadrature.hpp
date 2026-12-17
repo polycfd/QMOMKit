@@ -136,9 +136,12 @@ struct GcqmomSolveResult
  *
  * The pivoted QR with its default rank tolerance solves A after each column is
  * divided by its first entry and each row p by 2^(e p), where 2^e is the power
- * of two above the largest |xi_a|. The first row of the scaled matrix is then
- * all ones, its entries lie in [-1, 1], and its rank decision depends on
- * neither m_0 nor a change of the unit of the coordinate by a power of two.
+ * of two above the largest |c_b|. The first row of the scaled matrix is then
+ * all ones, and the columns of the inner hat functions have entries in
+ * [-1, 1]. Only the two outer columns, which also take the GQMOM nodes beyond
+ * the classical abscissas, can exceed one in magnitude. The rank decision
+ * depends on neither m_0 nor a change of the unit of the coordinate by a power
+ * of two.
  * The system is singular when a hat function reaches no GQMOM node, which
  * leaves a zero column, or when the QR finds the scaled matrix rank-deficient.
  * With detailed_diagnostics, diagnostics holds the relative residual and the

@@ -38,7 +38,7 @@
 //   - generalized_parent_at_its_condition_number_extreme_reproduces_the_joint_moments:
 //     x generalized with n = 5, N_G = 20 and the gamma continuation, a mixture
 //     of three gamma laws, and y classical with n = 1, whose scaled GCQMOM
-//     matrix has the condition number 1.6e7. In fixed mode, the reconstruction
+//     matrix has the condition number 9.7e4. In fixed mode, the reconstruction
 //     must return the 20 nodes of x, each with one child, and reproduce every
 //     moment of the layout.
 //   - generalized_parent_on_the_boundary_equals_a_classical_parent: x
@@ -94,18 +94,18 @@
 //   to the corresponding absolute moment sum_j |W_j| prod_d |x_(d,j)|^(k_d) of
 //   the terminal nodes, the scale of its rounding, with the tolerance 1e-12 in
 //   two dimensions and 1e-11 in three, as for the cases of README.md. The
-//   GCQMOM systems of these cases have condition estimates of at most 36. The
-//   largest errors observed with a generalized parent are 5.7e-16 in the
-//   weights and 1.1e-15 in the positions of the terminal nodes, and 1.2e-15
-//   in the moments of two dimensions and 5.3e-16 in those of three. The case
+//   GCQMOM systems of these cases have condition estimates of at most 12. The
+//   largest errors observed with a generalized parent are 5.4e-16 in the
+//   weights and 6.5e-16 in the positions of the terminal nodes, and 1.3e-15
+//   in the moments of two dimensions and 8.4e-16 in those of three. The case
 //   at the condition-number extreme has the tolerance 1e-10. The mixed
 //   moments it reproduces measure the residual of the GCQMOM solve, not the
 //   error of its rows, and the pivoted QR keeps that residual at rounding
-//   level whatever the condition number: QMOMKit reports 1.2e-16 for it here.
+//   level whatever the condition number: QMOMKit reports 2.5e-16 for it here.
 //   The rest comes from the GQMOM rule in double, whose tolerance for the
 //   gamma mixture at N = 5 of
 //   tests/verification/qmom/generalized_quadrature_exact.cpp is 1e-10, for
-//   errors up to 2.4e-12. The largest error observed is 2.1e-14.
+//   errors up to 2.4e-12. The largest error observed is 4.4e-14.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_generalized_coordinates_"
@@ -344,27 +344,27 @@ const std::vector<double> boundary_moments{1.0,         0.84375,       2.109375,
                                            6.298828125, 12.6767578125, 3.1875,    4.740234375, 9.5068359375, 18.97412109375};
 
 const std::vector<double> hard_moments{1.0,
-                                       0.5222222222222223,
-                                       14.255555555555556,
-                                       7.561111111111111,
-                                       380.09222222222223,
-                                       199.79611111111112,
-                                       10975.754333333334,
-                                       5736.502166666667,
-                                       335177.6875666667,
-                                       174674.65628333334,
-                                       10767880.829816667,
-                                       5607143.508658334,
-                                       362805085.387715,
-                                       189103049.4282325,
-                                       12794433862.908176,
-                                       6685985933.993151,
-                                       471637155180.4094,
-                                       247513722193.03674,
-                                       18161196077248.203,
-                                       9589336828847.295,
-                                       730487852017315.1,
-                                       388900279754036.06};
+                                       -0.16285714285714287,
+                                       13.302857142857142,
+                                       -1.7005714285714286,
+                                       195.42857142857142,
+                                       -20.653714285714287,
+                                       3126.0672,
+                                       -288.82944,
+                                       53922.816,
+                                       -4593.2544,
+                                       996051.27168,
+                                       -81854.447616,
+                                       19598898.806784,
+                                       -1609612.8565248,
+                                       409078176.1929216,
+                                       -34431739.39740672,
+                                       9026364098.873917,
+                                       -791617222.6335866,
+                                       209935644867.12952,
+                                       -19374330257.11492,
+                                       5133663597739.449,
+                                       -501069138746.3458};
 
 // x classical with n = 2, and y generalized with n = 2, N_G = 6 and the given
 // continuation, conditioned on x.

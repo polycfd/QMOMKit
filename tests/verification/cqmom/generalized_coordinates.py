@@ -316,10 +316,10 @@ def boundary():
 def gcqmom_condition(m, n, n_g):
     # The infinity-norm condition number of the scaled GCQMOM matrix of a gamma
     # parent, A~(p, b) = A(p, b) / (2^(e p) A(0, b)), where 2^e is the power of
-    # two above the largest |xi_a|, as QMOMKit scales it.
+    # two above the largest |c_b| of the classical nodes, as QMOMKit scales it.
     nodes, weights = gqmom.gamma(m, n, n_g, F(0), n)
     classical_nodes, _ = gqmom.classical(m, n)
-    e = math.frexp(float(max(abs(x) for x in nodes)))[1]
+    e = math.frexp(float(max(abs(c) for c in classical_nodes)))[1]
     A = mp.matrix(n, n)
     for x, w in zip(nodes, weights):
         for b, f in hat_values(classical_nodes, x).items():

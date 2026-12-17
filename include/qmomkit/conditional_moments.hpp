@@ -64,8 +64,9 @@ struct ConditionalMomentOptions
  * a continued GQMOM quadrature, both values describe the scaled GCQMOM system
  * instead: the matrix of its hat functions with each column divided by its
  * first entry and each row p divided by 2^(e p), where 2^e is the power of two
- * above the largest |node|. Neither value depends on the number density nor on
- * a change of the unit of the parent coordinate by a power of two.
+ * above the largest |abscissa| of the classical quadrature on which the GQMOM
+ * quadrature rests. Neither value depends on the number density nor on a
+ * change of the unit of the parent coordinate by a power of two.
  *
  * Every member is populated only at `CqmomDiagnosticLevel::detailed`, because
  * the condition estimate costs a full inverse of the conditional Vandermonde

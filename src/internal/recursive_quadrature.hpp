@@ -88,14 +88,16 @@ struct BranchMomentSlice
     std::vector<double> values;
 };
 
-// `maximum_node_counts` holds the maximum node count of the coordinate of each
-// level, one per extent, in conditioning order. The count of a level bounds
-// the parent node counts of its child cases. The extents do not determine it,
-// since a hyperbolic coordinate with node count n has the extent 2n + 1 and
-// holds up to n + 1 nodes.
+// `parent_order_counts` holds one count per extent, in conditioning order. The
+// count of a level is the number of parent orders in the mixed moments of the
+// children of its coordinate, and it bounds the number of parent orders of the
+// level's child cases. For a classical or hyperbolic coordinate, it is the
+// maximum node count. The extents do not determine it, since a hyperbolic
+// coordinate with node count n has the extent 2n + 1 and holds up to n + 1
+// nodes.
 [[nodiscard]] std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vector<std::size_t> extents, std::vector<MultiIndex> indices,
                                                                                     bool adaptive_parent_node_counts,
-                                                                                    const std::vector<std::size_t>& maximum_node_counts);
+                                                                                    const std::vector<std::size_t>& parent_order_counts);
 [[nodiscard]] std::shared_ptr<const PreparedCqmomMetadata> create_prepared_cqmom_metadata(CqmomMomentLayout moment_layout,
                                                                                           bool adaptive_branch_counts);
 [[nodiscard]] bool prepared_cqmom_metadata_is_compatible(const PreparedCqmomMetadata& metadata, const PhaseSpaceHierarchy& hierarchy,

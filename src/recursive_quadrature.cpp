@@ -37,6 +37,16 @@ namespace internal
 namespace
 {
 
+// The number of parent orders in the mixed moments that the children of a
+// coordinate need. It is one per node of the coordinate's largest quadrature,
+// so that the conditional system at those nodes is square. That is the node
+// count n of a classical coordinate, and n + 1 for a hyperbolic one, whose
+// children need the parent order n as well.
+[[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
+{
+    return hierarchy.maximum_node_counts()[dimension];
+}
+
 [[nodiscard]] std::shared_ptr<const BranchMomentLayout> create_ordered_root_layout(const CqmomMomentLayout& layout, const bool adaptive_branch_counts)
 {
     const PhaseSpaceHierarchy& hierarchy = layout.hierarchy;
@@ -45,12 +55,12 @@ namespace
     ordered_extents.reserve(hierarchy.number_of_dimensions());
     std::vector<MultiIndex> ordered_indices;
     ordered_indices.reserve(layout.required_indices.size());
-    std::vector<std::size_t> ordered_maximum_node_counts;
-    ordered_maximum_node_counts.reserve(hierarchy.number_of_dimensions());
+    std::vector<std::size_t> ordered_parent_order_counts;
+    ordered_parent_order_counts.reserve(hierarchy.number_of_dimensions());
     for (const std::size_t dimension : hierarchy.conditioning_order())
     {
         ordered_extents.push_back(moment_extents[dimension]);
-        ordered_maximum_node_counts.push_back(hierarchy.maximum_node_counts()[dimension]);
+        ordered_parent_order_counts.push_back(mixed_parent_order_count(hierarchy, dimension));
     }
 
     // Branch-local layouts are ordered by conditioning level. Raw/global
@@ -64,7 +74,7 @@ namespace
         }
         ordered_indices.push_back(std::move(ordered_index));
     }
-    return create_branch_moment_layout(std::move(ordered_extents), std::move(ordered_indices), adaptive_branch_counts, ordered_maximum_node_counts);
+    return create_branch_moment_layout(std::move(ordered_extents), std::move(ordered_indices), adaptive_branch_counts, ordered_parent_order_counts);
 }
 
 // Mixed-radix code of a multi-index over `bounds`, or nullopt when the index
@@ -165,7 +175,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
 [[nodiscard]] BranchMomentChildLayout create_child_layout_case(const BranchMomentLayout& layout, const std::size_t parent_node_count,
                                                                const bool adaptive_parent_node_counts,
-                                                               const std::vector<std::size_t>& child_maximum_node_counts)
+                                                               const std::vector<std::size_t>& child_parent_order_counts)
 {
     BranchMomentChildLayout child_case;
     child_case.parent_node_count = parent_node_count;
@@ -207,7 +217,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
     const std::vector<std::size_t> child_extents(layout.extents.begin() + 1, layout.extents.end());
     child_case.child_layout =
-        create_branch_moment_layout(child_extents, std::move(child_indices), adaptive_parent_node_counts, child_maximum_node_counts);
+        create_branch_moment_layout(child_extents, std::move(child_indices), adaptive_parent_node_counts, child_parent_order_counts);
     return child_case;
 }
 
@@ -215,7 +225,7 @@ void append_unique_index(std::vector<MultiIndex>& indices, std::vector<std::size
 
 std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vector<std::size_t> extents, std::vector<MultiIndex> indices,
                                                                       const bool adaptive_parent_node_counts,
-                                                                      const std::vector<std::size_t>& maximum_node_counts)
+                                                                      const std::vector<std::size_t>& parent_order_counts)
 {
     internal::performance::record_moment_layout_build();
     if (extents.empty())
@@ -258,23 +268,23 @@ std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vecto
         return layout;
     }
 
-    // The children are conditioned on at most the maximum node count of the
-    // leading coordinate.
-    const std::size_t max_parent_node_count = maximum_node_counts.front();
-    const std::vector<std::size_t> child_maximum_node_counts(maximum_node_counts.begin() + 1, maximum_node_counts.end());
-    layout->child_layouts_by_parent_node_count.resize(max_parent_node_count + 1);
+    // The children are conditioned through at most the parent order count of
+    // the leading coordinate.
+    const std::size_t parent_order_count = parent_order_counts.front();
+    const std::vector<std::size_t> child_parent_order_counts(parent_order_counts.begin() + 1, parent_order_counts.end());
+    layout->child_layouts_by_parent_node_count.resize(parent_order_count + 1);
     if (adaptive_parent_node_counts)
     {
-        for (std::size_t parent_node_count = 1; parent_node_count <= max_parent_node_count; ++parent_node_count)
+        for (std::size_t parent_node_count = 1; parent_node_count <= parent_order_count; ++parent_node_count)
         {
             layout->child_layouts_by_parent_node_count[parent_node_count] =
-                create_child_layout_case(*layout, parent_node_count, adaptive_parent_node_counts, child_maximum_node_counts);
+                create_child_layout_case(*layout, parent_node_count, adaptive_parent_node_counts, child_parent_order_counts);
         }
     }
     else
     {
-        layout->child_layouts_by_parent_node_count[max_parent_node_count] =
-            create_child_layout_case(*layout, max_parent_node_count, adaptive_parent_node_counts, child_maximum_node_counts);
+        layout->child_layouts_by_parent_node_count[parent_order_count] =
+            create_child_layout_case(*layout, parent_order_count, adaptive_parent_node_counts, child_parent_order_counts);
     }
 
     return layout;
@@ -580,16 +590,6 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
         }
         seen[dimension] = true;
     }
-}
-
-// The number of parent orders in the mixed moments that the children of a
-// coordinate need. It is one per node of the coordinate's largest quadrature,
-// so that the conditional system at those nodes is square. That is the node
-// count n of a classical coordinate, and n + 1 for a hyperbolic one, whose
-// children need the parent order n as well.
-[[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
-{
-    return hierarchy.maximum_node_counts()[dimension];
 }
 
 // Returns the families, empty when every coordinate is classical and otherwise
@@ -1424,7 +1424,7 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
             const std::size_t phase_space_dimension = order[axis];
             if (axis < level)
             {
-                ordered_ranges[axis] = mixed_parent_order_count(hierarchy, phase_space_dimension);
+                ordered_ranges[axis] = internal::mixed_parent_order_count(hierarchy, phase_space_dimension);
             }
             else if (axis == level)
             {

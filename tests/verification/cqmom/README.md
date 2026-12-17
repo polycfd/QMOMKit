@@ -18,8 +18,10 @@ set of points itself. The exceptions are named below:
 velocity-collapse case, which starts from non-realizable moments; the
 power-of-two case, which compares the reconstruction with itself under exact
 scaling; `failure_paths`, which expects exceptions; and the cases of
-`hyperbolic_coordinates.cpp`, whose HyQMOM rules are not the points and are
-computed by the script `hyperbolic_coordinates.py` beside the test.
+`hyperbolic_coordinates.cpp` and `generalized_coordinates.cpp`, whose HyQMOM
+and GQMOM rules are not the points and are computed by the scripts
+`hyperbolic_coordinates.py` and `generalized_coordinates.py` beside the
+tests.
 `recursive_quadrature.cpp` and `recursive_cqmom.cpp` call the internal
 recursion and inspect its traversal tree; all other cases use the public API.
 Failures of `compute_cqmom(...)` are covered in
@@ -164,6 +166,28 @@ from, so the reference does not rely on QMOMKit's solve. Every case
 with nodes runs in fixed and in adaptive mode, except the cases on the
 boundary.
 
+### Generalized coordinates
+
+`verification_cqmom_generalized_coordinates_*` (`generalized_coordinates.cpp`):
+a classical parent with $n = 2$ at exactly two points, so that its nodes are
+those points, and a `generalized` child with $n = 2$ and $N_G = 6$ at four
+points in each branch ([QMOM families](../../../docs/developer/qmom_families.md)).
+Each branch must return the GQMOM rule of the moments of its points, with its
+weights scaled by the weight of its parent node, in fixed and in adaptive mode.
+The script `generalized_coordinates.py` builds points whose raw moments are
+exactly doubles and computes each GQMOM rule with the reference functions of
+[`generalized_quadrature_exact.py`](../qmom/generalized_quadrature_exact.py):
+the recurrence and the continuation in exact rational arithmetic and the Gauss
+quadrature with mpmath at 50 digits. It also checks that every decision
+QMOMKit takes on the conditional moments has a wide margin.
+
+- `generalized_last_coordinate_normal`: the normal continuation with
+  $\nu = 1$.
+- `generalized_last_coordinate_gamma_on_its_default_support`: the gamma
+  continuation without abscissa bounds, on $[0, \text{the largest double}]$.
+- `generalized_last_coordinate_beta_on_given_bounds`: the beta continuation on
+  the abscissa bounds $[-1, 4]$.
+
 ### Abscissa bounds
 
 `verification_cqmom_quadrature_bounds_*` (`quadrature_bounds.cpp`): a rule
@@ -191,6 +215,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Power-of-two scaling | none | exact equality of status, node count, positions and weights | power-of-two scalings are exact in floating point |
 | Workflows, reconstruction, bounds | $10^{-12}$ | positions, weights, moments | observed $10^{-15}$; moments below $10^2$ |
 | Hyperbolic coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight, relative moments | as for two dimensions; observed $3 \times 10^{-15}$ |
+| Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |
 | `failure_paths` | none | the expected exception | |

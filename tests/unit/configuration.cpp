@@ -765,13 +765,12 @@ void test_cqmom_qmom_family_needs_one_entry_per_dimension()
     }
 }
 
-void test_cqmom_qmom_family_takes_classical_or_hyperbolic_entries()
+void test_cqmom_qmom_family_takes_classical_hyperbolic_or_generalized_entries()
 {
-    // The generalized family is refused like a misspelt name, and a trailing
-    // comma like an empty entry, as in node_counts and names.
-    const std::string message = "f.qmom:3: phase_space.qmom_family must contain classical or hyperbolic entries.";
-    for (const std::string line :
-         {"qmom_family = classical, hyperbolical\n", "qmom_family = classical, generalized\n", "qmom_family = classical, hyperbolic,\n"})
+    // A misspelt name is refused, and a trailing comma like an empty entry, as
+    // in node_counts and names.
+    const std::string message = "f.qmom:3: phase_space.qmom_family must contain classical, hyperbolic or generalized entries.";
+    for (const std::string line : {"qmom_family = classical, hyperbolical\n", "qmom_family = classical, hyperbolic,\n"})
     {
         assert(qmomkit::config::parse_cqmom(cqmom_file_with_tensor(line, hyperbolic_last_tensor()), "f.qmom").error() == message);
         assert(qmomkit::config::parse_cqmom_prepared(cqmom_file_with_tensor(line, hyperbolic_last_tensor()), "f.qmom").error() == message);
@@ -797,6 +796,152 @@ void test_cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file()
     assert(qmomkit::compute_cqmom(bounded_classical.value()).ok());
 
     assert(qmomkit::config::parse_cqmom(cqmom_file_with_tensor(families + "support_lower = none, none\nsupport_upper = none, none\n", tensor)).ok());
+}
+
+// The [phase_space] lines of a classical first and a generalized second
+// coordinate with N_G = 6, followed by the given lines.
+std::string generalized_last_lines(const std::string& more_lines)
+{
+    return "qmom_family = classical, generalized\ngeneralized_node_counts = none, 6\n" + more_lines;
+}
+
+void test_cqmom_generalized_keys_set_the_generalized_options()
+{
+    // A generalized coordinate takes N_G, its continuation and, with the
+    // normal continuation, nu from lists with one entry per coordinate, with
+    // none where the coordinate does not read the key. The continuation is
+    // normal and nu is 1 without their keys.
+    struct Case
+    {
+        std::string lines;
+        qmomkit::GeneralizedContinuation continuation;
+        double nu;
+    };
+    const std::vector<Case> cases{
+        {generalized_last_lines(""), qmomkit::GeneralizedContinuation::normal, 1.0},
+        {generalized_last_lines("generalized_continuation = none, normal\ngeneralized_nu = none, 2.5\n"), qmomkit::GeneralizedContinuation::normal,
+         2.5},
+        {generalized_last_lines("generalized_continuation = none, gamma\n"), qmomkit::GeneralizedContinuation::gamma, 1.0},
+        {generalized_last_lines("generalized_continuation = none, lognormal\n"), qmomkit::GeneralizedContinuation::lognormal, 1.0},
+    };
+    for (const Case& c : cases)
+    {
+        const auto configured = qmomkit::config::parse_cqmom(cqmom_file_with_tensor(c.lines, hyperbolic_last_tensor()), "f.qmom");
+        assert(configured.ok());
+        const qmomkit::PhaseSpaceHierarchy& hierarchy = configured.value().moments.layout.hierarchy;
+        assert(hierarchy.families().coordinates.size() == 2);
+        assert(hierarchy.families().coordinates[1].family == qmomkit::QmomFamily::generalized);
+        const qmomkit::GeneralizedOptions& options = hierarchy.families().coordinates[1].generalized_options;
+        assert(options.node_count == 6 && options.continuation == c.continuation && options.nu == c.nu);
+        assert(hierarchy.maximum_node_counts() == std::vector<std::size_t>({2, 6}));
+    }
+}
+
+void test_cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_code()
+{
+    // The case of a file and the case built in code from the same moments
+    // agree bit for bit in their quadrature and their initial state, with the
+    // normal continuation and nu = 2, and with the beta continuation on the
+    // bounds [-3, 3].
+    struct Case
+    {
+        std::string lines;
+        qmomkit::GeneralizedOptions options;
+        std::optional<qmomkit::AbscissaBounds> bounds;
+    };
+    const std::vector<Case> cases{
+        {generalized_last_lines("generalized_nu = none, 2\n"), {6, qmomkit::GeneralizedContinuation::normal, 2.0}, std::nullopt},
+        {generalized_last_lines("generalized_continuation = none, beta\nsupport_lower = none, -3\nsupport_upper = none, 3\n"),
+         {6, qmomkit::GeneralizedContinuation::beta, 1.0},
+         qmomkit::AbscissaBounds{-3.0, 3.0}},
+    };
+    const qmomkit::RawMomentTensor tensor = hyperbolic_last_tensor();
+    for (const Case& c : cases)
+    {
+        const auto configured = qmomkit::config::parse_cqmom_prepared(cqmom_file_with_tensor(c.lines, tensor), "f.qmom");
+        assert(configured.ok());
+        qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+        families.coordinates[1] = {qmomkit::QmomFamily::generalized, c.options};
+        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+        qmomkit::CqmomCase built{qmomkit::extract_cqmom_moments(tensor, qmomkit::create_cqmom_moment_layout(hierarchy))};
+        if (c.bounds.has_value())
+        {
+            built.abscissa_bounds = {std::nullopt, c.bounds};
+        }
+        const qmomkit::CqmomPreparedCase prepared{built};
+
+        const qmomkit::CqmomResult from_file = qmomkit::compute_cqmom(configured.value());
+        const qmomkit::CqmomResult in_code = qmomkit::compute_cqmom(prepared);
+        assert(from_file.ok() && in_code.ok());
+        assert(from_file.quadrature.total_nodes() == 12);
+        assert(from_file.quadrature.weights() == in_code.quadrature.weights());
+        assert(from_file.quadrature.abscissas() == in_code.quadrature.abscissas());
+        assert(from_file.quadrature.terminal_paths() == in_code.quadrature.terminal_paths());
+        assert(configured.value().initial_state().moment_values() == prepared.initial_state().moment_values());
+    }
+}
+
+void test_cqmom_generalized_keys_take_none_exactly_where_a_coordinate_does_not_read_them()
+{
+    // Each generalized key holds one entry per coordinate: a value where the
+    // coordinate reads the key, and none elsewhere. A trailing comma adds an
+    // empty entry. Without a generalized coordinate, the keys have no effect
+    // and are refused.
+    const std::string node_counts = "phase_space.generalized_node_counts must hold a positive integer for each generalized coordinate and none for "
+                                    "every other coordinate.";
+    const std::string continuation = "phase_space.generalized_continuation must hold normal, gamma, lognormal or beta for each generalized "
+                                     "coordinate and none for every other coordinate.";
+    const std::string nu =
+        "phase_space.generalized_nu must hold a number for each generalized coordinate with the normal continuation and none for every other "
+        "coordinate.";
+    const std::string family = "qmom_family = classical, generalized\n";
+    const std::vector<std::pair<std::string, std::string>> cases{
+        {family + "generalized_node_counts = 6, 6\n", "f.qmom:4: " + node_counts},
+        {family + "generalized_node_counts = none, none\n", "f.qmom:4: " + node_counts},
+        {family + "generalized_node_counts = none, 0\n", "f.qmom:4: " + node_counts},
+        {family + "generalized_node_counts = 6\n", "f.qmom:4: phase_space.generalized_node_counts must contain one entry per phase-space dimension."},
+        {generalized_last_lines("generalized_continuation = gamma, gamma\n"), "f.qmom:5: " + continuation},
+        {generalized_last_lines("generalized_continuation = none, weibull\n"), "f.qmom:5: " + continuation},
+        {generalized_last_lines("generalized_continuation = none, gamma,\n"),
+         "f.qmom:5: phase_space.generalized_continuation must contain one entry per phase-space dimension."},
+        {generalized_last_lines("generalized_nu = 2, 2\n"), "f.qmom:5: " + nu},
+        {generalized_last_lines("generalized_continuation = none, gamma\ngeneralized_nu = none, 2\n"), "f.qmom:6: " + nu},
+        {"qmom_family = classical, hyperbolic\ngeneralized_node_counts = none, 6\n",
+         "f.qmom:4: Key 'phase_space.generalized_node_counts' has no effect without a generalized coordinate."},
+        {"generalized_continuation = none, normal\n",
+         "f.qmom:3: Key 'phase_space.generalized_continuation' has no effect without a generalized coordinate."},
+        {"generalized_nu = none, 1\n", "f.qmom:3: Key 'phase_space.generalized_nu' has no effect without a generalized coordinate."},
+    };
+    for (const auto& [lines, message] : cases)
+    {
+        assert(qmomkit::config::parse_cqmom(cqmom_file_with_tensor(lines, hyperbolic_last_tensor()), "f.qmom").error() == message);
+    }
+}
+
+void test_cqmom_generalized_node_counts_are_required()
+{
+    // N_G has no default.
+    assert(
+        qmomkit::config::parse_cqmom(cqmom_file_with_tensor("qmom_family = classical, generalized\n", hyperbolic_last_tensor()), "f.qmom").error() ==
+        "f.qmom: Missing required key 'phase_space.generalized_node_counts'.");
+}
+
+void test_cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_file()
+{
+    // Bounds on a generalized coordinate with the normal continuation are
+    // refused at the line of support_lower, as in a QMOM file.
+    const auto bounded = qmomkit::config::parse_cqmom(
+        cqmom_file_with_tensor(generalized_last_lines("support_lower = none, -5\nsupport_upper = none, 5\n"), hyperbolic_last_tensor()), "f.qmom");
+    assert(bounded.error() == "f.qmom:5: The normal continuation of the generalized QMOM family takes no abscissa bounds.");
+}
+
+void test_cqmom_generalized_coordinate_must_be_last_in_a_file()
+{
+    // The hierarchy refuses a generalized coordinate that is not last in
+    // conditioning order, and the file reports its message.
+    const auto first = qmomkit::config::parse_cqmom(
+        cqmom_file_with_tensor("qmom_family = generalized, classical\ngeneralized_node_counts = 6, none\n", hyperbolic_last_tensor()), "f.qmom");
+    assert(first.error() == "f.qmom: CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
 }
 
 void test_cqmom_initial_condition_parser_accepts_the_qmom_family_key()
@@ -5098,7 +5243,17 @@ int main(const int argc, char** argv)
             {"cqmom_initial_condition_reads_the_moments_of_a_hyperbolic_coordinate",
              test_cqmom_initial_condition_reads_the_moments_of_a_hyperbolic_coordinate},
             {"cqmom_qmom_family_needs_one_entry_per_dimension", test_cqmom_qmom_family_needs_one_entry_per_dimension},
-            {"cqmom_qmom_family_takes_classical_or_hyperbolic_entries", test_cqmom_qmom_family_takes_classical_or_hyperbolic_entries},
+            {"cqmom_qmom_family_takes_classical_hyperbolic_or_generalized_entries",
+             test_cqmom_qmom_family_takes_classical_hyperbolic_or_generalized_entries},
+            {"cqmom_generalized_keys_set_the_generalized_options", test_cqmom_generalized_keys_set_the_generalized_options},
+            {"cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_code",
+             test_cqmom_file_with_a_generalized_coordinate_matches_the_case_built_in_code},
+            {"cqmom_generalized_keys_take_none_exactly_where_a_coordinate_does_not_read_them",
+             test_cqmom_generalized_keys_take_none_exactly_where_a_coordinate_does_not_read_them},
+            {"cqmom_generalized_node_counts_are_required", test_cqmom_generalized_node_counts_are_required},
+            {"cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_file",
+             test_cqmom_normal_generalized_coordinate_takes_no_abscissa_bounds_from_a_file},
+            {"cqmom_generalized_coordinate_must_be_last_in_a_file", test_cqmom_generalized_coordinate_must_be_last_in_a_file},
             {"cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file",
              test_cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file},
             {"cqmom_initial_condition_parser_accepts_the_qmom_family_key", test_cqmom_initial_condition_parser_accepts_the_qmom_family_key},

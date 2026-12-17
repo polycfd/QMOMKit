@@ -4,6 +4,7 @@
 #include "internal/checked_size.hpp"
 #include "internal/coordinate_scales.hpp"
 #include "internal/cqmom_validation.hpp"
+#include "internal/generalized_quadrature.hpp"
 #include "internal/hyperbolic_quadrature.hpp"
 #include "internal/linear_algebra.hpp"
 #include "internal/numeric_utils.hpp"
@@ -446,22 +447,35 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
 // Returns the families, empty when every coordinate is classical and otherwise
 // with one entry per dimension. Empty families make every coordinate
 // classical. Families that are kept keep the settings of the generalized family
-// as given, which a classical coordinate ignores.
-[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::size_t dimensions)
+// as given, which a classical or hyperbolic coordinate ignores. A generalized
+// coordinate must be the last in the conditioning order, which has been
+// validated, and its node count N_G, which fixes its node structure, must
+// exceed its node count. The reconstruction checks nu, as for QMOM.
+[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts,
+                                                   const std::vector<std::size_t>& conditioning_order)
 {
     if (families.coordinates.empty())
     {
         return families;
     }
-    if (families.coordinates.size() != dimensions)
+    if (families.coordinates.size() != node_counts.size())
     {
         throw std::invalid_argument("Hierarchy families must be empty or contain one entry per phase-space dimension.");
     }
-    for (const CoordinateFamily& coordinate : families.coordinates)
+    for (std::size_t dimension = 0; dimension < node_counts.size(); ++dimension)
     {
-        if (coordinate.family == QmomFamily::generalized)
+        const CoordinateFamily& coordinate = families.coordinates[dimension];
+        if (coordinate.family != QmomFamily::generalized)
         {
-            throw std::invalid_argument("CQMOM supports only classical and hyperbolic coordinates.");
+            continue;
+        }
+        if (dimension != conditioning_order.back())
+        {
+            throw std::invalid_argument("CQMOM supports generalized coordinates only as the last coordinate in conditioning order.");
+        }
+        if (coordinate.generalized_options.node_count <= node_counts[dimension])
+        {
+            throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
         }
     }
     const bool all_classical = std::all_of(families.coordinates.begin(), families.coordinates.end(),
@@ -696,10 +710,14 @@ void record_failure(internal::RecursiveQuadratureResult& result, const internal:
     return true;
 }
 
+// The node count limit of a branch, from its record if it has one. The base
+// node count of a record is read only for a generalized coordinate, whose N_G
+// nodes can rest on any base node count up to its node count.
 struct BranchNodeCountLimit
 {
     std::size_t ceiling = 0;
     std::optional<std::size_t> active_node_count;
+    std::optional<std::size_t> base_node_count;
 };
 
 [[nodiscard]] bool path_has_prefix(const ConditioningPath& path, const ConditioningPath& prefix)
@@ -737,9 +755,11 @@ struct BranchNodeCountLimit
 
 // Checks that `active_branch_counts`, sorted by parent path, hold exactly one
 // record for every branch of the topology they describe, each within the
-// configured capacity. In that order every branch follows its parent, and the
-// latest record one level up is its parent if the parent has a record at all,
-// so a single pass decides which records are reachable.
+// configured capacity. The record of a generalized coordinate also needs a base
+// node count from 1 to its node count, and either N_G nodes or the classical
+// rule of its base node count. In that order every branch follows its parent,
+// and the latest record one level up is its parent if the parent has a record
+// at all, so a single pass decides which records are reachable.
 void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const std::vector<CqmomActiveBranchCount>& active_branch_counts)
 {
     internal::performance::record_active_count_validation();
@@ -767,6 +787,12 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
         if (count.active_node_count == 0 || count.active_node_count > maximum_node_count)
         {
             throw std::invalid_argument("CQMOM active branch count metadata is outside the configured node-count capacity.");
+        }
+        if (internal::coordinate_family(hierarchy, expected_dimension) == QmomFamily::generalized &&
+            (count.base_node_count == 0 || count.base_node_count > hierarchy.node_counts()[expected_dimension] ||
+             (count.active_node_count != maximum_node_count && count.active_node_count != count.base_node_count)))
+        {
+            throw std::invalid_argument("CQMOM active branch count metadata of a generalized coordinate has an invalid base node count.");
         }
     }
     for (std::size_t index = 1; index < active_branch_counts.size(); ++index)
@@ -825,7 +851,7 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
 {
     if (active_counts == nullptr || branch_limit_invalidated(parent_path, invalidated_prefixes))
     {
-        return {maximum_node_count, std::nullopt};
+        return {maximum_node_count, std::nullopt, std::nullopt};
     }
     const auto active = std::lower_bound(active_counts->begin(), active_counts->end(), parent_path,
                                          [](const CqmomActiveBranchCount& count, const ConditioningPath& path) { return count.parent_path < path; });
@@ -833,7 +859,7 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
     {
         throw std::invalid_argument("CQMOM active branch count metadata is missing a reachable branch.");
     }
-    return {active->active_node_count, active->active_node_count};
+    return {active->active_node_count, active->active_node_count, active->base_node_count};
 }
 
 // The quadrature of a branch with at most node_ceiling nodes, for a coordinate
@@ -851,8 +877,17 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
     return internal::compute_conditional_quadrature(MomentSet(std::move(moments)), node_ceiling, wheeler_options, coordinate_scale);
 }
 
-// Checks the abscissa bounds of the coordinates. A hyperbolic coordinate takes
-// no abscissa bounds, as for QMOM.
+// The base node count of the quadrature of a branch with returned_node_count
+// nodes, as QmomState::base_node_count() defines it: n for the n + 1 nodes of a
+// hyperbolic coordinate with node count n, and the number of nodes otherwise.
+[[nodiscard]] std::size_t branch_base_node_count(const QmomFamily family, const std::size_t node_count, const std::size_t returned_node_count)
+{
+    return family == QmomFamily::hyperbolic && returned_node_count == node_count + 1 ? node_count : returned_node_count;
+}
+
+// Checks the abscissa bounds of the coordinates. A hyperbolic coordinate, and a
+// generalized one with the normal continuation, take no abscissa bounds, as for
+// QMOM.
 [[nodiscard]] bool validate_coordinate_support(const PhaseSpaceHierarchy& hierarchy, const CqmomAbscissaBounds& support, std::string& message)
 {
     if (support.empty())
@@ -870,9 +905,16 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
         {
             continue;
         }
-        if (internal::coordinate_family(hierarchy, dimension) == QmomFamily::hyperbolic)
+        const QmomFamily family = internal::coordinate_family(hierarchy, dimension);
+        if (family == QmomFamily::hyperbolic)
         {
             message = "The hyperbolic QMOM family takes no abscissa bounds.";
+            return false;
+        }
+        if (family == QmomFamily::generalized &&
+            !internal::takes_abscissa_bounds(hierarchy.families().coordinates[dimension].generalized_options.continuation))
+        {
+            message = "The normal continuation of the generalized QMOM family takes no abscissa bounds.";
             return false;
         }
         const AbscissaBounds interval = *support[dimension];
@@ -1134,13 +1176,13 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
 
 // The delegated constructor leaves the families and the maximum node counts
 // empty, which makes every coordinate classical. A hyperbolic coordinate with
-// node count n holds up to n + 1 nodes, and the total follows the maximum node
-// counts.
+// node count n holds up to n + 1 nodes, a generalized coordinate up to its N_G nodes,
+// and the total follows the maximum node counts.
 PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, std::vector<std::size_t> conditioning_order,
                                          HierarchyFamilies families)
     : PhaseSpaceHierarchy(std::move(node_counts), std::move(conditioning_order))
 {
-    families_ = validated_families(std::move(families), number_of_dimensions());
+    families_ = validated_families(std::move(families), node_counts_, conditioning_order_);
     if (families_.coordinates.empty())
     {
         return;
@@ -1148,9 +1190,16 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
     maximum_node_counts_ = node_counts_;
     for (std::size_t dimension = 0; dimension < number_of_dimensions(); ++dimension)
     {
-        if (families_.coordinates[dimension].family == QmomFamily::hyperbolic)
+        switch (families_.coordinates[dimension].family)
         {
+        case QmomFamily::classical:
+            break;
+        case QmomFamily::hyperbolic:
             maximum_node_counts_[dimension] = node_counts_[dimension] + 1;
+            break;
+        case QmomFamily::generalized:
+            maximum_node_counts_[dimension] = families_.coordinates[dimension].generalized_options.node_count;
+            break;
         }
     }
     total_nodes_ = product_extents(maximum_node_counts_);
@@ -1671,7 +1720,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
         for (const BranchState& branch : current_branches)
         {
-            BranchNodeCountLimit node_count_limit{maximum_node_count, std::nullopt};
+            BranchNodeCountLimit node_count_limit{maximum_node_count, std::nullopt, std::nullopt};
             try
             {
                 node_count_limit =
@@ -1716,8 +1765,71 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             Quadrature1D quadrature;
             std::size_t selected_node_count_ceiling = node_count_limit.ceiling;
             bool support_driven_reduction = false;
+            // Set for a generalized coordinate only: the base node count its
+            // GQMOM reconstruction requested and the one its result rests on.
+            std::size_t requested_base_node_count = 0;
+            std::size_t generalized_base_node_count = 0;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
-            if (support_interval.has_value())
+            if (family == QmomFamily::generalized)
+            {
+                // As for QMOM, the gamma, lognormal and beta continuations take
+                // the abscissa bounds of the coordinate, or the default support
+                // of the continuation, and the normal continuation takes none.
+                const GeneralizedOptions& generalized_options = request.hierarchy.families().coordinates[phase_space_dimension].generalized_options;
+                requested_base_node_count = node_count_limit.base_node_count.value_or(node_count);
+                const MomentSet moments(std::move(moment_sequence));
+                const auto reconstruct = [&](const std::size_t base_node_count, const bool exact_base_node_count)
+                {
+                    return internal::takes_abscissa_bounds(generalized_options.continuation)
+                               ? internal::compute_bounded_generalized_quadrature(
+                                     moments, base_node_count, wheeler_options, generalized_options,
+                                     support_interval.value_or(internal::default_continuation_support(generalized_options.continuation)),
+                                     exact_base_node_count, coordinate_scale)
+                               : internal::compute_generalized_quadrature(moments, base_node_count, wheeler_options, generalized_options,
+                                                                          exact_base_node_count, coordinate_scale);
+                };
+                internal::GeneralizedQuadrature generalized = reconstruct(requested_base_node_count, false);
+                // Where growth is allowed, the branch grows as
+                // select_post_source_qmom grows a QMOM state. It keeps a result
+                // with a smaller base node count, or with the recorded base
+                // node count and fewer nodes than recorded, and a result at
+                // base node count n. Otherwise one trial requests exactly one
+                // more base node and is kept if it gets it.
+                if (request.allow_active_branch_count_growth && wheeler_options.adaptive && node_count_limit.active_node_count.has_value() &&
+                    generalized.quadrature.ok() && generalized.base_node_count == requested_base_node_count &&
+                    generalized.quadrature.weights.size() >= *node_count_limit.active_node_count && requested_base_node_count < node_count)
+                {
+                    internal::GeneralizedQuadrature growth = reconstruct(requested_base_node_count + 1, true);
+                    if (growth.quadrature.ok() && growth.base_node_count == requested_base_node_count + 1)
+                    {
+                        generalized = std::move(growth);
+                    }
+                }
+                quadrature = std::move(generalized.quadrature);
+                generalized_base_node_count = generalized.base_node_count;
+                selected_node_count_ceiling = maximum_node_count;
+                // Fixed mode holds the N_G nodes of a generalized coordinate in
+                // every branch, as it holds the n + 1 nodes of a hyperbolic one.
+                // On the boundary of moment space, GQMOM returns its classical
+                // rule instead, so the branch fails, as a fixed hyperbolic
+                // branch fails there.
+                if (!wheeler_options.adaptive && quadrature.ok() && quadrature.weights.size() != maximum_node_count)
+                {
+                    quadrature.status = QuadratureStatus::not_realizable;
+                    quadrature.message = "The moments of a fixed generalized branch lie on the boundary of moment space, where its quadrature "
+                                         "cannot be continued to the generalized node count.";
+                }
+                // The bounds of the coordinate are reported as for a classical
+                // branch. The candidate fields describe the classical bounded
+                // selection and keep their defaults.
+                if (support_interval.has_value())
+                {
+                    branch_diagnostics.bounded_support_checked = true;
+                    branch_diagnostics.bounded_support_interval_present = true;
+                    branch_diagnostics.bounded_support_interval = *support_interval;
+                }
+            }
+            else if (support_interval.has_value())
             {
                 const internal::BoundedQuadratureSelectionRequest bounded_request{
                     node_count_limit.active_node_count.value_or(node_count_limit.ceiling), maximum_node_count, node_count_limit.active_node_count,
@@ -1755,8 +1867,12 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             branch_diagnostics.requested_node_count = selected_node_count_ceiling;
             branch_diagnostics.wheeler_status = quadrature.status;
             branch_diagnostics.actual_node_count = quadrature.weights.size();
+            // A generalized branch is reduced when it did not return the GQMOM
+            // rule of the base node count it requested.
             branch_diagnostics.adaptive_node_count_reduced =
-                support_driven_reduction || (quadrature.ok() && quadrature.weights.size() < selected_node_count_ceiling);
+                family == QmomFamily::generalized
+                    ? quadrature.ok() && (generalized_base_node_count < requested_base_node_count || quadrature.weights.size() != maximum_node_count)
+                    : support_driven_reduction || (quadrature.ok() && quadrature.weights.size() < selected_node_count_ceiling);
             if (!quadrature.ok())
             {
                 branch_diagnostics.message = quadrature.message;
@@ -1809,7 +1925,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             }
             if (wheeler_options.adaptive && request.record_active_branch_counts)
             {
-                result.active_branch_counts.push_back({level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size()});
+                const std::size_t base_node_count = family == QmomFamily::generalized
+                                                        ? generalized_base_node_count
+                                                        : branch_base_node_count(family, node_count, quadrature.weights.size());
+                result.active_branch_counts.push_back(
+                    {level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size(), base_node_count});
             }
 
             for (std::size_t node = 0; node < quadrature.weights.size(); ++node)

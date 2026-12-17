@@ -304,8 +304,11 @@ using BatchCqmomMomentBoundaryContribution = std::function<CqmomMomentRate(std::
  * The stage advances the canonical CQMOM phase-space evolution moment layout, applies the
  * configured recursive CQMOM reconstruction policy, may reduce active branch
  * counts, and may grow retained adaptive branches by at most one node toward
- * the configured hierarchy maximum. On failure, the returned state is the
- * unchanged input state.
+ * the configured hierarchy maximum. A branch of a `generalized` coordinate
+ * grows by at most one base node instead, toward its node count, and holds its
+ * N_G nodes whenever its rule is continued, as
+ * `CqmomActiveBranchCount::base_node_count` describes. On failure, the
+ * returned state is the unchanged input state.
  */
 [[nodiscard]] CqmomPhaseSpaceEvolutionResult advance_cqmom_moment_source(const CqmomState& state, double t, double time_step,
                                                                          const CqmomMomentSource& source,

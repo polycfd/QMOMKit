@@ -122,7 +122,11 @@ struct CqmomDiagnostics
     bool adaptive_branch_counts_enabled = false;
     // True when an adaptive branch accepted fewer nodes than it first tried.
     // When the abscissa bounds made the branch fall back to a smaller count,
-    // `requested_node_count` is that count.
+    // `requested_node_count` is that count. For a branch of a `generalized`
+    // coordinate, `requested_node_count` is N_G, and the flag is true when the
+    // branch does not hold the GQMOM rule of the base node count it requested,
+    // as when it holds a classical rule or a rule continued from fewer base
+    // nodes.
     bool adaptive_node_count_reduced = false;
     QmomStatus qmom_status = QmomStatus::success;
     ConditionalMomentStatus conditional_moment_status = ConditionalMomentStatus::success;
@@ -148,7 +152,13 @@ struct CqmomDiagnostics
  * `PhaseSpaceHierarchy::maximum_node_counts()`.
  * `active_node_count` is the current branch-local count observed in an
  * adaptive ragged quadrature. `parent_path` is ordered by conditioning level
- * and has length `conditioning_level`.
+ * and has length `conditioning_level`. `base_node_count` is the base node
+ * count of the branch's quadrature, as `QmomState::base_node_count()` defines
+ * it. For a `classical` coordinate, it is the active node count. For a
+ * `hyperbolic` coordinate with node count n, it is n while the branch holds
+ * its n + 1 nodes, and the active node count otherwise. For a `generalized`
+ * coordinate, it is k while the branch holds N_G nodes continued from k, and
+ * the active node count otherwise.
  */
 struct CqmomActiveBranchCount
 {
@@ -157,6 +167,7 @@ struct CqmomActiveBranchCount
     std::size_t phase_space_dimension = 0;
     std::size_t configured_node_count = 0;
     std::size_t active_node_count = 0;
+    std::size_t base_node_count = 0;
 };
 
 /**

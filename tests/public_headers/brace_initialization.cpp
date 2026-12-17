@@ -24,6 +24,8 @@ namespace public_header_brace_initialization
     const qmomkit::CoordinateFamily coordinate{qmomkit::QmomFamily::classical};
     [[maybe_unused]] const qmomkit::HierarchyFamilies families{{coordinate, coordinate}};
     [[maybe_unused]] const qmomkit::CqmomCase cqmom_case{qmomkit::CqmomMomentData{layout, std::vector<double>(layout.required_indices.size(), 1.0)}};
+    // The base node count follows the five older members of a branch record.
+    [[maybe_unused]] const qmomkit::CqmomActiveBranchCount branch_count{0, qmomkit::ConditioningPath{}, 0, 2, 2};
     [[maybe_unused]] const qmomkit::RealizabilityPolicy policy{qmomkit::RealizabilityCheckMode::FinalOnly};
     const qmomkit::SspRk3Options ssp_rk3_options{true};
     [[maybe_unused]] const qmomkit::MomentSourceUpdateOptions source_options{ssp_rk3_options};

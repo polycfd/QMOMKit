@@ -13,12 +13,15 @@ order is a separate permutation that only sets the traversal; see
 coordinate at conditioning level $l$, $N_l$ its node count and $K_l$ its
 maximum node count.
 
-Each coordinate is `classical` or `hyperbolic`
+Each coordinate is `classical`, `hyperbolic` or, as the last coordinate in
+conditioning order, `generalized`
 ([Counts of a coordinate](#counts-of-a-coordinate)). A branch of a `classical`
-coordinate is inverted by the Wheeler inversion of [QMOM](qmom.md), and a
+coordinate is inverted by the Wheeler inversion of [QMOM](qmom.md), a
 branch of a `hyperbolic` coordinate by HyQMOM or by a classical quadrature of at
 most $N_l$ nodes
-([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)). A
+([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)), and a
+branch of a `generalized` coordinate by GQMOM
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). A
 `CqmomCase` holds `QmomOptions`, which carry no family.
 
 ## The recursion
@@ -30,10 +33,13 @@ needs, indexed in conditioning order with $c_l$ first.
 1. **Root.** The root slice is the required moment data, with each
    multi-index permuted into conditioning order. Its leading sequence
    $M_{k\,e_{c_0}}$, $k<S_0$, is the marginal of $c_0$, with $S_l=2N_l$ moments
-   for a `classical` coordinate and $S_l=2N_l+1$ for a `hyperbolic` one. The
-   marginal of a `classical` coordinate is inverted by the Wheeler algorithm
+   for a `classical` coordinate and $S_l=2N_l+1$ for a `hyperbolic` or
+   `generalized` one. The marginal of a `classical` coordinate is inverted by
+   the Wheeler algorithm
    [[Wheeler, 1974](https://www.doi.org/10.1216/RMJ-1974-4-2-287)] as in
-   [QMOM](qmom.md), and the marginal of a `hyperbolic` coordinate by HyQMOM.
+   [QMOM](qmom.md), the marginal of a `hyperbolic` coordinate by HyQMOM, and the
+   marginal of a `generalized` coordinate, which is the root only in a
+   one-dimensional hierarchy, by GQMOM.
    The root weights add up to $M_{0,\ldots,0}$.
 2. **Conditional moments.** For a nonterminal branch whose inversion accepted
    $n$ nodes $\xi_i$ with weights $w_i$, the slices of its $n$ children solve
@@ -76,7 +82,11 @@ conditional step is the file-local `reconstruct_child_slices`.
 
 The hierarchy holds the family of each coordinate, a `CoordinateFamily` in
 `HierarchyFamilies`, which `families()` returns. The constructor accepts
-`classical` and `hyperbolic` coordinates and refuses `generalized` ones. When
+`classical` and `hyperbolic` coordinates, and a `generalized` coordinate whose
+generalized node count $N_G$ exceeds its node count, as the last coordinate in
+conditioning order. It throws `std::invalid_argument` for a `generalized`
+coordinate anywhere else or with a smaller $N_G$. The reconstruction checks
+the continuation and $\nu$, as for QMOM. When
 every coordinate is `classical`, the families are empty, also for a hierarchy
 built with `classical` entries, and otherwise they hold one entry per
 phase-space dimension. A hierarchy is copied into every layout, quadrature and
@@ -89,16 +99,16 @@ Each coordinate has two counts. Its node count $N_l$, `node_counts()` and
 `node_count(dimension)`, is the node count of its reconstruction: it fixes the
 moments the coordinate requires. Its maximum node count $K_l$,
 `maximum_node_counts()`, is the largest number of nodes its quadrature holds:
-it fixes the node structure. $K_l=N_l$ for a `classical` coordinate and
-$K_l=N_l+1$ for a `hyperbolic` one. The code reads each count for its own
-purpose:
+it fixes the node structure. $K_l=N_l$ for a `classical` coordinate,
+$K_l=N_l+1$ for a `hyperbolic` one and $K_l=N_G$ for a `generalized` one. The
+code reads each count for its own purpose:
 
 | Use | Count | Read through |
 | --- | --- | --- |
 | Node structure: storage, flat node indices, path bounds, the enumeration of nodes, active branch counts and their ceilings | $K_l$ | `maximum_node_counts()`, `total_nodes()` |
 | The number of nodes a branch may return | at most $K_l$ | a branch's ceiling: the maximum node count, or the count recorded for the branch |
-| The node count passed to HyQMOM | $N_l$ | `node_counts()` |
-| The moments of the coordinate while it is the active axis | $S_l$: $2N_l$, or $2N_l+1$ for `hyperbolic` | `moment_extents()` |
+| The node count passed to HyQMOM, and to GQMOM without a record | $N_l$ | `node_counts()` |
+| The moments of the coordinate while it is the active axis | $S_l$: $2N_l$, or $2N_l+1$ for `hyperbolic` and `generalized` | `moment_extents()` |
 | The parent orders of the mixed moments of its children | $0,\ldots,K_l-1$ | `maximum_node_counts()` |
 
 A branch's ceiling is a count of nodes of the quadrature. For a `classical`
@@ -109,11 +119,16 @@ the count rule of a QMOM state
 $N_l+1$ asks for HyQMOM with node count $N_l$, and a ceiling $c\le N_l$ asks for
 the classical inversion with at most $c$ nodes. A branch therefore grows
 through the classical counts to the $N_l+1$ nodes of HyQMOM, one node at a time.
+For a `generalized` coordinate, a record limits the base node count instead of
+the number of nodes. The branch asks GQMOM for its recorded base node count, or
+for $N_l$ without a record, and may return up to $N_G$ nodes
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)).
 
 Every check that compares two hierarchies, those of layouts, of prepared
 metadata and of quadratures, goes through `internal::same_hierarchy`, which
 compares the node counts, the conditioning order and the family of each
-coordinate.
+coordinate, and for a `generalized` coordinate its $N_G$, its continuation and,
+with the `normal` continuation, its $\nu$.
 
 ## Required moments
 
@@ -163,7 +178,11 @@ every count from one to the maximum node count.
 `QmomOptions::adaptive` decides both whether each Wheeler inversion may
 reduce its node count and whether branches may differ in size. In fixed mode, a
 branch that returns any other count than its maximum node count fails with
-`qmom_failed`. In adaptive mode, each branch accepts at most its ceiling, and
+`qmom_failed`. A fixed `generalized` branch thus needs its $N_G$ nodes. Where
+its moments lie on the boundary of moment space, GQMOM returns the classical
+$N_l$ nodes, and the branch fails with the Wheeler status `not_realizable` and
+a message that says so, unlike fixed GQMOM in QMOM, which returns those nodes.
+In adaptive mode, each branch accepts at most its ceiling, and
 the children of a reduced branch use the child case of the accepted count. The
 two storage layouts are in
 [Numerical conventions](numerical_conventions.md#quadrature-storage).
@@ -173,19 +192,28 @@ two storage layouts are in
 A reconstruction that creates an adaptive `CqmomState` records one
 `CqmomActiveBranchCount` per accepted branch at every level: the level, the
 parent path, the phase-space dimension, the maximum node count, in the field
-`configured_node_count`, and the accepted count.
+`configured_node_count`, the accepted count, and the base node count of the
+branch's quadrature, as `QmomState::base_node_count()` defines it for a QMOM
+state.
 
 A later reconstruction can receive these records.
 `validate_active_branch_counts` then checks, in one pass over the sorted
 records, that each matches the hierarchy, that every reachable branch has
 exactly one record and that no record belongs to an unreachable branch; records
 in another order are sorted into a copy first, and a malformed set is
-`invalid_input`. A fixed reconstruction ignores the records.
+`invalid_input`. Only the records of a `generalized` coordinate are read for
+their base node count, which must lie between one and $N_l$. Such a record
+must hold $N_G$ nodes or as many nodes as its base node count. For the other
+families the
+accepted count determines the base node count, so their records may leave it
+at zero. A fixed reconstruction ignores the records.
 `recursive_branch_node_count_limit` makes each branch's recorded count its
 ceiling. If growth is allowed, which only the post-source reconstruction does, a
 branch that returns exactly its recorded count, below its maximum node count,
 also tries one more node. It keeps that quadrature only if the inversion
-returns all of its nodes.
+returns all of its nodes. A `generalized` branch instead asks for its recorded
+base node count and grows by one base node
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)).
 
 A branch whose accepted count differs from its record has different children:
 they condition on other nodes, so the records below it do not describe them.
@@ -200,10 +228,14 @@ allow growth, is in
 `CqmomAbscissaBounds` holds one optional `AbscissaBounds` per phase-space
 dimension, or nothing at all. A non-empty vector of the wrong length, an
 interval that is not finite with lower below upper, or bounds on a `hyperbolic`
-coordinate, which HyQMOM does not take, are `invalid_input`. Every
-branch of a bounded coordinate goes through the same `select_bounded_quadrature`
-as QMOM, with that branch's ceiling, recorded count and growth permission; see
-[QMOM](qmom.md#abscissa-bounds).
+coordinate or on a `generalized` coordinate with the `normal` continuation,
+which take none, are `invalid_input`. Every branch of a bounded `classical`
+coordinate goes through the same `select_bounded_quadrature` as QMOM, with that
+branch's ceiling, recorded count and growth permission
+([QMOM](qmom.md#abscissa-bounds)). A branch of a `generalized` coordinate with
+the `gamma`, `lognormal` or `beta` continuation passes the bounds of its
+coordinate, or the default support of the continuation, to
+`compute_bounded_generalized_quadrature`, as QMOM does.
 
 ## Prepared cases
 
@@ -256,7 +288,12 @@ status or a node count.
 
 `requested_node_count` is the branch's ceiling, raised by one when a growth
 trial is accepted; for a bounded coordinate it is the candidate count the bounds
-accepted, or the ceiling when they accepted none. The selected solver is the one
+accepted, or the ceiling when they accepted none. For a `generalized` branch,
+`requested_node_count` is $N_G$, and `adaptive_node_count_reduced` is true when
+the branch does not hold the GQMOM quadrature of the base node count it asked
+for, because it holds a classical quadrature or one continued from fewer base
+nodes. Of the bounded fields, such a branch sets only those of the interval,
+and only for bounds given to its coordinate. The selected solver is the one
 `automatic` resolves to. Records of the last level have no conditional solve, so
 their solver fields keep their defaults, `automatic` and `dense`, which mean
 nothing there.

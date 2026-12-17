@@ -9,6 +9,25 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- GQMOM for the last coordinate in conditioning order of a CQMOM hierarchy.
+  The coordinate is `generalized` in its `CoordinateFamily`, with its settings
+  in `generalized_options`, or in a file in the `[phase_space]` lists
+  `qmom_family`, `generalized_node_counts`, `generalized_continuation` and
+  `generalized_nu`, which hold `none` for every coordinate that does not read
+  the key. A `generalized` coordinate with node count N reads its moments up
+  to order 2N and holds up to N_G nodes, its generalized node count, in each
+  branch. With a fixed node count, `QmomOptions::adaptive = false`, the
+  reconstruction fails where the moments of a branch of the `generalized`
+  coordinate lie on the boundary of the realizable set.
+  `CqmomActiveBranchCount::base_node_count` gives the base node count
+  of the quadrature of each branch, as
+  `QmomState::base_node_count()` does for a QMOM state. A new example evolves
+  catalyst particles of different diameters with their coked fraction as a
+  `generalized` coordinate with the `beta` continuation and as a `classical`
+  coordinate, beside a Monte Carlo reference.
+
 ## [1.2.1] - 2026-12-13
 
 ### Changed

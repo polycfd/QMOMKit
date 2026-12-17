@@ -17,7 +17,7 @@ or in a file with `[phase_space] qmom_family = hyperbolic`.
 | --- | --- | --- | --- | --- | --- |
 | `classical` | the default, any coordinate | $m_0, \ldots, m_{2N-1}$ | up to $N$ | yes | QMOM, CQMOM |
 | `hyperbolic` | a velocity coordinate whose moments your code transports in physical space | $m_0, \ldots, m_{2N}$ | up to $N + 1$ | no | QMOM, CQMOM |
-| `generalized` | source terms that $N$ nodes evaluate poorly | $m_0, \ldots, m_{2N}$ | up to $N_G > N$ | with `gamma`, `lognormal` or `beta` | QMOM |
+| `generalized` | source terms that $N$ nodes evaluate poorly | $m_0, \ldots, m_{2N}$ | up to $N_G > N$ | with `gamma`, `lognormal` or `beta` | QMOM, CQMOM as the last coordinate |
 
 How each family reconstructs its quadrature is described in the developer
 docs' [QMOM families](../developer/qmom_families.md).
@@ -101,8 +101,7 @@ evolves a velocity distribution with the hyperbolic family.
 
 ### Hyperbolic coordinates in CQMOM
 
-In a CQMOM hierarchy, each coordinate has its own family, `classical` or
-`hyperbolic`:
+In a CQMOM hierarchy, each coordinate has its own family:
 
 ```cpp
 qmomkit::HierarchyFamilies families;
@@ -111,8 +110,9 @@ const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
 ```
 
 or in a file with `[phase_space] qmom_family = hyperbolic, classical`, one
-entry per coordinate in phase-space order. CQMOM does not take the
-`generalized` family.
+entry per coordinate in phase-space order. Only the last coordinate in
+conditioning order can be `generalized`
+([Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom)).
 
 A hyperbolic coordinate with node count $N$ reads its moments up to order $2N$,
 so a full tensor needs the extent $2N + 1$ on its axis. It holds up to $N + 1$
@@ -199,3 +199,46 @@ the `gamma` continuation, against a Monte Carlo reference. The
 [`gqmom_1d_catalyst_deactivation_with-mc`](../../examples/gqmom_1d_catalyst_deactivation_with-mc/README.md)
 example does the same for catalyst particles removed above a critical coked
 fraction, with the `beta` continuation.
+
+### Generalized coordinates in CQMOM
+
+In CQMOM, a `generalized` coordinate must be the last in conditioning order.
+Its settings are those of `generalized_options` in QMOM:
+
+```cpp
+qmomkit::HierarchyFamilies families;
+families.coordinates = {{qmomkit::QmomFamily::classical}, {qmomkit::QmomFamily::generalized}};
+families.coordinates[1].generalized_options.node_count = 20;
+families.coordinates[1].generalized_options.continuation = qmomkit::GeneralizedContinuation::beta;
+const qmomkit::PhaseSpaceHierarchy hierarchy({3, 2}, {0, 1}, families);
+```
+
+In a file, the keys of the generalized family hold one entry per coordinate,
+with `none` for a coordinate that does not read them:
+
+```ini
+[phase_space]
+node_counts = 3, 2
+qmom_family = classical, generalized
+generalized_node_counts = none, 20
+generalized_continuation = none, beta
+```
+
+A generalized coordinate with node count $N$ reads its moments up to order
+$2N$, so a full tensor needs the extent $2N + 1$ on its axis, and it holds up
+to $N_G$ nodes in each branch. Each branch reconstructs its quadrature from its
+moments as GQMOM does in QMOM, with the continuation and bounds of the
+coordinate. The one difference concerns a fixed node count,
+`qmom_options.adaptive = false` or `[qmom] adaptive = false`. Where the moments
+of a branch lie on the boundary of the realizable set, the reconstruction fails
+with `qmom_failed` instead of returning the classical $N$ nodes, so use
+adaptive node counts where the moments can reach the boundary. Each entry of
+`active_branch_counts()` gives the base node count of the quadrature of its
+branch in `base_node_count`, which is below $N$ where adaptive reconstruction
+has reduced the branch.
+
+The
+[`cqmom_2d_generalized_catalyst_deactivation_with-mc`](../../examples/cqmom_2d_generalized_catalyst_deactivation_with-mc/README.md)
+example adds the particle diameter to the catalyst example above. It runs the
+coked fraction as a `generalized` coordinate with the `beta` continuation and
+as a `classical` coordinate, and compares both with a Monte Carlo reference.

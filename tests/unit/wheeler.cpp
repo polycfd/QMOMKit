@@ -1,4 +1,5 @@
 #include "internal/bounded_quadrature.hpp"
+#include "internal/generalized_quadrature.hpp"
 #include "internal/hyperbolic_quadrature.hpp"
 #include "qmomkit/qmomkit.hpp"
 #include "test_case_dispatch.hpp"
@@ -1296,6 +1297,133 @@ void test_coordinate_scale_moves_the_hyperbolic_boundary_decision()
     assert(conditional.weights[0] == 1.0 && conditional.abscissas[0] == 0.0);
 }
 
+void test_coordinate_scale_moves_the_generalized_continuation_decision()
+{
+    // Two points of equal weight at 1 and 3 have m_0 = 1, mean 2 and
+    // sigma(1, 1) = b_1 = 1. As data, b_1 lies far above the rounding bound of
+    // these moments, so GQMOM with node count 1 continues the one-node rule to
+    // N_G = 3 nodes. As conditional moments of a coordinate of scale 1e10, the
+    // rounding bound grows to 100 eps m_0 s^2, about 2e6, which lies above b_1,
+    // so the moments are on the boundary and adaptive mode returns the one-node
+    // rule. The bounded function decides alike, with the gamma continuation on
+    // [0, 100].
+    const qmomkit::MomentSet moments({1.0, 2.0, 5.0});
+    const qmomkit::GeneralizedOptions normal{3, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::internal::GeneralizedQuadrature data = qmomkit::internal::compute_generalized_quadrature(moments, 1, {}, normal, false);
+    assert(data.quadrature.ok() && data.quadrature.weights.size() == 3 && data.base_node_count == 1);
+
+    const qmomkit::internal::GeneralizedQuadrature conditional =
+        qmomkit::internal::compute_generalized_quadrature(moments, 1, {}, normal, false, 1.0e10);
+    assert(conditional.quadrature.ok() && conditional.quadrature.weights.size() == 1 && conditional.base_node_count == 1);
+    assert(conditional.quadrature.weights[0] == 1.0 && conditional.quadrature.abscissas[0] == 2.0);
+
+    const qmomkit::GeneralizedOptions gamma{3, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::AbscissaBounds bounds{0.0, 100.0};
+    const qmomkit::internal::GeneralizedQuadrature bounded_data =
+        qmomkit::internal::compute_bounded_generalized_quadrature(moments, 1, {}, gamma, bounds, false);
+    assert(bounded_data.quadrature.ok() && bounded_data.quadrature.weights.size() == 3 && bounded_data.base_node_count == 1);
+
+    const qmomkit::internal::GeneralizedQuadrature bounded_conditional =
+        qmomkit::internal::compute_bounded_generalized_quadrature(moments, 1, {}, gamma, bounds, false, 1.0e10);
+    assert(bounded_conditional.quadrature.ok() && bounded_conditional.quadrature.weights.size() == 1 && bounded_conditional.base_node_count == 1);
+    assert(bounded_conditional.quadrature.weights[0] == 1.0 && bounded_conditional.quadrature.abscissas[0] == 2.0);
+}
+
+void test_coordinate_scale_moves_the_generalized_base_selection()
+{
+    // Three points at 1, 2 and 3 with weights 0.3, 0.4 and 0.3 have m_0 = 1 and
+    // sigma(1, 1) = b_1 = 0.6, and their moments lie in the interior of moment
+    // space at N = 2. As data, GQMOM selects two base nodes and continues them
+    // to N_G = 6 nodes. As conditional moments of a coordinate of scale 1e10,
+    // the rounding bound tau_1 of about 2e6 lies above b_1, so the adaptive
+    // classical selection keeps one node, as compute_conditional_quadrature(...)
+    // does at that scale, and GQMOM returns that one-node rule.
+    const qmomkit::MomentSet moments = moments_of({1.0, 2.0, 3.0}, {0.3, 0.4, 0.3}, 5);
+    const qmomkit::GeneralizedOptions normal{6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::internal::GeneralizedQuadrature data = qmomkit::internal::compute_generalized_quadrature(moments, 2, {}, normal, false);
+    assert(data.quadrature.ok() && data.quadrature.weights.size() == 6 && data.base_node_count == 2);
+
+    const qmomkit::Quadrature1D expected = qmomkit::internal::compute_conditional_quadrature(moments, 2, {}, 1.0e10);
+    assert(expected.ok() && expected.weights.size() == 1);
+    const qmomkit::internal::GeneralizedQuadrature conditional =
+        qmomkit::internal::compute_generalized_quadrature(moments, 2, {}, normal, false, 1.0e10);
+    assert(conditional.quadrature.ok() && conditional.base_node_count == 1);
+    assert(conditional.quadrature.weights == expected.weights && conditional.quadrature.abscissas == expected.abscissas);
+}
+
+void test_generalized_quadrature_returns_the_classical_rule_it_continues()
+{
+    // The moments of three points lie in the interior of moment space at N = 2,
+    // so GQMOM continues the classical rule of two nodes to N_G = 6 nodes. Both
+    // functions return that classical rule as compute_quadrature(...) computes
+    // it from the same moments, bit for bit, in fixed and in adaptive mode.
+    const qmomkit::MomentSet moments = moments_of({0.5, 1.5, 3.0}, {0.25, 0.375, 0.375}, 5);
+    const qmomkit::GeneralizedOptions normal{6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::GeneralizedOptions gamma{6, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::AbscissaBounds support{0.0, std::numeric_limits<double>::max()};
+    for (const bool adaptive : {false, true})
+    {
+        qmomkit::WheelerOptions options;
+        options.adaptive = adaptive;
+        const qmomkit::Quadrature1D expected = qmomkit::compute_quadrature(moments, 2, options);
+        assert(expected.ok() && expected.weights.size() == 2);
+        for (const qmomkit::internal::GeneralizedQuadrature& continued :
+             {qmomkit::internal::compute_generalized_quadrature(moments, 2, options, normal, false),
+              qmomkit::internal::compute_bounded_generalized_quadrature(moments, 2, options, gamma, support, false)})
+        {
+            assert(continued.quadrature.ok() && continued.quadrature.weights.size() == 6 && continued.base_node_count == 2);
+            assert(continued.classical.ok());
+            assert(continued.classical.weights == expected.weights && continued.classical.abscissas == expected.abscissas);
+        }
+    }
+}
+
+void test_generalized_quadrature_without_continuation_holds_no_classical_rule()
+{
+    // The moments of two points lie on the boundary of moment space at N = 2,
+    // so the result of both functions is the classical rule of two nodes
+    // itself, and no classical rule is held besides it. No classical rule is
+    // held either when the continuation of three interior points fails or when
+    // the bounds reject the continued rule. The normal continuation with
+    // nu = 2000 fails, since its b_3 = (3/2)^2000 b_2 overflows, and the bounds
+    // [0, 3.5] reject the continued rule of these points in fixed mode.
+    const qmomkit::MomentSet boundary = moments_of({0.5, 3.0}, {0.25, 0.75}, 5);
+    const qmomkit::GeneralizedOptions normal{6, qmomkit::GeneralizedContinuation::normal, 1.0};
+    const qmomkit::GeneralizedOptions gamma{6, qmomkit::GeneralizedContinuation::gamma, 1.0};
+    const qmomkit::AbscissaBounds support{0.0, std::numeric_limits<double>::max()};
+    for (const bool adaptive : {false, true})
+    {
+        qmomkit::WheelerOptions options;
+        options.adaptive = adaptive;
+        for (const qmomkit::internal::GeneralizedQuadrature& classical :
+             {qmomkit::internal::compute_generalized_quadrature(boundary, 2, options, normal, false),
+              qmomkit::internal::compute_bounded_generalized_quadrature(boundary, 2, options, gamma, support, false)})
+        {
+            assert(classical.quadrature.ok() && classical.quadrature.weights.size() == 2 && classical.base_node_count == 2);
+            assert(classical.classical.weights.empty() && classical.classical.abscissas.empty());
+        }
+    }
+
+    const qmomkit::MomentSet interior = moments_of({0.5, 1.5, 3.0}, {0.25, 0.375, 0.375}, 5);
+    const qmomkit::GeneralizedOptions overflowing{6, qmomkit::GeneralizedContinuation::normal, 2000.0};
+    for (const bool adaptive : {false, true})
+    {
+        qmomkit::WheelerOptions options;
+        options.adaptive = adaptive;
+        const qmomkit::internal::GeneralizedQuadrature failed =
+            qmomkit::internal::compute_generalized_quadrature(interior, 2, options, overflowing, false);
+        assert(failed.quadrature.status == qmomkit::QuadratureStatus::not_realizable && failed.base_node_count == 0);
+        assert(failed.classical.weights.empty() && failed.classical.abscissas.empty());
+    }
+
+    qmomkit::WheelerOptions fixed;
+    fixed.adaptive = false;
+    const qmomkit::internal::GeneralizedQuadrature rejected =
+        qmomkit::internal::compute_bounded_generalized_quadrature(interior, 2, fixed, gamma, {0.0, 3.5}, false);
+    assert(rejected.quadrature.status == qmomkit::QuadratureStatus::not_realizable && rejected.base_node_count == 0);
+    assert(rejected.classical.weights.empty() && rejected.classical.abscissas.empty());
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -1357,5 +1485,10 @@ int main(const int argc, char** argv)
             {"hyperbolic_speeds_report_the_failures_of_the_reconstruction", test_hyperbolic_speeds_report_the_failures_of_the_reconstruction},
             {"hyperbolic_speed_weights_are_continuous_at_the_boundary", test_hyperbolic_speed_weights_are_continuous_at_the_boundary},
             {"coordinate_scale_moves_the_hyperbolic_boundary_decision", test_coordinate_scale_moves_the_hyperbolic_boundary_decision},
+            {"coordinate_scale_moves_the_generalized_continuation_decision", test_coordinate_scale_moves_the_generalized_continuation_decision},
+            {"coordinate_scale_moves_the_generalized_base_selection", test_coordinate_scale_moves_the_generalized_base_selection},
+            {"generalized_quadrature_returns_the_classical_rule_it_continues", test_generalized_quadrature_returns_the_classical_rule_it_continues},
+            {"generalized_quadrature_without_continuation_holds_no_classical_rule",
+             test_generalized_quadrature_without_continuation_holds_no_classical_rule},
         });
 }

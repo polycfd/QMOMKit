@@ -5,7 +5,8 @@ density into an $N$-node Gauss quadrature with the Wheeler algorithm
 [[Wheeler, 1974](https://www.doi.org/10.1216/RMJ-1974-4-2-287)]. The same
 inversion reconstructs every one-dimensional sequence of recursive
 [CQMOM](cqmom.md), except where a `hyperbolic` coordinate holds the $N+1$ nodes
-of HyQMOM. This is the classical family; the others are in
+of HyQMOM or a `generalized` coordinate the $N_G$ nodes of GQMOM. This is the
+classical family; the others are in
 [QMOM families](qmom_families.md). Public usage is in
 [Moments and quadrature](../user/4_moments_and_quadrature.md#reconstruct);
 moment and ordering conventions are in
@@ -150,7 +151,9 @@ carry no solve rounding. CQMOM conditional moments do, so their inversion,
 `internal::compute_conditional_quadrature`, or
 `internal::compute_hyperbolic_conditional_quadrature` for the HyQMOM quadrature
 of a `hyperbolic` coordinate
-([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)),
+([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)), or the
+GQMOM reconstruction of a `generalized` coordinate
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)),
 receives a positive $s$ in adaptive mode
 ([CQMOM](cqmom.md#the-recursion)): `cqmom_coordinate_scales`
 ([`src/coordinate_scales.cpp`](../../src/coordinate_scales.cpp)) takes
@@ -213,6 +216,6 @@ whether the vectors are empty.
 | `compute_qmom` | [`src/public_api.cpp`](../../src/public_api.cpp) | Public entry; family and bounds dispatch, status mapping. |
 | `compute_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Public low-level Wheeler inversion, $s=0$. |
 | `compute_wheeler_recurrence` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Public Wheeler recurrence and rounding bounds, $s=0$. |
-| `compute_conditional_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Inversion of CQMOM conditional moments with scale $s$, for every branch except those that take the HyQMOM quadrature of a `hyperbolic` coordinate. |
+| `compute_conditional_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Inversion of CQMOM conditional moments with scale $s$, for every branch except those that take the HyQMOM quadrature of a `hyperbolic` coordinate and those of a `generalized` coordinate. |
 | `select_bounded_quadrature` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | Bounds acceptance for QMOM and CQMOM. |
 | `cqmom_coordinate_scales` | [`src/coordinate_scales.cpp`](../../src/coordinate_scales.cpp) | Coordinate scales $s$. |

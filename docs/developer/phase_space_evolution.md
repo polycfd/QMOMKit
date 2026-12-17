@@ -280,14 +280,14 @@ Active node counts follow one policy:
 
 - **Advection** keeps every count.
 - **Source stages**: a stage reconstruction uses the state's counts as
-  ceilings, so a CQMOM branch or a `classical` or `hyperbolic` state may lose
+  ceilings, so a `classical` or `hyperbolic` state or CQMOM branch may lose
   nodes but never grows. Only the branches below a branch that lost nodes,
-  which condition on other nodes, start from their maximum node count. A
-  `generalized` state's stage reconstruction rests on at most its base node
-  count, but continues to $N_G$ nodes wherever the stage moments are interior
-  and, for the gamma, lognormal and beta continuations, the continued nodes
-  lie within the interval of the continuation, also when the state holds a
-  classical quadrature.
+  which condition on other nodes, start from their maximum node count. The
+  stage reconstruction of a `generalized` state or CQMOM branch rests on at
+  most its base node count, but continues to $N_G$ nodes wherever the stage
+  moments are interior and, for the gamma, lognormal and beta continuations,
+  the continued nodes lie within the interval of the continuation, also when
+  the state or branch holds a classical quadrature.
 - **QMOM post-source reconstruction**, `select_post_source_qmom`: a fixed case
   must return base node count $N$: its family's full quadrature or, for
   `generalized` with moments on the boundary, the classical $N$ nodes.
@@ -315,8 +315,10 @@ Active node counts follow one policy:
   decides on the active count, here equal to the base node count, and accepts
   the extra node only within the bounds.
 - **CQMOM post-source reconstruction**, `internal::compute_cqmom_internal` with
-  growth enabled: every branch follows the QMOM rule on its own active count,
-  which for its classical quadrature is the base node count. The mechanism,
+  growth enabled: every branch follows the QMOM rule of its family. A
+  `classical` or `hyperbolic` branch decides on its active count, which for
+  its classical quadrature is the base node count, and a `generalized` branch
+  decides on the base node count of its record. The mechanism,
   including the reset below a branch whose count changed, is in
   [CQMOM](cqmom.md#active-branch-counts).
 - **Created states** start from the maximum node count ([States](#states)).
@@ -325,7 +327,10 @@ Counts therefore shrink readily and grow by at most one node per branch and
 source step. `diagnostics.cqmom_node_count_transitions` records each branch
 that was reduced, grew, was created, or was removed; a branch below a changed
 ancestor is reported as removed and created even when its path and count are
-unchanged (`record_cqmom_node_count_transitions`).
+unchanged (`record_cqmom_node_count_transitions`). The transitions describe
+numbers of nodes, so a `generalized` branch that keeps its $N_G$ nodes while
+its base node count changes has none, and the change shows only in the active
+branch counts.
 
 ## Realizability policies during evolution
 

@@ -9,7 +9,7 @@
 // Catalyst particles that coke up, are withdrawn for regeneration, and are
 // carried by a rising gas. The phase-space coordinates are, in this order, the
 // particle diameter d relative to the mean initial diameter, the particle
-// velocity u relative to the gas velocity, and the coked fraction theta of the
+// velocity u in units of the gas velocity, and the coked fraction theta of the
 // particle's surface, in [0, 1]. Time t and all parameters are dimensionless.
 namespace cqmom_3d_catalyst_deactivation_drag_with_mc
 {

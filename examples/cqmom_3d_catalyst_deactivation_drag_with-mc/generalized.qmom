@@ -1,5 +1,5 @@
 # Three-dimensional CQMOM case in (d, u, theta), the particle diameter relative
-# to the mean initial diameter, the particle velocity relative to the gas
+# to the mean initial diameter, the particle velocity in units of the gas
 # velocity, and the coked fraction of the particle's surface. classical.qmom is
 # the same case with classical QMOM for the coked fraction.
 # The Monte Carlo run reads its initial distribution and its output settings

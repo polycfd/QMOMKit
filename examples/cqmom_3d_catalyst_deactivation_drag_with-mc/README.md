@@ -20,7 +20,7 @@ companion.
 ## Model
 
 The phase-space coordinates are, in this order, the particle diameter $d$
-relative to the mean initial diameter, the particle velocity $u$ relative to the
+relative to the mean initial diameter, the particle velocity $u$ in units of the
 gas velocity, and the coked fraction $\theta \in [0, 1]$ of the particle's
 surface, and $n(d,u,\theta)$ is the number density. Time $t$ and all parameters
 are dimensionless. The raw moments are
@@ -151,30 +151,22 @@ $t = 10$:
   M[1,0,1]  0.557004      0.491196    0.552517
 ```
 
-The Monte Carlo run withdraws 29% of the particles, and the mean diameter
-$M_{1,0,0}/M_{0,0,0}$ grows from $0.995$ to $1.081$. The mean velocity
-$M_{0,1,0}/M_{0,0,0}$ rises from $0$ to $0.67$ at $t = 1$ and reaches $0.99$ at
-$t = 10$. The standard deviation of the velocity first grows from $0.05$ to
-$0.27$ at $t = 1$, as small particles reach the gas velocity before large ones,
-and then falls toward $\sigma_t$, to $0.107$ at $t = 10$.
+In both QMOMKit runs, HyQMOM holds three velocity nodes on each of the three
+diameter nodes throughout. The velocity nodes of the smallest diameter node
+reach the gas velocity first. At $t = 1$, they lie between $0.80$ and $1.14$,
+about $U = 1$, while those of the largest diameter node lie between $0.02$ and
+$0.25$. Neither the drag, nor the dispersion, nor the withdrawal makes the
+velocity of a particle depend on its coked fraction, so both runs hold the same
+velocity nodes, to within $10^{-4}$.
 
-With GQMOM for the coked fraction, the withdrawn fraction stays within 0.7
-percentage points of the Monte Carlo run at every output time, the moments lie
-within 1.5% of the Monte Carlo run at $t = 10$, and the mean diameter reaches
-$1.092$. At the output times, the largest difference is 3.6%, in $M_{0,2,0}$ at
-$t = 1$.
-
-With classical QMOM for the coked fraction, the upper coked-fraction nodes
-start near $\theta = 0.63$, as in the two-dimensional example, and cross
-$\theta_c$ between $t = 4$ and $5$ on the smallest diameter node, between
-$t = 7$ and $8$ on the middle one, and not by $t = 10$ on the largest. The run
-withdraws no particles until $t = 4$, while the Monte Carlo run has withdrawn
-5% of them, and 35% by $t = 10$. Its moments end 8 to 11% lower than those of
-the Monte Carlo run, after differences of up to 18% in $M_{0,0,3}$ at $t = 5$.
-
-The drag and the dispersion do not involve the coked fraction. At $t = 1$, both
-QMOMKit runs give a mean velocity of $0.678$, against $0.674$ in the Monte
-Carlo run, and a velocity standard deviation of $0.297$, against $0.272$.
-
-The Monte Carlo run is a stochastic reference, and its random dispersion and
-withdrawal change its printed moments by up to about 0.3% between seeds.
+The family of the coked fraction makes the difference between the runs. With
+GQMOM, each velocity node holds 20 coked-fraction nodes, five of which lie
+above $\theta_c$ from the start. Particles are therefore withdrawn from the
+start, as in the Monte Carlo run, and the moments end within 2% of those of
+the Monte Carlo run. With classical QMOM, each velocity node holds two
+coked-fraction nodes, the upper of which start near $\theta = 0.63$, as in the
+two-dimensional example. They reach $\theta_c$ between $t = 4$ and $5$ on the
+smallest diameter node and later, or not by $t = 10$, on the larger ones. This
+run therefore withdraws no particles until $t = 4$ and, from $t = 7$ on, more
+than the Monte Carlo run, and its moments end 8 to 11% below those of the Monte
+Carlo run.

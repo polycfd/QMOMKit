@@ -22,6 +22,14 @@ and this project adheres to
   particle velocity as a `hyperbolic` coordinate, beside a Monte Carlo
   reference.
 
+### Changed
+
+- `reconstruct_cqmom_moments` computes each power of an abscissa once instead
+  of once for every moment. CQMOM states compute the moments of their
+  quadrature the same way after every advection and source step, so the
+  `cqmom_5d_non-spherical-particles` example, with 243 nodes, runs about 11%
+  faster. The moments are identical to the last bit.
+
 ## [1.2.1] - 2026-12-13
 
 ### Changed

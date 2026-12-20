@@ -1,3 +1,4 @@
+#include "internal/cqmom_case.hpp"
 #include "qmomkit/qmomkit.hpp"
 #include "test_case_dispatch.hpp"
 
@@ -441,6 +442,25 @@ void test_cqmom_moment_data_rejects_noncanonical_fixed_layout()
                                            "CQMOM moment layout must be the fixed required layout for its hierarchy.");
 }
 
+void test_cqmom_moment_data_reports_nonfinite_output()
+{
+    // The first coordinate of the quadrature holds the nodes a and -a. For
+    // a = 1e200, a^2 overflows, so M[2,0] is infinite. For a = 1e120, a^2 stays
+    // finite but a^3 overflows, so the contributions +inf and -inf to M[3,0] sum
+    // to NaN. Both moments belong to the required layout of the hierarchy.
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(hierarchy);
+    for (const double magnitude : {1.0e200, 1.0e120})
+    {
+        const qmomkit::CqmomQuadrature quadrature = qmomkit::internal::CqmomConstructionAccess::create_quadrature(
+            hierarchy, {0.25, 0.25, 0.25, 0.25}, {{magnitude, magnitude, -magnitude, -magnitude}, {-1.0, 1.0, -1.0, 1.0}}, false, true,
+            {qmomkit::ConditioningPath({0, 0}), qmomkit::ConditioningPath({0, 1}), qmomkit::ConditioningPath({1, 0}),
+             qmomkit::ConditioningPath({1, 1})});
+        assert_throws_overflow_error_message([&] { (void)qmomkit::reconstruct_cqmom_moments(quadrature, layout); },
+                                             "Raw-moment reconstruction produced a non-finite value.");
+    }
+}
+
 void test_reconstruction_rejects_invalid_qmom_storage()
 {
     bool threw = false;
@@ -523,6 +543,7 @@ int main(const int argc, char** argv)
             {"cqmom_moment_data_reconstructs_adaptive_quadrature", test_cqmom_moment_data_reconstructs_adaptive_quadrature},
             {"cqmom_moment_data_rejects_mismatched_layout", test_cqmom_moment_data_rejects_mismatched_layout},
             {"cqmom_moment_data_rejects_noncanonical_fixed_layout", test_cqmom_moment_data_rejects_noncanonical_fixed_layout},
+            {"cqmom_moment_data_reports_nonfinite_output", test_cqmom_moment_data_reports_nonfinite_output},
             {"reconstruction_rejects_invalid_qmom_storage", test_reconstruction_rejects_invalid_qmom_storage},
             {"reconstruction_reports_nonfinite_output", test_reconstruction_reports_nonfinite_output},
             {"generalized_moment_rejects_negative_abscissa_for_non_integer_exponent",

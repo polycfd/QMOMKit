@@ -125,20 +125,67 @@ void validate_generalized_exponent(const double exponent)
         internal::validate_fixed_cqmom_moment_layout(layout, "CQMOM moment layout must be the fixed required layout for its hierarchy.");
     }
 
-    std::vector<std::size_t> moment_extents;
+    const std::vector<std::size_t> moment_extents = layout.hierarchy.moment_extents();
     if (!trusted_metadata)
     {
-        moment_extents = layout.hierarchy.moment_extents();
+        for (const MultiIndexView index : layout.required_indices)
+        {
+            if (!internal::multi_index_within_extents(index, moment_extents))
+            {
+                throw std::out_of_range("CQMOM moment layout contains an index outside the fixed required moment extents.");
+            }
+        }
     }
+
+    // Every moment of the layout multiplies powers of the same abscissas. Each
+    // power x_{d,j}^e is therefore computed once, for every exponent e below the
+    // moment extent of coordinate d, and stored at
+    // powers[offsets[d] + e * node_count + j]. A moment multiplies the same
+    // powers in the same order as reconstruct_cqmom_moment_value, so its value
+    // is the same to the last bit. The product and the sum stay separate
+    // statements, as in reconstruct_cqmom_moment_value, because a compiler may
+    // fuse a multiplication and an addition within one expression into a single
+    // rounding. Once a product or a sum overflows or becomes NaN, every later
+    // product and sum is infinite or NaN too, so checking the finished moment
+    // rejects the same quadratures as checking every step.
+    const std::size_t node_count = quadrature.weights().size();
+    const std::size_t dimension_count = quadrature.number_of_dimensions();
+    std::vector<std::size_t> offsets(dimension_count);
+    std::size_t power_count = 0;
+    for (std::size_t dimension = 0; dimension < dimension_count; ++dimension)
+    {
+        offsets[dimension] = power_count;
+        power_count += moment_extents[dimension] * node_count;
+    }
+    std::vector<double> powers;
+    powers.reserve(power_count);
+    for (std::size_t dimension = 0; dimension < dimension_count; ++dimension)
+    {
+        for (std::size_t exponent = 0; exponent < moment_extents[dimension]; ++exponent)
+        {
+            for (std::size_t node = 0; node < node_count; ++node)
+            {
+                powers.push_back(integer_power(quadrature.abscissas()[dimension][node], exponent));
+            }
+        }
+    }
+
     std::vector<double> values;
     values.reserve(layout.required_indices.size());
     for (const MultiIndexView index : layout.required_indices)
     {
-        if (!trusted_metadata && !internal::multi_index_within_extents(index, moment_extents))
+        double value = 0.0;
+        for (std::size_t node = 0; node < node_count; ++node)
         {
-            throw std::out_of_range("CQMOM moment layout contains an index outside the fixed required moment extents.");
+            double contribution = quadrature.weights()[node];
+            for (std::size_t dimension = 0; dimension < dimension_count; ++dimension)
+            {
+                contribution *= powers[offsets[dimension] + (index[dimension] * node_count) + node];
+            }
+            value += contribution;
         }
-        values.push_back(reconstruct_cqmom_moment_value(quadrature, index));
+        validate_reconstructed_value(value);
+        values.push_back(value);
     }
 
     return CqmomMomentData{layout, std::move(values)};

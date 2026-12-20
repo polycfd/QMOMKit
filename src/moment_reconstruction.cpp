@@ -143,11 +143,11 @@ void validate_generalized_exponent(const double exponent)
     // powers[offsets[d] + e * node_count + j]. A moment multiplies the same
     // powers in the same order as reconstruct_cqmom_moment_value, so its value
     // is the same to the last bit. The product and the sum stay separate
-    // statements, as there, because a compiler may fuse a multiplication and an
-    // addition within one expression into a single rounding. Once a product or
-    // a sum overflows or becomes NaN, every later product and sum is infinite
-    // or NaN too, so checking the finished moment rejects the same quadratures
-    // as checking every step.
+    // statements, as in reconstruct_cqmom_moment_value, because a compiler may
+    // fuse a multiplication and an addition within one expression into a single
+    // rounding. Once a product or a sum overflows or becomes NaN, every later
+    // product and sum is infinite or NaN too, so checking the finished moment
+    // rejects the same quadratures as checking every step.
     const std::size_t node_count = quadrature.weights().size();
     const std::size_t dimension_count = quadrature.number_of_dimensions();
     std::vector<std::size_t> offsets(dimension_count);

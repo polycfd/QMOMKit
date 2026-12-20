@@ -25,8 +25,8 @@ and this project adheres to
 ### Changed
 
 - `reconstruct_cqmom_moments` computes each power of an abscissa once instead
-  of once for every moment. CQMOM states use it to store the moments of their
-  quadrature after every advection half-step and source step, so the
+  of once for every moment. CQMOM states compute the moments of their
+  quadrature the same way after every advection and source step, so the
   `cqmom_5d_non-spherical-particles` example, with 243 nodes, runs about 11%
   faster. The moments are identical to the last bit.
 

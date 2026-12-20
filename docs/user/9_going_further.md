@@ -40,6 +40,7 @@ and expected output. In order of increasing scope:
 | [`cqmom_2d_bubbles_cavitation`](../../examples/cqmom_2d_bubbles_cavitation/README.md) | Nonlinear node advection of a cavitating bubble population. |
 | [`cqmom_2d_hyperbolic_drag_dispersion_with-mc`](../../examples/cqmom_2d_hyperbolic_drag_dispersion_with-mc/README.md) | A `hyperbolic` velocity coordinate in CQMOM, in both conditioning orders, under drag and turbulent dispersion. |
 | [`cqmom_2d_generalized_catalyst_deactivation_with-mc`](../../examples/cqmom_2d_generalized_catalyst_deactivation_with-mc/README.md) | The coked fraction of catalyst particles of different diameters as a `generalized` CQMOM coordinate with the `beta` continuation, last and first in the conditioning order, and as a `classical` one. |
+| [`cqmom_3d_catalyst_deactivation_drag_with-mc`](../../examples/cqmom_3d_catalyst_deactivation_drag_with-mc/README.md) | The same catalyst particles in a rising gas, with the particle velocity as a `hyperbolic` coordinate, so that one hierarchy uses all three families. |
 | [`cqmom_3d_droplets_condensation-nucleation`](../../examples/cqmom_3d_droplets_condensation-nucleation/README.md) | Condensation and nucleation as a boundary contribution. |
 | [`cqmom_4d_particles_breakage_recoil`](../../examples/cqmom_4d_particles_breakage_recoil/README.md) | A breakage source evaluated over the nodes of the stage quadrature. |
 | [`cqmom_5d_particles_breakage_heat-transfer`](../../examples/cqmom_5d_particles_breakage_heat-transfer/README.md) | A source needing fractional moments. |

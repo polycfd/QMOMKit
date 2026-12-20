@@ -247,4 +247,7 @@ The
 example adds the particle diameter to the catalyst example above. It runs the
 coked fraction as a `generalized` coordinate with the `beta` continuation, last
 and first in the conditioning order, and as a `classical` coordinate, beside a
-Monte Carlo reference.
+Monte Carlo reference. The
+[`cqmom_3d_catalyst_deactivation_drag_with-mc`](../../examples/cqmom_3d_catalyst_deactivation_drag_with-mc/README.md)
+example adds the particle velocity to that example as a `hyperbolic`
+coordinate, so that one hierarchy uses all three families.

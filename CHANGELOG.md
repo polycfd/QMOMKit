@@ -17,8 +17,9 @@ and this project adheres to
   count N reads its moments up to order 2N and holds up to N_G nodes in each
   branch. GCQMOM (Fox, Posey, Houim & Laurent, 2024) conditions the children
   of a branch with N_G nodes. `CqmomActiveBranchCount::base_node_count` gives
-  the base node count of each branch. A new example evolves catalyst
-  particles with a `generalized` coked fraction, beside a Monte Carlo
+  the base node count of each branch. Two new examples evolve catalyst
+  particles with a `generalized` coked fraction, the second also with the
+  particle velocity as a `hyperbolic` coordinate, beside a Monte Carlo
   reference.
 
 ## [1.2.1] - 2026-12-13

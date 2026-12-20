@@ -1,0 +1,66 @@
+# Three-dimensional CQMOM case in (d, u, theta), the particle diameter relative
+# to the mean initial diameter, the particle velocity in units of the gas
+# velocity, and the coked fraction of the particle's surface. classical.qmom is
+# the same case with classical QMOM for the coked fraction.
+# The Monte Carlo run reads its initial distribution and its output settings
+# from this file.
+
+[phase_space]
+names = d, u, theta
+# Three diameter nodes, up to three velocity nodes conditioned on each, and the
+# coked-fraction nodes conditioned on each velocity node.
+node_counts = 3, 2, 2
+# CQMOM inverts the diameter first, then the velocity conditioned on each
+# diameter node, then the coked fraction conditioned on each velocity node.
+conditioning_order = 0, 1, 2
+# The diameter uses classical QMOM. The velocity uses HyQMOM, which reads the
+# conditioned velocity moments up to order 2N = 4 and holds up to N + 1 = 3
+# nodes. The coked fraction uses GQMOM, which reads the conditioned moments up to
+# order 2N = 4 and holds N_G = 20 nodes for each velocity node, with the beta
+# continuation for a number density on [0, 1].
+qmom_family = classical, hyperbolic, generalized
+generalized_node_counts = none, none, 20
+generalized_continuation = none, none, beta
+
+[time_integration]
+# Half a step of coking and drag by node advection, the removal and dispersion
+# source over the whole step, and a second half step of coking and drag.
+scheme = strang
+
+[initial]
+# The marginals are normalized individually, then combined and scaled once by
+# the number density below.
+type = independent_product
+number_density = 1.0
+# The raw moments the sample provides, up to these orders per coordinate. Three
+# diameter nodes read the diameter moments up to order 5, HyQMOM reads the
+# velocity moments up to order 4, and GQMOM the coked-fraction moments up to
+# order 4.
+maximum_orders = 5, 4, 4
+
+# Diameters with mean 1 and standard deviation 0.5.
+[initial.dimension.0]
+family = gamma
+shape = 4.0
+scale = 0.25
+
+# Particles nearly at rest in the rising gas.
+[initial.dimension.1]
+family = normal
+mean = 0.0
+standard_deviation = 0.05
+
+# Coked fractions with mean 0.4.
+[initial.dimension.2]
+family = beta
+alpha = 2.0
+beta = 3.0
+
+# The QMOMKit run names its moment and quadrature files after this file, and the
+# Monte Carlo run writes moment_history_mc.txt.
+[output]
+directory = output
+write_moments = true
+write_quadrature = true
+# Simulated-time interval between writes, not a step count.
+interval = 1.0

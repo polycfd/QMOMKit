@@ -161,12 +161,9 @@ velocity nodes, to within $10^{-4}$.
 
 The family of the coked fraction makes the difference between the runs. With
 GQMOM, each velocity node holds 20 coked-fraction nodes, five of which lie
-above $\theta_c$ from the start. Particles are therefore withdrawn from the
-start, as in the Monte Carlo run, and the moments end within 2% of those of
-the Monte Carlo run. With classical QMOM, each velocity node holds two
-coked-fraction nodes, the upper of which start near $\theta = 0.63$, as in the
-two-dimensional example. They reach $\theta_c$ between $t = 4$ and $5$ on the
-smallest diameter node and later, or not by $t = 10$, on the larger ones. This
-run therefore withdraws no particles until $t = 4$ and, from $t = 7$ on, more
-than the Monte Carlo run, and its moments end 8 to 11% below those of the Monte
-Carlo run.
+above $\theta_c$ from the start, so particles are withdrawn from the start.
+With classical QMOM, each velocity node holds two coked-fraction nodes, the
+upper of which start near $\theta = 0.63$, as in the two-dimensional example.
+They reach $\theta_c$ between $t = 4$ and $5$ on the smallest diameter node and
+later, or not by $t = 10$, on the larger ones, so this run withdraws no
+particles until $t = 4$.

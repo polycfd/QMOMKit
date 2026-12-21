@@ -193,6 +193,18 @@ public:
     void set_abscissa(std::size_t dimension, const MultiIndex& node_index, double value);
     void set_terminal_quadrature(std::vector<double> weights, std::vector<std::vector<double>> abscissas, ConditioningPathTable paths);
 
+    struct Storage
+    {
+        PhaseSpaceHierarchy hierarchy;
+        std::vector<double> weights;
+        std::vector<std::vector<double>> abscissas;
+        ConditioningPathTable terminal_paths;
+    };
+    // Moves the hierarchy and the quadrature out, so that a result hands them
+    // to its CqmomQuadrature without copying them. Only the two flags remain
+    // usable afterwards.
+    [[nodiscard]] Storage release_storage();
+
 private:
     PhaseSpaceHierarchy hierarchy_;
     std::vector<double> weights_;

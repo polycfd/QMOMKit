@@ -1740,6 +1740,11 @@ void RecursiveQuadrature::set_abscissa(const std::size_t dimension, const MultiI
     abscissas_[dimension].at(hierarchy_.flatten_node_index(node_index)) = value;
 }
 
+RecursiveQuadrature::Storage RecursiveQuadrature::release_storage()
+{
+    return Storage{std::move(hierarchy_), std::move(weights_), std::move(abscissas_), std::move(terminal_paths_)};
+}
+
 void RecursiveQuadrature::set_terminal_quadrature(std::vector<double> weights, std::vector<std::vector<double>> abscissas,
                                                   ConditioningPathTable paths)
 {

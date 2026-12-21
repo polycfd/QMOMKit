@@ -120,13 +120,6 @@ void validate_source_generalized_order(const double order, const char* const con
     }
 }
 
-void validate_fixed_cqmom_moment_data(const CqmomMomentData& moments, const char* context)
-{
-    internal::validate_fixed_cqmom_moment_data(moments, {std::string(context) + " requires the fixed CQMOM moment layout.",
-                                                         std::string(context) + " values must match the fixed layout size.",
-                                                         std::string(context) + " values must be finite."});
-}
-
 void validate_rate(const CqmomMomentRate& rate, const std::size_t expected_size)
 {
     internal::validate_cqmom_moment_rate(
@@ -266,7 +259,9 @@ void validate_cqmom_source_update_controls(const double t, const double time_ste
 void validate_moment_data_request(const CqmomMomentData& moments, const double t, const double time_step, const CqmomMomentSource& source,
                                   const MomentSourceUpdateOptions& options)
 {
-    validate_fixed_cqmom_moment_data(moments, "CQMOM moment-source update");
+    internal::validate_fixed_cqmom_moment_data(moments, {"CQMOM moment-source update requires the fixed CQMOM moment layout.",
+                                                         "CQMOM moment-source update values must match the fixed layout size.",
+                                                         "CQMOM moment-source update values must be finite."});
     validate_cqmom_source_update_controls(t, time_step, source);
     internal::validate_cqmom_moment_source_options(options, moments.layout.hierarchy.number_of_dimensions());
 }

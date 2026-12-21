@@ -200,9 +200,10 @@ public:
         std::vector<std::vector<double>> abscissas;
         ConditioningPathTable terminal_paths;
     };
-    // Moves the hierarchy and the quadrature out, so that a result hands them
-    // to its CqmomQuadrature without copying them. Only the two flags remain
-    // usable afterwards.
+    // Moves the hierarchy and the quadrature out, so that the conversion of a
+    // reconstruction result into a CqmomResult passes them to its quadrature
+    // without copying them. Afterwards only adaptive_branch_counts_enabled()
+    // and has_rectangular_storage() remain usable.
     [[nodiscard]] Storage release_storage();
 
 private:

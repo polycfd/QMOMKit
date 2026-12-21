@@ -39,7 +39,7 @@ std::size_t ConditioningPath::node_index_at_level(const std::size_t conditioning
 
 ConditioningPath ConditioningPath::with_child(const std::size_t child_node_index) const
 {
-    // One allocation for the copied levels and the new one.
+    // The vector reserves room for the new level, so the copy allocates once.
     std::vector<std::size_t> child_path;
     child_path.reserve(node_indices_by_level_.size() + 1);
     child_path.assign(node_indices_by_level_.begin(), node_indices_by_level_.end());

@@ -7,9 +7,10 @@
 #include <cstddef>
 #include <vector>
 
-// The branches of an adaptive CQMOM reconstruction, checked from its terminal
-// storage. Every prefix of a terminal path is a branch of the traversal. The
-// library keeps no record of these branches, so tests derive them here.
+// This helper checks the branches of an adaptive CQMOM reconstruction from its
+// terminal storage. Every prefix of a terminal path is a branch of the
+// traversal. The quadrature keeps no record of its branches, so tests derive
+// them here.
 namespace qmomkit::test
 {
 
@@ -60,9 +61,9 @@ namespace qmomkit::test
             }
         }
 
-        // The level at which this path leaves the previous one, where it must
-        // take the next child of their shared branch. The first path leaves
-        // the root at level 0 and takes its first child.
+        // At `level`, this path leaves the previous one, and there it must take
+        // the next child of their shared branch. The first path leaves the
+        // root at level 0 and takes its first child.
         std::size_t level = 0;
         bool takes_next_child = path.node_index_at_level(0) == 0;
         if (terminal > 0)
@@ -75,7 +76,8 @@ namespace qmomkit::test
             takes_next_child = level < dimensions && path.node_index_at_level(level) == previous.node_index_at_level(level) + 1;
             // The two terminal nodes share the branches above `level`, and with
             // them the abscissas of the coordinates conditioned there. Each
-            // terminal node holds a copy of the same value, so they are equal.
+            // terminal node holds a copy of the same value, so the copies are
+            // equal.
             for (std::size_t shared = 0; shared < level; ++shared)
             {
                 if (quadrature.abscissas()[order[shared]][terminal] != quadrature.abscissas()[order[shared]][terminal - 1])

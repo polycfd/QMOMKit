@@ -12,7 +12,7 @@ namespace qmomkit::internal
 // quadrature hierarchy; the implementation still checks quadrature storage and
 // generated finite values.
 [[nodiscard]] CqmomMomentData reconstruct_trusted_cqmom_moments(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout);
-// Only the values, for a caller that already holds the layout.
+// Returns only the values, for a caller that already holds the layout.
 [[nodiscard]] std::vector<double> reconstruct_trusted_cqmom_moment_values(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout);
 
 } // namespace qmomkit::internal

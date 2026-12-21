@@ -476,8 +476,12 @@ namespace
 // what the reconstruction call takes. The moment data must already be valid
 // for the hierarchy. The checks are optional, and the quadrature they are
 // followed by is the one the state is built from, so the moments are
-// reconstructed once. The state takes over `cqmom_case` with the moments of
-// its quadrature, so the case is taken by value and its layout is not copied.
+// reconstructed once. The state takes over `cqmom_case` with the moments
+// reconstructed from the accepted quadrature, so the case is taken by value and
+// its layout is not copied. A prepared candidate passes a case built for the
+// call, so passing that case copies nothing. The initial state passes a case
+// its caller keeps, so the moment values of that case are copied once more for
+// every state created.
 [[nodiscard]] CqmomStateCandidate cqmom_state_candidate(CqmomCase cqmom_case, const internal::PreparedCqmomMetadataPtr& prepared_metadata_handle,
                                                         const std::vector<std::optional<RealizabilityPolicy>>* const coordinate_policies)
 {

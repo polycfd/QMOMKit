@@ -354,7 +354,10 @@ These functions throw on malformed input or overflow
 ([Architecture](architecture.md#errors-and-statuses)). States store the moments
 of their accepted quadrature: QMOM states through `reconstruct_raw_moments`,
 CQMOM states through `internal::reconstruct_trusted_cqmom_moments`, which skips
-the layout checks. Source contexts and output writers use the public functions.
+the layout checks. A CQMOM state built from moments, by `initial_state()` or
+`state_candidate(...)`, keeps the layout of its case and takes only the values,
+from `internal::reconstruct_trusted_cqmom_moment_values`. Source contexts and
+output writers use the public functions.
 
 ## Where the code lives
 

@@ -29,10 +29,10 @@ and this project adheres to
   quadrature the same way after every advection and source step, so the
   `cqmom_5d_non-spherical-particles` example, with 243 nodes, runs about 11%
   faster. The moments are identical to the last bit.
-- A CQMOM reconstruction makes about a third fewer memory allocations. A
-  prepared case's `state_candidate`, which a host calls for every cell, runs
-  about 20% faster for hierarchies of two and three coordinates with three
-  nodes each. The results are identical to the last bit.
+- A prepared case's `state_candidate`, called for every cell by a host that
+  transports the moments itself, makes about a third fewer memory allocations
+  and runs about 20% faster for hierarchies of two and three coordinates with
+  three nodes each. The results are identical to the last bit.
 
 ## [1.2.1] - 2026-12-13
 

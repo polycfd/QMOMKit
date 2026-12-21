@@ -23,7 +23,7 @@ and GQMOM rules are not the points and are computed by the scripts
 `hyperbolic_coordinates.py` and `generalized_coordinates.py` beside the
 tests.
 `recursive_quadrature.cpp` and `recursive_cqmom.cpp` call the internal
-recursion and inspect its traversal tree; all other cases use the public API.
+recursion; all other cases use the public API.
 Failures of `compute_cqmom(...)` are covered in
 [`cqmom_compute_failures.cpp`](../../component_regression/cqmom_compute_failures.cpp).
 

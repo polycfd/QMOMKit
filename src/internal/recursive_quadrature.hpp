@@ -8,7 +8,6 @@
 #include "vandermonde.hpp"
 
 #include <cstddef>
-#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -162,9 +161,10 @@ struct GcqmomSolveResult
  * Stores multidimensional quadrature data for recursive CQMOM.
  *
  * Fixed results keep rectangular phase-space-order storage. Adaptive
- * branch-specific results keep a ragged tree plus terminal quadrature arrays in
- * deterministic traversal order. This container performs no Wheeler inversion,
- * conditional-moment reconstruction, or phase-space evolution update.
+ * branch-specific results keep ragged terminal quadrature arrays and the
+ * conditioning path of every terminal node, in deterministic traversal order.
+ * This container performs no Wheeler inversion, conditional-moment
+ * reconstruction, or phase-space evolution update.
  */
 class RecursiveQuadrature
 {
@@ -183,23 +183,6 @@ public:
     [[nodiscard]] bool adaptive_branch_counts_enabled() const noexcept;
     [[nodiscard]] bool has_rectangular_storage() const noexcept;
 
-    struct TreeNode
-    {
-        std::size_t id = 0;
-        std::size_t parent_id = std::numeric_limits<std::size_t>::max();
-        ConditioningPath path;
-        std::size_t conditioning_level = 0;
-        std::size_t phase_space_dimension = 0;
-        std::size_t local_node_index = 0;
-        double local_weight = 1.0;
-        double accumulated_weight = 1.0;
-        std::vector<double> abscissas_by_dimension;
-        std::vector<std::size_t> children;
-        bool terminal = false;
-    };
-
-    [[nodiscard]] const std::vector<TreeNode>& tree_nodes() const noexcept;
-    [[nodiscard]] const std::vector<std::size_t>& terminal_node_ids() const noexcept;
     [[nodiscard]] const ConditioningPathTable& terminal_paths() const noexcept;
 
     [[nodiscard]] double weight(const MultiIndex& node_index) const;
@@ -208,16 +191,12 @@ public:
 
     void set_weight(const MultiIndex& node_index, double weight);
     void set_abscissa(std::size_t dimension, const MultiIndex& node_index, double value);
-    std::size_t add_tree_node(TreeNode node);
-    void set_terminal_quadrature(std::vector<double> weights, std::vector<std::vector<double>> abscissas, ConditioningPathTable paths,
-                                 std::vector<std::size_t> terminal_node_ids);
+    void set_terminal_quadrature(std::vector<double> weights, std::vector<std::vector<double>> abscissas, ConditioningPathTable paths);
 
 private:
     PhaseSpaceHierarchy hierarchy_;
     std::vector<double> weights_;
     std::vector<std::vector<double>> abscissas_;
-    std::vector<TreeNode> tree_nodes_;
-    std::vector<std::size_t> terminal_node_ids_;
     ConditioningPathTable terminal_paths_;
     bool adaptive_branch_counts_enabled_ = false;
     bool rectangular_storage_ = true;
@@ -308,8 +287,8 @@ struct RecursiveQuadratureResult
  * branch-local moment slices are ordered by conditioning level, so Wheeler
  * consumes the leading axis of that conditioning-order slice, not necessarily
  * phase-space dimension 0. Fixed-mode output uses rectangular
- * phase-space-order storage. Adaptive branch-count output uses terminal
- * quadrature arrays and a ragged tree.
+ * phase-space-order storage. Adaptive branch-count output uses ragged terminal
+ * quadrature arrays with the conditioning path of every terminal node.
  */
 [[nodiscard]] RecursiveQuadratureResult compute_recursive_quadrature_from_moment_data(const RecursiveQuadratureMomentDataRequest& request);
 

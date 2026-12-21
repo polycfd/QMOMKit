@@ -230,16 +230,10 @@ ValidationMetrics validate_adaptive_case(const std::string& name, const RaggedAd
     double accumulated_weight_sum = 0.0;
     for (std::size_t terminal = 0; terminal < result.quadrature.total_nodes(); ++terminal)
     {
-        const std::size_t node_id = result.quadrature.terminal_node_ids()[terminal];
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& node = result.quadrature.tree_nodes()[node_id];
-        QMOMKIT_VERIFY_CHECK(node.terminal);
-        QMOMKIT_VERIFY_CHECK(node.path == expected.paths[terminal]);
-        QMOMKIT_VERIFY_CHECK(std::abs(node.accumulated_weight - expected.weights[terminal]) <= node_tolerance);
         QMOMKIT_VERIFY_CHECK(std::abs(result.quadrature.weights()[terminal] - expected.weights[terminal]) <= node_tolerance);
         accumulated_weight_sum += result.quadrature.weights()[terminal];
         for (std::size_t dimension = 0; dimension < expected.hierarchy.number_of_dimensions(); ++dimension)
         {
-            QMOMKIT_VERIFY_CHECK(std::abs(node.abscissas_by_dimension[dimension] - expected.abscissas[dimension][terminal]) <= node_tolerance);
             QMOMKIT_VERIFY_CHECK(std::abs(result.quadrature.abscissas()[dimension][terminal] - expected.abscissas[dimension][terminal]) <=
                                  node_tolerance);
         }

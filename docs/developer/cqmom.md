@@ -82,8 +82,7 @@ needs, indexed in conditioning order with $c_l$ first.
    path, and its abscissas are collected in phase-space order.
 
 The traversal visits levels in order and branches within a level in path
-order. It stops at the first failing branch. It also records a traversal tree
-in `internal::RecursiveQuadrature`, which only tests read. The driver is
+order. It stops at the first failing branch. The driver is
 `compute_recursive_quadrature_from_validated_moment_data` in
 [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp); the
 conditional step is the file-local `reconstruct_child_slices`.

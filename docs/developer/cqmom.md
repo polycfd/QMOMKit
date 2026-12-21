@@ -82,8 +82,7 @@ needs, indexed in conditioning order with $c_l$ first.
    path, and its abscissas are collected in phase-space order.
 
 The traversal visits levels in order and branches within a level in path
-order. It stops at the first failing branch. It also records a traversal tree
-in `internal::RecursiveQuadrature`, which only tests read. The driver is
+order. It stops at the first failing branch. The driver is
 `compute_recursive_quadrature_from_validated_moment_data` in
 [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp); the
 conditional step is the file-local `reconstruct_child_slices`.
@@ -355,7 +354,10 @@ These functions throw on malformed input or overflow
 ([Architecture](architecture.md#errors-and-statuses)). States store the moments
 of their accepted quadrature: QMOM states through `reconstruct_raw_moments`,
 CQMOM states through `internal::reconstruct_trusted_cqmom_moments`, which skips
-the layout checks. Source contexts and output writers use the public functions.
+the layout checks. A CQMOM state built from moments, by `initial_state()` or
+`state_candidate(...)`, keeps the layout of its case and takes only the values,
+from `internal::reconstruct_trusted_cqmom_moment_values`. Source contexts and
+output writers use the public functions.
 
 ## Where the code lives
 

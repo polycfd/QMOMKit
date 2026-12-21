@@ -682,7 +682,6 @@ using internal::LinearSolveResult;
 struct BranchState
 {
     ConditioningPath path;
-    std::size_t tree_node_id = 0;
     double accumulated_weight = 0.0;
     std::vector<double> abscissas_by_dimension;
     BranchMomentSlice moment_slice;
@@ -1682,16 +1681,6 @@ bool RecursiveQuadrature::has_rectangular_storage() const noexcept
     return rectangular_storage_;
 }
 
-const std::vector<RecursiveQuadrature::TreeNode>& RecursiveQuadrature::tree_nodes() const noexcept
-{
-    return tree_nodes_;
-}
-
-const std::vector<std::size_t>& RecursiveQuadrature::terminal_node_ids() const noexcept
-{
-    return terminal_node_ids_;
-}
-
 const ConditioningPathTable& RecursiveQuadrature::terminal_paths() const noexcept
 {
     return terminal_paths_;
@@ -1751,20 +1740,13 @@ void RecursiveQuadrature::set_abscissa(const std::size_t dimension, const MultiI
     abscissas_[dimension].at(hierarchy_.flatten_node_index(node_index)) = value;
 }
 
-std::size_t RecursiveQuadrature::add_tree_node(TreeNode node)
+RecursiveQuadrature::Storage RecursiveQuadrature::release_storage()
 {
-    node.id = tree_nodes_.size();
-    const std::size_t parent_id = node.parent_id;
-    tree_nodes_.push_back(std::move(node));
-    if (parent_id != std::numeric_limits<std::size_t>::max())
-    {
-        tree_nodes_.at(parent_id).children.push_back(tree_nodes_.back().id);
-    }
-    return tree_nodes_.back().id;
+    return Storage{std::move(hierarchy_), std::move(weights_), std::move(abscissas_), std::move(terminal_paths_)};
 }
 
 void RecursiveQuadrature::set_terminal_quadrature(std::vector<double> weights, std::vector<std::vector<double>> abscissas,
-                                                  ConditioningPathTable paths, std::vector<std::size_t> terminal_node_ids)
+                                                  ConditioningPathTable paths)
 {
     if (abscissas.size() != number_of_dimensions())
     {
@@ -1777,15 +1759,14 @@ void RecursiveQuadrature::set_terminal_quadrature(std::vector<double> weights, s
             throw std::invalid_argument("Every terminal abscissa dimension must contain one value per terminal node.");
         }
     }
-    if (paths.size() != weights.size() || terminal_node_ids.size() != weights.size())
+    if (paths.size() != weights.size())
     {
-        throw std::invalid_argument("Terminal paths and ids must contain one value per terminal node.");
+        throw std::invalid_argument("Terminal paths must contain one value per terminal node.");
     }
 
     weights_ = std::move(weights);
     abscissas_ = std::move(abscissas);
     terminal_paths_ = std::move(paths);
-    terminal_node_ids_ = std::move(terminal_node_ids);
     rectangular_storage_ = !adaptive_branch_counts_enabled_;
 }
 
@@ -1876,19 +1857,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
         wheeler_options.adaptive ? cqmom_coordinate_scales(request.moments) : std::vector<double>(dimensions, 0.0);
 
     std::vector<BranchState> current_branches;
-    RecursiveQuadrature::TreeNode root_node;
-    root_node.id = 0;
-    root_node.parent_id = std::numeric_limits<std::size_t>::max();
-    root_node.path = ConditioningPath{};
-    root_node.abscissas_by_dimension.assign(dimensions, 0.0);
-    const std::size_t root_node_id = result.quadrature.add_tree_node(std::move(root_node));
-
-    current_branches.push_back(BranchState{{}, root_node_id, 1.0, std::vector<double>(dimensions, 0.0), std::move(root_slice)});
+    current_branches.push_back(BranchState{{}, 1.0, std::vector<double>(dimensions, 0.0), std::move(root_slice)});
 
     std::vector<double> terminal_weights;
     std::vector<std::vector<double>> terminal_abscissas(dimensions);
     ConditioningPathTable terminal_paths;
-    std::vector<std::size_t> terminal_node_ids;
     std::vector<ConditioningPath> invalidated_active_count_prefixes;
 
     for (std::size_t level = 0; level < dimensions; ++level)
@@ -2126,24 +2099,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             {
                 BranchState child;
                 child.path = branch.path.with_child(node);
-                child.tree_node_id = result.quadrature.tree_nodes().size();
                 // Terminal weights are products of all conditional local
                 // weights encountered along the branch path.
                 child.accumulated_weight = branch.accumulated_weight * quadrature.weights[node];
                 child.abscissas_by_dimension = branch.abscissas_by_dimension;
                 child.abscissas_by_dimension[phase_space_dimension] = quadrature.abscissas[node];
-
-                RecursiveQuadrature::TreeNode tree_node;
-                tree_node.parent_id = branch.tree_node_id;
-                tree_node.path = child.path;
-                tree_node.conditioning_level = level;
-                tree_node.phase_space_dimension = phase_space_dimension;
-                tree_node.local_node_index = node;
-                tree_node.local_weight = quadrature.weights[node];
-                tree_node.accumulated_weight = child.accumulated_weight;
-                tree_node.abscissas_by_dimension = child.abscissas_by_dimension;
-                tree_node.terminal = level + 1 == dimensions;
-                child.tree_node_id = result.quadrature.add_tree_node(std::move(tree_node));
 
                 if (level + 1 == dimensions)
                 {
@@ -2153,7 +2113,6 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                         terminal_abscissas[dimension].push_back(child.abscissas_by_dimension[dimension]);
                     }
                     terminal_paths.push_back(child.path);
-                    terminal_node_ids.push_back(child.tree_node_id);
 
                     if (!wheeler_options.adaptive)
                     {
@@ -2180,8 +2139,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
     if (wheeler_options.adaptive)
     {
-        result.quadrature.set_terminal_quadrature(std::move(terminal_weights), std::move(terminal_abscissas), std::move(terminal_paths),
-                                                  std::move(terminal_node_ids));
+        result.quadrature.set_terminal_quadrature(std::move(terminal_weights), std::move(terminal_abscissas), std::move(terminal_paths));
         // The traversal visits the branches level by level. Lexicographic
         // parent-path order lists every branch before its descendants, as the
         // terminal paths do.

@@ -40,11 +40,11 @@
 
 #include "../verification_helpers.hpp"
 #include "qmomkit/qmomkit.hpp"
+#include "ragged_quadrature_topology.hpp"
 #include "test_case_dispatch.hpp"
 
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -148,62 +148,6 @@ template <typename Function> void assert_throws_logic_error(Function function)
     QMOMKIT_VERIFY_CHECK(threw);
 }
 
-void assert_ragged_tree_consistent(const qmomkit::internal::RecursiveQuadrature& quadrature)
-{
-    QMOMKIT_VERIFY_CHECK(quadrature.adaptive_branch_counts_enabled());
-    QMOMKIT_VERIFY_CHECK(!quadrature.has_rectangular_storage());
-    QMOMKIT_VERIFY_CHECK(!quadrature.tree_nodes().empty());
-    QMOMKIT_VERIFY_CHECK(quadrature.terminal_node_ids().size() == quadrature.total_nodes());
-    QMOMKIT_VERIFY_CHECK(quadrature.terminal_paths().size() == quadrature.total_nodes());
-
-    const qmomkit::internal::RecursiveQuadrature::TreeNode& root = quadrature.tree_nodes().front();
-    QMOMKIT_VERIFY_CHECK(root.parent_id == std::numeric_limits<std::size_t>::max());
-    QMOMKIT_VERIFY_CHECK(root.path.empty());
-    QMOMKIT_VERIFY_CHECK(!root.terminal);
-
-    for (std::size_t node_id = 0; node_id < quadrature.tree_nodes().size(); ++node_id)
-    {
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& node = quadrature.tree_nodes()[node_id];
-        QMOMKIT_VERIFY_CHECK(node.id == node_id);
-        QMOMKIT_VERIFY_CHECK(node.abscissas_by_dimension.size() == quadrature.number_of_dimensions());
-        if (node_id == 0)
-        {
-            continue;
-        }
-
-        QMOMKIT_VERIFY_CHECK(node.parent_id < quadrature.tree_nodes().size());
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& parent = quadrature.tree_nodes()[node.parent_id];
-        QMOMKIT_VERIFY_CHECK(node.path.size() == parent.path.size() + 1);
-        for (std::size_t level = 0; level < parent.path.size(); ++level)
-        {
-            QMOMKIT_VERIFY_CHECK(node.path.node_index_at_level(level) == parent.path.node_index_at_level(level));
-        }
-        QMOMKIT_VERIFY_CHECK(node.path.node_index_at_level(node.path.size() - 1) == node.local_node_index);
-        assert_near(node.accumulated_weight, parent.accumulated_weight * node.local_weight, 1.0e-12);
-
-        bool listed_by_parent = false;
-        for (const std::size_t child_id : parent.children)
-        {
-            listed_by_parent = listed_by_parent || child_id == node_id;
-        }
-        QMOMKIT_VERIFY_CHECK(listed_by_parent);
-    }
-
-    for (std::size_t terminal = 0; terminal < quadrature.total_nodes(); ++terminal)
-    {
-        const std::size_t node_id = quadrature.terminal_node_ids()[terminal];
-        QMOMKIT_VERIFY_CHECK(node_id < quadrature.tree_nodes().size());
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& node = quadrature.tree_nodes()[node_id];
-        QMOMKIT_VERIFY_CHECK(node.terminal);
-        QMOMKIT_VERIFY_CHECK(node.path == quadrature.terminal_paths()[terminal]);
-        assert_near(node.accumulated_weight, quadrature.weights()[terminal], 1.0e-12);
-        for (std::size_t dimension = 0; dimension < quadrature.number_of_dimensions(); ++dimension)
-        {
-            assert_near(node.abscissas_by_dimension[dimension], quadrature.abscissas()[dimension][terminal], 1.0e-12);
-        }
-    }
-}
-
 void test_recursive_1d_reduces_to_wheeler()
 {
     // Structural dimensional-reduction consistency: 1D recursive CQMOM must match Wheeler; independent Wheeler correctness is covered by separate
@@ -241,12 +185,11 @@ void test_recursive_adaptive_2d_branch_specific_reduction()
     QMOMKIT_VERIFY_CHECK(result.quadrature.adaptive_branch_counts_enabled());
     QMOMKIT_VERIFY_CHECK(!result.quadrature.has_rectangular_storage());
     QMOMKIT_VERIFY_CHECK(result.quadrature.total_nodes() == 3);
-    QMOMKIT_VERIFY_CHECK(result.quadrature.terminal_node_ids().size() == 3);
     QMOMKIT_VERIFY_CHECK(result.quadrature.terminal_paths().size() == 3);
     QMOMKIT_VERIFY_CHECK(result.quadrature.terminal_paths()[0] == qmomkit::ConditioningPath({0, 0}));
     QMOMKIT_VERIFY_CHECK(result.quadrature.terminal_paths()[1] == qmomkit::ConditioningPath({0, 1}));
     QMOMKIT_VERIFY_CHECK(result.quadrature.terminal_paths()[2] == qmomkit::ConditioningPath({1, 0}));
-    assert_ragged_tree_consistent(result.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(result.quadrature));
     assert_throws_logic_error([&result] { (void)result.quadrature.weight({0, 0}); });
     assert_throws_logic_error([&result] { (void)result.quadrature.abscissa(0, {0, 0}); });
     assert_terminal_moments_reconstructed(result, moments, extents, 1.0e-9);
@@ -278,8 +221,7 @@ void test_recursive_adaptive_3d_branch_specific_reduction()
 
     QMOMKIT_VERIFY_CHECK(result.ok());
     QMOMKIT_VERIFY_CHECK(result.quadrature.total_nodes() == 4);
-    QMOMKIT_VERIFY_CHECK(result.quadrature.tree_nodes().size() > result.quadrature.total_nodes());
-    assert_ragged_tree_consistent(result.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(result.quadrature));
     assert_terminal_moments_reconstructed(result, moments, extents, 1.0e-8);
 
     bool saw_y_reduction = false;
@@ -318,7 +260,7 @@ void test_recursive_adaptive_reduction_to_an_intermediate_count()
         moment_data_request(hierarchy, {extents, moments}, {}, qmomkit::WheelerOptions{}, qmomkit::CqmomDiagnosticLevel::basic));
 
     QMOMKIT_VERIFY_CHECK(result.ok());
-    assert_ragged_tree_consistent(result.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(result.quadrature));
     assert_terminal_paths_equal(result.quadrature,
                                 {qmomkit::ConditioningPath({0, 0}), qmomkit::ConditioningPath({0, 1}), qmomkit::ConditioningPath({0, 2}),
                                  qmomkit::ConditioningPath({1, 0}), qmomkit::ConditioningPath({1, 1})});
@@ -358,7 +300,7 @@ void test_recursive_adaptive_non_identity_conditioning_order()
 
     QMOMKIT_VERIFY_CHECK(result.ok());
     QMOMKIT_VERIFY_CHECK(result.quadrature.total_nodes() == 3);
-    assert_ragged_tree_consistent(result.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(result.quadrature));
     assert_terminal_moments_reconstructed(result, moments, extents, 1.0e-9);
     QMOMKIT_VERIFY_CHECK(result.diagnostics.front().phase_space_dimension == 1);
 
@@ -391,7 +333,7 @@ void test_recursive_adaptive_velocity_collapse_reduces_for_both_conditioning_ord
             qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}), {extents, moments}, {}, wheeler_options, qmomkit::CqmomDiagnosticLevel::basic));
     QMOMKIT_VERIFY_CHECK(conditional.ok());
     QMOMKIT_VERIFY_CHECK(conditional.quadrature.total_nodes() == 2);
-    assert_ragged_tree_consistent(conditional.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(conditional.quadrature));
     assert_terminal_paths_equal(conditional.quadrature, {qmomkit::ConditioningPath({0, 0}), qmomkit::ConditioningPath({1, 0})});
 
     std::size_t conditional_reduced_branches = 0;
@@ -414,7 +356,7 @@ void test_recursive_adaptive_velocity_collapse_reduces_for_both_conditioning_ord
             qmomkit::PhaseSpaceHierarchy({2, 2}, {1, 0}), {extents, moments}, {}, wheeler_options, qmomkit::CqmomDiagnosticLevel::basic));
     QMOMKIT_VERIFY_CHECK(marginal.ok());
     QMOMKIT_VERIFY_CHECK(marginal.quadrature.total_nodes() == 2);
-    assert_ragged_tree_consistent(marginal.quadrature);
+    QMOMKIT_VERIFY_CHECK(qmomkit::test::ragged_quadrature_is_consistent(marginal.quadrature));
     assert_terminal_paths_equal(marginal.quadrature, {qmomkit::ConditioningPath({0, 0}), qmomkit::ConditioningPath({0, 1})});
     QMOMKIT_VERIFY_CHECK(!marginal.diagnostics.empty());
     QMOMKIT_VERIFY_CHECK(marginal.diagnostics.front().conditioning_level == 0);

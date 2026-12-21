@@ -476,9 +476,13 @@ namespace
 // what the reconstruction call takes. The moment data must already be valid
 // for the hierarchy. The checks are optional, and the quadrature they are
 // followed by is the one the state is built from, so the moments are
-// reconstructed once.
-[[nodiscard]] CqmomStateCandidate cqmom_state_candidate(const CqmomCase& cqmom_case,
-                                                        const internal::PreparedCqmomMetadataPtr& prepared_metadata_handle,
+// reconstructed once. The state takes over `cqmom_case` with the moments
+// reconstructed from the accepted quadrature, so the case is taken by value and
+// its layout is not copied. A prepared candidate passes a case built for the
+// call, so passing that case copies nothing. The initial state passes a case
+// its caller keeps, so the moment values of that case are copied once more for
+// every state created.
+[[nodiscard]] CqmomStateCandidate cqmom_state_candidate(CqmomCase cqmom_case, const internal::PreparedCqmomMetadataPtr& prepared_metadata_handle,
                                                         const std::vector<std::optional<RealizabilityPolicy>>* const coordinate_policies)
 {
     CqmomStateCandidate candidate;
@@ -535,9 +539,8 @@ namespace
     try
     {
         CqmomQuadrature accepted_quadrature = std::move(accepted.quadrature);
-        CqmomCase canonical_cqmom_case =
-            internal::with_moments(cqmom_case, internal::reconstruct_trusted_cqmom_moments(accepted_quadrature, cqmom_case.moments.layout));
-        candidate.state = internal::CqmomConstructionAccess::create_state(std::move(canonical_cqmom_case), std::move(active_counts),
+        cqmom_case.moments.values = internal::reconstruct_trusted_cqmom_moment_values(accepted_quadrature, cqmom_case.moments.layout);
+        candidate.state = internal::CqmomConstructionAccess::create_state(std::move(cqmom_case), std::move(active_counts),
                                                                           std::move(accepted_quadrature), prepared_metadata_handle);
     }
     catch (const std::overflow_error& error)
@@ -870,13 +873,19 @@ to_cqmom_diagnostics(const std::vector<internal::RecursiveQuadratureBranchDiagno
     return failed_dimension;
 }
 
-[[nodiscard]] CqmomResult to_cqmom_result(const internal::RecursiveQuadratureResult& result, const PhaseSpaceHierarchy& hierarchy)
+// Moves the quadrature and the message of `result` into the CqmomResult rather
+// than copying them, so `result.quadrature` and `result.message` must not be
+// used afterwards.
+[[nodiscard]] CqmomResult to_cqmom_result(internal::RecursiveQuadratureResult& result, const PhaseSpaceHierarchy& hierarchy)
 {
-    return CqmomResult{
-        internal::CqmomConstructionAccess::create_quadrature(result.quadrature.hierarchy(), result.quadrature.weights(),
-                                                             result.quadrature.abscissas(), result.quadrature.adaptive_branch_counts_enabled(),
-                                                             result.quadrature.has_rectangular_storage(), result.quadrature.terminal_paths()),
-        to_cqmom_status(result.status), result.message, to_cqmom_diagnostics(result.diagnostics), failed_phase_space_dimension(result, hierarchy)};
+    const bool adaptive_branch_counts_enabled = result.quadrature.adaptive_branch_counts_enabled();
+    const bool rectangular_storage = result.quadrature.has_rectangular_storage();
+    internal::RecursiveQuadrature::Storage storage = result.quadrature.release_storage();
+    return CqmomResult{internal::CqmomConstructionAccess::create_quadrature(std::move(storage.hierarchy), std::move(storage.weights),
+                                                                            std::move(storage.abscissas), adaptive_branch_counts_enabled,
+                                                                            rectangular_storage, std::move(storage.terminal_paths)),
+                       to_cqmom_status(result.status), std::move(result.message), to_cqmom_diagnostics(result.diagnostics),
+                       failed_phase_space_dimension(result, hierarchy)};
 }
 
 [[nodiscard]] CqmomResult invalid_cqmom_result(const PhaseSpaceHierarchy& hierarchy, const bool adaptive, std::string message)
@@ -897,16 +906,15 @@ CqmomResult compute_cqmom(const CqmomCase& cqmom_case)
         return invalid_cqmom_result(hierarchy, cqmom_case.qmom_options.adaptive,
                                     "CQMOM node count is too large to derive the required moment extent.");
     }
-    const internal::RecursiveQuadratureResult result =
-        internal::compute_recursive_quadrature_from_moment_data({hierarchy,
-                                                                 cqmom_case.moments,
-                                                                 cqmom_case.conditional_options,
-                                                                 to_wheeler_options(cqmom_case.qmom_options),
-                                                                 cqmom_case.diagnostic_level,
-                                                                 cqmom_case.vandermonde_solver,
-                                                                 {},
-                                                                 false,
-                                                                 cqmom_case.abscissa_bounds});
+    internal::RecursiveQuadratureResult result = internal::compute_recursive_quadrature_from_moment_data({hierarchy,
+                                                                                                          cqmom_case.moments,
+                                                                                                          cqmom_case.conditional_options,
+                                                                                                          to_wheeler_options(cqmom_case.qmom_options),
+                                                                                                          cqmom_case.diagnostic_level,
+                                                                                                          cqmom_case.vandermonde_solver,
+                                                                                                          {},
+                                                                                                          false,
+                                                                                                          cqmom_case.abscissa_bounds});
 
     return to_cqmom_result(result, hierarchy);
 }

@@ -19,8 +19,10 @@ struct PreparedCqmomMetadata;
 using PreparedCqmomMetadataPtr = std::shared_ptr<const PreparedCqmomMetadata>;
 
 // A successor case is the same case with new moment values: every other
-// setting is carried unchanged. This helper is the one place that carries them,
-// so a setting added to the case struct is added here as well.
+// setting is carried unchanged. This helper carries the settings of a case the
+// caller keeps, so a setting added to the case struct is added here as well. A
+// caller that owns its case, as the CQMOM state candidate does, replaces the
+// values in place instead, and the case then keeps every setting by itself.
 //
 // The settings are listed individually rather than carried by copying the whole
 // case and then replacing its moments, because a wholesale copy also copies the

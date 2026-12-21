@@ -3,6 +3,7 @@
 #include "internal/coordinate_scales.hpp"
 #include "internal/cqmom_validation.hpp"
 #include "qmomkit/qmomkit.hpp"
+#include "ragged_quadrature_topology.hpp"
 #include "test_case_dispatch.hpp"
 
 #include <algorithm>
@@ -369,62 +370,6 @@ template <typename Function> void assert_throws_invalid_argument_with_message(Fu
         assert(std::string(error.what()) == expected_message);
     }
     assert(threw);
-}
-
-void assert_ragged_tree_consistent(const qmomkit::internal::RecursiveQuadrature& quadrature)
-{
-    assert(quadrature.adaptive_branch_counts_enabled());
-    assert(!quadrature.has_rectangular_storage());
-    assert(!quadrature.tree_nodes().empty());
-    assert(quadrature.terminal_node_ids().size() == quadrature.total_nodes());
-    assert(quadrature.terminal_paths().size() == quadrature.total_nodes());
-
-    const qmomkit::internal::RecursiveQuadrature::TreeNode& root = quadrature.tree_nodes().front();
-    assert(root.parent_id == std::numeric_limits<std::size_t>::max());
-    assert(root.path.empty());
-    assert(!root.terminal);
-
-    for (std::size_t node_id = 0; node_id < quadrature.tree_nodes().size(); ++node_id)
-    {
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& node = quadrature.tree_nodes()[node_id];
-        assert(node.id == node_id);
-        assert(node.abscissas_by_dimension.size() == quadrature.number_of_dimensions());
-        if (node_id == 0)
-        {
-            continue;
-        }
-
-        assert(node.parent_id < quadrature.tree_nodes().size());
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& parent = quadrature.tree_nodes()[node.parent_id];
-        assert(node.path.size() == parent.path.size() + 1);
-        for (std::size_t level = 0; level < parent.path.size(); ++level)
-        {
-            assert(node.path.node_index_at_level(level) == parent.path.node_index_at_level(level));
-        }
-        assert(node.path.node_index_at_level(node.path.size() - 1) == node.local_node_index);
-        assert_near(node.accumulated_weight, parent.accumulated_weight * node.local_weight, 1.0e-12);
-
-        bool listed_by_parent = false;
-        for (const std::size_t child_id : parent.children)
-        {
-            listed_by_parent = listed_by_parent || child_id == node_id;
-        }
-        assert(listed_by_parent);
-    }
-
-    for (std::size_t terminal = 0; terminal < quadrature.total_nodes(); ++terminal)
-    {
-        const std::size_t node_id = quadrature.terminal_node_ids()[terminal];
-        assert(node_id < quadrature.tree_nodes().size());
-        const qmomkit::internal::RecursiveQuadrature::TreeNode& node = quadrature.tree_nodes()[node_id];
-        assert(node.terminal);
-        assert(node.path == quadrature.terminal_paths()[terminal]);
-        assert_near(node.accumulated_weight, quadrature.weights()[terminal], 1.0e-12);
-        for (std::size_t dimension = 0; dimension < quadrature.number_of_dimensions(); ++dimension)
-        {
-            assert_near(node.abscissas_by_dimension[dimension], quadrature.abscissas()[dimension][terminal], 1.0e-12);
-        }
-    }
 }
 
 void test_flat_multi_index_round_trip()
@@ -2516,7 +2461,7 @@ void test_recursive_dense_and_bp_equivalence_adaptive()
 
     assert_recursive_results_equivalent(bp, dense, 1.0e-9);
     assert(bp.ok());
-    assert_ragged_tree_consistent(bp.quadrature);
+    assert(qmomkit::test::ragged_quadrature_is_consistent(bp.quadrature));
 }
 
 void test_recursive_adaptive_reduces_roundoff_deterministic_mixed_affine_branch()
@@ -2539,7 +2484,7 @@ void test_recursive_adaptive_reduces_roundoff_deterministic_mixed_affine_branch(
 
     assert_recursive_results_equivalent(automatic, dense, 1.0e-9);
     assert(automatic.ok());
-    assert_ragged_tree_consistent(automatic.quadrature);
+    assert(qmomkit::test::ragged_quadrature_is_consistent(automatic.quadrature));
 
     bool found_branch = false;
     for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& diagnostics : automatic.diagnostics)

@@ -41,26 +41,28 @@ namespace qmomkit::internal
     return value_count;
 }
 
+// The messages of the checks below are string literals, so a check that passes
+// builds no string. A message becomes a std::string only when a check throws.
 struct CqmomMomentDataValidationMessages
 {
-    std::string fixed_layout;
-    std::string value_count;
-    std::string finite_values;
+    const char* fixed_layout;
+    const char* value_count;
+    const char* finite_values;
 };
 
 struct CqmomQuadratureStorageValidationMessages
 {
-    std::string empty_weights;
-    std::string abscissa_rows;
-    std::string abscissa_node_count;
-    std::string finite_weights;
-    std::string finite_abscissas;
+    const char* empty_weights;
+    const char* abscissa_rows;
+    const char* abscissa_node_count;
+    const char* finite_weights;
+    const char* finite_abscissas;
 };
 
 struct CqmomMomentRateValidationMessages
 {
-    std::string value_count;
-    std::string finite_values;
+    const char* value_count;
+    const char* finite_values;
 };
 
 // The family of one coordinate of a hierarchy, whose families are empty when
@@ -133,7 +135,7 @@ struct CqmomMomentRateValidationMessages
 }
 
 inline void validate_cqmom_moment_layout_matches_expected(const CqmomMomentLayout& layout, const CqmomMomentLayout& expected_layout,
-                                                          const std::string& message)
+                                                          const char* const message)
 {
     if (!same_hierarchy(layout.hierarchy, expected_layout.hierarchy) || layout.required_indices != expected_layout.required_indices)
     {
@@ -141,7 +143,7 @@ inline void validate_cqmom_moment_layout_matches_expected(const CqmomMomentLayou
     }
 }
 
-inline void validate_fixed_cqmom_moment_layout(const CqmomMomentLayout& layout, const std::string& message)
+inline void validate_fixed_cqmom_moment_layout(const CqmomMomentLayout& layout, const char* const message)
 {
     const CqmomMomentLayout expected_layout = create_cqmom_moment_layout(layout.hierarchy);
     validate_cqmom_moment_layout_matches_expected(layout, expected_layout, message);

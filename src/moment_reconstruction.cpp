@@ -104,8 +104,8 @@ void validate_generalized_exponent(const double exponent)
     return value;
 }
 
-[[nodiscard]] CqmomMomentData reconstruct_cqmom_moments_impl(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout,
-                                                             const bool trusted_metadata)
+[[nodiscard]] std::vector<double> reconstruct_layout_values(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout,
+                                                            const bool trusted_metadata)
 {
     if (!trusted_metadata && !internal::same_hierarchy(layout.hierarchy, quadrature.hierarchy()))
     {
@@ -187,8 +187,7 @@ void validate_generalized_exponent(const double exponent)
         validate_reconstructed_value(value);
         values.push_back(value);
     }
-
-    return CqmomMomentData{layout, std::move(values)};
+    return values;
 }
 
 } // namespace
@@ -324,7 +323,7 @@ double evaluate_generalized_moment(const CqmomQuadrature& quadrature, const std:
 
 CqmomMomentData reconstruct_cqmom_moments(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout)
 {
-    return reconstruct_cqmom_moments_impl(quadrature, layout, false);
+    return CqmomMomentData{layout, reconstruct_layout_values(quadrature, layout, false)};
 }
 
 namespace internal
@@ -332,7 +331,12 @@ namespace internal
 
 CqmomMomentData reconstruct_trusted_cqmom_moments(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout)
 {
-    return reconstruct_cqmom_moments_impl(quadrature, layout, true);
+    return CqmomMomentData{layout, reconstruct_layout_values(quadrature, layout, true)};
+}
+
+std::vector<double> reconstruct_trusted_cqmom_moment_values(const CqmomQuadrature& quadrature, const CqmomMomentLayout& layout)
+{
+    return reconstruct_layout_values(quadrature, layout, true);
 }
 
 } // namespace internal

@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-22
+
 ### Added
 
 - GQMOM for the coordinates of a CQMOM hierarchy, in any conditioning order,
@@ -24,6 +26,8 @@ and this project adheres to
 
 ### Changed
 
+- `CqmomActiveBranchCount` has the new last member `base_node_count`. Code
+  that unpacks the struct with a structured binding must add a name for it.
 - `reconstruct_cqmom_moments` computes each power of an abscissa once instead
   of once for every moment. CQMOM states compute the moments of their
   quadrature the same way after every advection and source step, so the
@@ -159,7 +163,8 @@ First public release.
   target `qmomkit_monte_carlo::qmomkit_monte_carlo`, which computes
   finite-sample reference solutions to compare QMOMKit results against.
 
-[Unreleased]: https://github.com/polycfd/QMOMKit/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/polycfd/QMOMKit/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/polycfd/QMOMKit/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/polycfd/QMOMKit/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/polycfd/QMOMKit/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/polycfd/QMOMKit/compare/v1.0.0...v1.1.0

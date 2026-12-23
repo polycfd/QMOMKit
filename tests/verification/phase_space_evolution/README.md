@@ -43,8 +43,8 @@ Test names below omit the prefix `verification_phase_space_evolution_`, or
 (`unit_invariance_cqmom_state_adaptive_{reference,rescaled}.qmom`). The three
 `qmom_*_matches_*` tests and the cases of `time_dependent_splitting.cpp`,
 `adaptive_qmom_evolution.cpp`, `source_step_retries.cpp`, `state_candidate.cpp`,
-`source_context_moments.cpp` and `abscissa_bounds_evolution.cpp` build their
-states in the test.
+`source_context_moments.cpp`, `abscissa_bounds_evolution.cpp` and
+`absorbing_lower_boundary.cpp` build their states in the test.
 
 `qmom_phase_space_evolution_failures.qmom` repeats `commuting_qmom.qmom`. The
 non-adaptive fixtures with conditioning order `{0,1}` hold the moments of the
@@ -332,6 +332,20 @@ points, or the one-node rule $(m_1/m_0,\ m_0)$.
 The CQMOM points start inside $[0, 1]$ in both coordinates, so that bounds
 applied to $\xi_1$ as well fail only the last case.
 
+## Absorbing lower boundary
+
+`absorbing_lower_boundary_<case>` (`absorbing_lower_boundary.cpp`) evolve QMOM
+states with `absorbing_lower` under constant shrinkage, with a velocity that
+stays negative beyond the bound. At velocity $-K$, a node at $\xi_0$ moves to
+$\xi_0 - Kt$ and leaves at $t = \xi_0 / K$. The particles of the gamma
+distribution $f_0(\xi) = \xi e^{-\xi}$ that remain at time $t$ started above
+$Kt$, so $m_0(t) = e^{-Kt}(1 + Kt)$.
+
+| Case | Setup | Required result |
+| --- | --- | --- |
+| `classical_nodes_leave_at_the_boundary` | classical, $0.2$ at $0.3$, $0.5$ at $1.1$ and $0.3$ at $2.7$, bounds $[0, 4]$, `advance_qmom_advection` at velocity $-1$ in ten steps of `0.25` | at every step, the removed nodes are those whose start minus $t$ is at most 0, the others are at their start minus $t$ with their weights, and $m_0$ is the weight that remains; the node at $2.7$ remains |
+| `gqmom_number_density_follows_the_exact_solution` | `gamma` with $N = 3$, $N_G = 80$ and bounds $[0, \text{DBL\_MAX}]$, from $m_j = (j + 1)!$, Strang steps of `0.1`, `0.05` and `0.025` with a zero source at velocity $-0.5$ up to $t = 4$ | the largest $\lvert m_0 - e^{-Kt}(1 + Kt) \rvert$ at the end of a step at most $0.02\,m_0(0)$ |
+
 ## Boundary contributions
 
 `qmom_boundary_contribution` uses zero velocity, `srcadv`, injection at
@@ -382,6 +396,8 @@ case reach the post-source reconstructions.
 | `generalized_evolution_*` | positions, $m_0$ and $m_1$ `1e-12`; stored moments `1e-11`, relative to $\max(\lvert\text{reference}\rvert, 1)$ | $1.7 \times 10^{-16}$ to $1.0 \times 10^{-15}$; $1.3 \times 10^{-15}$ to $3.7 \times 10^{-15}$ | closed-form references; the only error is the rounding of at most ten steps, each with its stage reconstructions of the moments of a normal distribution with $N \le 3$; the bounds leave a factor of at least 270 |
 | `state_candidate_*` | weights, positions and moments `1e-12` | below `1e-14` | exact references; rounding of the reconstruction |
 | `abscissa_bounds_*` | nodes, weights and moments `1e-12` | below `4e-15` | exact references; rounding of the step and the reconstruction |
+| `absorbing_lower_boundary_classical_nodes_leave_at_the_boundary` | positions and $m_0$ `1e-12` | `2.8e-15`, `0` | exact references; rounding of ten steps at constant velocity |
+| `absorbing_lower_boundary_gqmom_number_density_follows_the_exact_solution` | $0.02\,m_0(0)$ | `0.0055`, `0.0139`, `0.0113` | removal moves whole weighted points, so the error is of the order of the number density removed in one step, at most `0.0187`; no order is asserted, since the error depends on when the last weights leave relative to the step ends |
 | `source_context_moments_qmom_*` | order $\ge 2.8$ on the two finest pairs; error `1e-5` at 160 steps | 2.94 to 3.00 on those pairs; `2e-6`, `2e-8` | the SSP-RK3 source error is third order; the bound leaves a factor of 6 and lies far below the `7e-3` and `6e-2` of the step-start quadrature, which gives order 1 |
 | `source_context_moments_cqmom_*` | moments `1e-12` | below `1e-14` | exact reference; roundoff |
 | `qmom_advection_matches_exponential_phase_evolution` | positions `2e-12`, moments `2e-11` | `1e-13`, `1e-12` | SSP-RK3 node error |

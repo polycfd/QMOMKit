@@ -72,3 +72,6 @@ qmomkit_register_source_logical_cases(test_phase_space_evolution_source_context_
 qmomkit_add_test_executable(test_phase_space_evolution_abscissa_bounds abscissa_bounds_evolution.cpp)
 qmomkit_register_source_logical_cases(test_phase_space_evolution_abscissa_bounds verification
                                       "${CMAKE_CURRENT_LIST_DIR}/abscissa_bounds_evolution.cpp")
+qmomkit_add_test_executable(test_phase_space_evolution_absorbing_lower_boundary absorbing_lower_boundary.cpp)
+qmomkit_register_source_logical_cases(test_phase_space_evolution_absorbing_lower_boundary verification
+                                      "${CMAKE_CURRENT_LIST_DIR}/absorbing_lower_boundary.cpp")

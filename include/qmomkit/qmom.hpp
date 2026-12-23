@@ -321,9 +321,10 @@ struct QmomStateCandidate
  * `2 * N` moments, or `2 * N + 1` for the `hyperbolic` and `generalized`
  * families. `family` selects the quadrature family, and `generalized_options`
  * holds the settings of the `generalized` family. `absorbing_lower` marks the
- * lower abscissa bound as an absorbing boundary of state evolution. A state is
- * created with it only from a case with abscissa bounds and adaptive node
- * counts. `compute_qmom(const QmomCase&)` does not use it.
+ * lower abscissa bound as an absorbing boundary of state evolution. After each
+ * advection stage, the nodes at or below it leave the state with their
+ * weights. A state is created with it only from a case with abscissa bounds and
+ * adaptive node counts. `compute_qmom(const QmomCase&)` does not use it.
  */
 struct QmomCase
 {

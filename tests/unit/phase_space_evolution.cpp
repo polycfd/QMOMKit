@@ -1613,6 +1613,199 @@ void test_qmom_evolution_keeps_absorbing_lower()
     assert(source_step.state.absorbing_lower());
 }
 
+// A classical state of the given nodes and the node count n, with abscissa
+// bounds [0, 10] and an absorbing lower bound unless absorbing_lower is false.
+// The nodes are taken as they are, without a reconstruction, so that their
+// positions are exact.
+qmomkit::QmomState absorbing_qmom_state(std::vector<double> abscissas, std::vector<double> weights, const std::size_t node_count,
+                                        const bool absorbing_lower = true)
+{
+    qmomkit::QmomResult quadrature{std::move(abscissas), std::move(weights)};
+    quadrature.base_node_count = quadrature.weights.size();
+    return qmomkit::internal::QmomStateAccess::from_quadrature(std::move(quadrature), 2 * node_count, node_count, {},
+                                                               qmomkit::AbscissaBounds{0.0, 10.0}, qmomkit::QmomFamily::classical, {},
+                                                               absorbing_lower);
+}
+
+// The velocity `speed` at every node.
+qmomkit::PhaseSpaceVelocity constant_qmom_velocity(const double speed)
+{
+    return [speed](double, const std::vector<double>&, std::vector<double>& derivative, std::size_t)
+    { std::fill(derivative.begin(), derivative.end(), speed); };
+}
+
+// The velocity `speed`, but zero at or below the boundary 0, as a host writes
+// it where its physics is undefined beyond the boundary.
+qmomkit::PhaseSpaceVelocity masked_constant_qmom_velocity(const double speed)
+{
+    return [speed](double, const std::vector<double>& state, std::vector<double>& derivative, std::size_t)
+    {
+        for (std::size_t node = 0; node < state.size(); ++node)
+        {
+            derivative[node] = state[node] <= 0.0 ? 0.0 : speed;
+        }
+    };
+}
+
+void test_qmom_advection_removes_nodes_at_the_absorbing_lower_boundary()
+{
+    // At velocity -1 over the stage 0.5, the three nodes reach the boundary 0
+    // at 0.5, 0.999999 and 1.000001 of the stage. The first two leave with
+    // their weights, and the third stays, exact to rounding.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.4999995, 0.5000005}, {0.25, 0.5, 0.25}, 3);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 0.5, constant_qmom_velocity(-1.0));
+    assert(advected.ok());
+    assert(advected.state.active_node_count() == 1);
+    assert(std::abs(advected.state.quadrature().abscissas[0] - 5.0e-7) < 1.0e-15);
+    assert(advected.state.quadrature().weights[0] == 0.25);
+    assert(advected.state.moment_values()[0] == 0.25);
+    assert(advected.diagnostics.removed_node_count == 2);
+    assert(advected.diagnostics.removed_number_density == 0.75);
+}
+
+void test_qmom_advection_removes_the_same_nodes_with_a_masking_velocity()
+{
+    // A velocity that is zero at or below the boundary removes the same nodes,
+    // and the remaining node stays exact to rounding.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.4999995, 0.5000005}, {0.25, 0.5, 0.25}, 3);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 0.5, masked_constant_qmom_velocity(-1.0));
+    assert(advected.ok());
+    assert(advected.state.active_node_count() == 1);
+    assert(std::abs(advected.state.quadrature().abscissas[0] - 5.0e-7) < 1.0e-15);
+    assert(advected.diagnostics.removed_node_count == 2);
+    assert(advected.diagnostics.removed_number_density == 0.75);
+}
+
+void test_qmom_advection_removes_nodes_already_at_the_boundary()
+{
+    // A node at the boundary when the stage starts leaves after it, also when
+    // it does not move.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.0, 1.0}, {0.5, 0.5}, 2);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 0.5, zero_qmom_velocity());
+    assert(advected.ok());
+    assert(advected.state.active_node_count() == 1);
+    assert(advected.state.quadrature().abscissas[0] == 1.0);
+    assert(advected.diagnostics.removed_node_count == 1);
+    assert(advected.diagnostics.removed_number_density == 0.5);
+}
+
+void test_qmom_removal_sets_the_classical_base_count()
+{
+    // The two remaining nodes of a classical state form the classical rule of
+    // their moments, so the active and base counts become two. A source that
+    // adds particles at 2 makes three nodes resolvable, and the next
+    // post-source reconstruction grows both counts by one, as without a
+    // removal.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 1.0, 3.0}, {0.25, 0.5, 0.25}, 3);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 0.5, constant_qmom_velocity(-1.0));
+    assert(advected.ok());
+    assert(advected.state.active_node_count() == 2);
+    assert(advected.state.base_node_count() == 2);
+    const qmomkit::QmomMomentSource nucleation = [](double, const qmomkit::QmomSourceContext& context)
+    {
+        std::vector<double> rates(context.size());
+        for (std::size_t order = 0; order < rates.size(); ++order)
+        {
+            rates[order] = 0.5 * std::pow(2.0, static_cast<int>(order));
+        }
+        return qmomkit::QmomMomentRate{rates};
+    };
+    const qmomkit::QmomPhaseSpaceEvolutionResult source_step = qmomkit::advance_qmom_moment_source(advected.state, 0.5, 0.5, nucleation);
+    assert(source_step.ok());
+    assert(source_step.state.active_node_count() == 3);
+    assert(source_step.state.base_node_count() == 3);
+}
+
+void test_qmom_removal_sets_the_generalized_base_count()
+{
+    // A gamma state of base count 2 and five nodes keeps its base count while
+    // at least two nodes remain, and takes the number of remaining nodes below
+    // that. The step of length 1 at the velocity -s removes the nodes below s.
+    const qmomkit::QmomCase gamma{qmomkit::MomentSet{1.0, 1.0, 2.0, 6.0, 24.0},
+                                  2,
+                                  {},
+                                  qmomkit::AbscissaBounds{0.0, std::numeric_limits<double>::max()},
+                                  qmomkit::QmomFamily::generalized,
+                                  {5, qmomkit::GeneralizedContinuation::gamma},
+                                  true};
+    const qmomkit::QmomState state = gamma.initial_state();
+    assert(state.active_node_count() == 5);
+    assert(state.base_node_count() == 2);
+    std::vector<double> nodes = state.quadrature().abscissas;
+    std::sort(nodes.begin(), nodes.end());
+    for (const auto& [removed, base_node_count] : {std::pair<std::size_t, std::size_t>{2, 2}, std::pair<std::size_t, std::size_t>{4, 1}})
+    {
+        const double shift = 0.5 * (nodes[removed - 1] + nodes[removed]);
+        const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 1.0, constant_qmom_velocity(-shift));
+        assert(advected.ok());
+        assert(advected.diagnostics.removed_node_count == removed);
+        assert(advected.state.active_node_count() == 5 - removed);
+        assert(advected.state.base_node_count() == base_node_count);
+    }
+}
+
+void test_qmom_last_node_fails_the_step()
+{
+    // When no node remains, the step fails at its advection stage, returns the
+    // input state, and reports the removal of every node.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.5}, {0.25, 0.5}, 2);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 1.0, 1.0, constant_qmom_velocity(-1.0));
+    assert(advected.status == qmomkit::PhaseSpaceEvolutionStatus::advection_failed);
+    assert(advected.diagnostics.failed_stage == qmomkit::PhaseSpaceEvolutionStage::first_advection_half_step);
+    assert(advected.message == "Every node of the state reached the absorbing lower boundary.");
+    assert(advected.final_time == 1.0);
+    assert(advected.state.quadrature().abscissas == state.quadrature().abscissas);
+    assert(advected.state.moment_values() == state.moment_values());
+    assert(advected.diagnostics.removed_node_count == 2);
+    assert(advected.diagnostics.removed_number_density == 0.75);
+}
+
+void test_qmom_removal_diagnostics_total_both_advection_stages()
+{
+    // In a Strang step of length 1 at velocity -1, the first advection stage
+    // removes the node at 0.25, the source stage re-places the nodes at 0.25
+    // and 2.5, and the second advection stage removes the node at 0.25 again.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.75, 3.0}, {0.25, 0.25, 0.5}, 3);
+    const qmomkit::QmomPhaseSpaceEvolutionResult step =
+        qmomkit::advance_qmom_phase_space(state, 0.0, 1.0, constant_qmom_velocity(-1.0), zero_qmom_rate);
+    assert(step.ok());
+    assert(step.diagnostics.removed_node_count == 2);
+    assert(std::abs(step.diagnostics.removed_number_density - 0.5) < 1.0e-14);
+    assert(step.state.active_node_count() == 1);
+}
+
+void test_qmom_removal_diagnostics_are_zero_without_the_switch()
+{
+    // Without the switch, nodes cross the lower abscissa bound and stay, and
+    // the diagnostics report no removal.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.75, 3.0}, {0.25, 0.25, 0.5}, 3, false);
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(state, 0.0, 0.5, constant_qmom_velocity(-1.0));
+    assert(advected.ok());
+    assert(advected.state.active_node_count() == 3);
+    assert(advected.diagnostics.removed_node_count == 0);
+    assert(advected.diagnostics.removed_number_density == 0.0);
+}
+
+void test_qmom_source_stage_sees_the_moments_of_the_remaining_nodes()
+{
+    // After the first advection stage of a Strang step removes the node at
+    // 0.25, the source stage starts from the moments of the two remaining
+    // nodes.
+    const qmomkit::QmomState state = absorbing_qmom_state({0.25, 0.75, 3.0}, {0.25, 0.25, 0.5}, 3);
+    std::optional<double> first_number_density;
+    const qmomkit::QmomMomentSource recording = [&first_number_density](double, const qmomkit::QmomSourceContext& context)
+    {
+        if (!first_number_density.has_value())
+        {
+            first_number_density = context.moment(0);
+        }
+        return qmomkit::QmomMomentRate{std::vector<double>(context.size(), 0.0)};
+    };
+    const qmomkit::QmomPhaseSpaceEvolutionResult step = qmomkit::advance_qmom_phase_space(state, 0.0, 1.0, constant_qmom_velocity(-1.0), recording);
+    assert(step.ok());
+    assert(first_number_density == 0.75);
+}
+
 void test_bounded_gamma_post_source_keeps_the_generalized_quadrature()
 {
     // A gamma state with bounds keeps its family through a source step. At
@@ -5432,6 +5625,15 @@ int main(const int argc, char** argv)
              test_adaptive_generalized_post_source_grows_to_the_full_quadrature_at_n},
             {"qmom_state_keeps_the_family_and_generalized_options_of_its_case", test_qmom_state_keeps_the_family_and_generalized_options_of_its_case},
             {"qmom_evolution_keeps_absorbing_lower", test_qmom_evolution_keeps_absorbing_lower},
+            {"qmom_advection_removes_nodes_at_the_absorbing_lower_boundary", test_qmom_advection_removes_nodes_at_the_absorbing_lower_boundary},
+            {"qmom_advection_removes_the_same_nodes_with_a_masking_velocity", test_qmom_advection_removes_the_same_nodes_with_a_masking_velocity},
+            {"qmom_advection_removes_nodes_already_at_the_boundary", test_qmom_advection_removes_nodes_already_at_the_boundary},
+            {"qmom_removal_sets_the_classical_base_count", test_qmom_removal_sets_the_classical_base_count},
+            {"qmom_removal_sets_the_generalized_base_count", test_qmom_removal_sets_the_generalized_base_count},
+            {"qmom_last_node_fails_the_step", test_qmom_last_node_fails_the_step},
+            {"qmom_removal_diagnostics_total_both_advection_stages", test_qmom_removal_diagnostics_total_both_advection_stages},
+            {"qmom_removal_diagnostics_are_zero_without_the_switch", test_qmom_removal_diagnostics_are_zero_without_the_switch},
+            {"qmom_source_stage_sees_the_moments_of_the_remaining_nodes", test_qmom_source_stage_sees_the_moments_of_the_remaining_nodes},
             {"bounded_gamma_post_source_keeps_the_generalized_quadrature", test_bounded_gamma_post_source_keeps_the_generalized_quadrature},
             {"bounded_gamma_post_source_reduces_within_the_state_bounds", test_bounded_gamma_post_source_reduces_within_the_state_bounds},
             {"bounded_gamma_post_source_grows_within_the_state_bounds", test_bounded_gamma_post_source_grows_within_the_state_bounds},

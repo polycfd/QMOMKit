@@ -48,6 +48,27 @@ namespace qmomkit::internal
     return continuation == GeneralizedContinuation::beta ? AbscissaBounds{0.0, 1.0} : AbscissaBounds{0.0, std::numeric_limits<double>::max()};
 }
 
+// Why a case with an absorbing lower boundary cannot create a state, or nullptr
+// when it can. The boundary is the lower abscissa bound, so the case needs
+// abscissa bounds, and removing nodes lowers the node count, which only
+// adaptive node counts allow.
+[[nodiscard]] inline const char* absorbing_lower_error(const QmomCase& qmom_case)
+{
+    if (!qmom_case.absorbing_lower)
+    {
+        return nullptr;
+    }
+    if (!qmom_case.abscissa_bounds.has_value())
+    {
+        return "An absorbing lower boundary requires abscissa bounds.";
+    }
+    if (!qmom_case.qmom_options.adaptive)
+    {
+        return "An absorbing lower boundary requires adaptive node counts.";
+    }
+    return nullptr;
+}
+
 // The node count, options, abscissa bounds, family and settings of the
 // generalized family of one reconstruction of the evolution: the family's full
 // quadrature or a reduced quadrature with a given base node count.

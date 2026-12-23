@@ -202,9 +202,15 @@ public:
         return abscissa_bounds_;
     }
 
+    /** Whether the state's case marks its lower abscissa bound as absorbing. */
+    [[nodiscard]] bool absorbing_lower() const noexcept
+    {
+        return absorbing_lower_;
+    }
+
 private:
     QmomState(std::vector<double> moments, QmomResult quadrature, std::size_t node_count, QmomOptions qmom_options,
-              std::optional<AbscissaBounds> abscissa_bounds, QmomFamily family, GeneralizedOptions generalized_options);
+              std::optional<AbscissaBounds> abscissa_bounds, QmomFamily family, GeneralizedOptions generalized_options, bool absorbing_lower);
     friend class internal::QmomStateAccess;
 
     std::vector<double> moments_;
@@ -214,6 +220,7 @@ private:
     std::optional<AbscissaBounds> abscissa_bounds_;
     QmomFamily family_ = QmomFamily::classical;
     GeneralizedOptions generalized_options_;
+    bool absorbing_lower_ = false;
 };
 
 /**
@@ -313,7 +320,10 @@ struct QmomStateCandidate
  * `moments[k] == m_k`. A case with `node_count == N` requires at least
  * `2 * N` moments, or `2 * N + 1` for the `hyperbolic` and `generalized`
  * families. `family` selects the quadrature family, and `generalized_options`
- * holds the settings of the `generalized` family.
+ * holds the settings of the `generalized` family. `absorbing_lower` marks the
+ * lower abscissa bound as an absorbing boundary of state evolution. A state is
+ * created with it only from a case with abscissa bounds and adaptive node
+ * counts. `compute_qmom(const QmomCase&)` does not use it.
  */
 struct QmomCase
 {
@@ -323,17 +333,20 @@ struct QmomCase
     std::optional<AbscissaBounds> abscissa_bounds{};
     QmomFamily family = QmomFamily::classical;
     GeneralizedOptions generalized_options{};
+    bool absorbing_lower = false;
 
     /**
      * Create an evolution state from other moments, with the node count,
-     * options, abscissa bounds, family and `generalized_options` of this case.
-     * The moments of the case are not used. This is how a host rebuilds the
-     * state of moments it changed itself, for example by transport in physical
-     * space. All moments must be finite, including those the reconstruction
-     * does not use, above order 2N - 1, or 2N for `hyperbolic` and
-     * `generalized`. The quadrature is reconstructed once, the stored moments
-     * are those of the accepted quadrature, and a failure is reported in the
-     * result rather than thrown.
+     * options, abscissa bounds, family, `generalized_options` and
+     * `absorbing_lower` of this case. The moments of the case are not used.
+     * This is how a host rebuilds the state of moments it changed itself, for
+     * example by transport in physical space. All moments must be finite,
+     * including those the reconstruction does not use, above order 2N - 1, or
+     * 2N for `hyperbolic` and `generalized`. A case with `absorbing_lower` but
+     * without abscissa bounds or adaptive node counts is invalid input. The
+     * quadrature is reconstructed once, the stored moments are those of the
+     * accepted quadrature, and a failure is reported in the result rather than
+     * thrown.
      */
     [[nodiscard]] QmomStateCandidate state_candidate(const MomentSet& candidate_moments) const;
 
@@ -352,9 +365,10 @@ struct QmomCase
 
     /**
      * Construct the accepted initial phase-space evolution state from the
-     * moments of this case, throwing `std::runtime_error` when they cannot be
-     * reconstructed. As for `state_candidate`, all moments must be finite,
-     * including those the reconstruction does not use.
+     * moments of this case, throwing `std::runtime_error` when
+     * `state_candidate` reports a failure for them. As for `state_candidate`,
+     * all moments must be finite, including those the reconstruction does not
+     * use.
      */
     [[nodiscard]] QmomState initial_state() const;
 };

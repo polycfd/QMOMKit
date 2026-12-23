@@ -1596,6 +1596,23 @@ void test_qmom_state_keeps_the_family_and_generalized_options_of_its_case()
     }
 }
 
+void test_qmom_evolution_keeps_absorbing_lower()
+{
+    // A state keeps the absorbing switch of its case through an advection stage
+    // and a source stage.
+    const std::vector<double> positive = raw_moments_1d({0.5, 1.5, 3.0}, {0.25, 0.375, 0.375}, 4);
+    qmomkit::QmomCase qmom_case{qmomkit::MomentSet(positive), 2, {}, qmomkit::AbscissaBounds{0.0, 4.0}};
+    qmom_case.absorbing_lower = true;
+    const qmomkit::QmomState initial = qmom_case.initial_state();
+    const qmomkit::QmomPhaseSpaceEvolutionResult advected = qmomkit::advance_qmom_advection(initial, 0.0, 0.5, zero_qmom_velocity());
+    assert(advected.ok());
+    const qmomkit::QmomPhaseSpaceEvolutionResult source_step = qmomkit::advance_qmom_moment_source(advected.state, 0.5, 0.5, zero_qmom_rate);
+    assert(source_step.ok());
+    assert(initial.absorbing_lower());
+    assert(advected.state.absorbing_lower());
+    assert(source_step.state.absorbing_lower());
+}
+
 void test_bounded_gamma_post_source_keeps_the_generalized_quadrature()
 {
     // A gamma state with bounds keeps its family through a source step. At
@@ -5414,6 +5431,7 @@ int main(const int argc, char** argv)
             {"adaptive_generalized_post_source_grows_to_the_full_quadrature_at_n",
              test_adaptive_generalized_post_source_grows_to_the_full_quadrature_at_n},
             {"qmom_state_keeps_the_family_and_generalized_options_of_its_case", test_qmom_state_keeps_the_family_and_generalized_options_of_its_case},
+            {"qmom_evolution_keeps_absorbing_lower", test_qmom_evolution_keeps_absorbing_lower},
             {"bounded_gamma_post_source_keeps_the_generalized_quadrature", test_bounded_gamma_post_source_keeps_the_generalized_quadrature},
             {"bounded_gamma_post_source_reduces_within_the_state_bounds", test_bounded_gamma_post_source_reduces_within_the_state_bounds},
             {"bounded_gamma_post_source_grows_within_the_state_bounds", test_bounded_gamma_post_source_grows_within_the_state_bounds},

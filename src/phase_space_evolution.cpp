@@ -464,9 +464,9 @@ void validate_qmom_moment_source_input(const QmomState& state, const double t, c
     advected.base_node_count = state.base_node_count();
     try
     {
-        accepted_state = internal::QmomStateAccess::from_quadrature(std::move(advected), state.moment_values().size(),
-                                                                    internal::QmomStateAccess::node_count(state), state.qmom_options(),
-                                                                    state.abscissa_bounds(), state.family(), state.generalized_options());
+        accepted_state = internal::QmomStateAccess::from_quadrature(
+            std::move(advected), state.moment_values().size(), internal::QmomStateAccess::node_count(state), state.qmom_options(),
+            state.abscissa_bounds(), state.family(), state.generalized_options(), state.absorbing_lower());
         if (final_advection)
         {
             diagnostics.final_reconstruction_diagnostics = successful_reconstruction(accepted_state.moment_values().size());
@@ -544,9 +544,9 @@ void validate_qmom_moment_source_input(const QmomState& state, const double t, c
     }
     try
     {
-        accepted_state = internal::QmomStateAccess::from_quadrature(std::move(selected_quadrature), state.moment_values().size(),
-                                                                    internal::QmomStateAccess::node_count(state), state.qmom_options(),
-                                                                    state.abscissa_bounds(), state.family(), state.generalized_options());
+        accepted_state = internal::QmomStateAccess::from_quadrature(
+            std::move(selected_quadrature), state.moment_values().size(), internal::QmomStateAccess::node_count(state), state.qmom_options(),
+            state.abscissa_bounds(), state.family(), state.generalized_options(), state.absorbing_lower());
     }
     catch (const std::exception& error)
     {

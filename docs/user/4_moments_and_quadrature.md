@@ -201,9 +201,10 @@ qmom_case.abscissa_bounds = qmomkit::AbscissaBounds{0.0, 10.0};
 Nodes outside the interval are never moved into it. An adaptive reconstruction
 then retries with fewer nodes; a fixed one fails. The bounds hold for every
 later reconstruction of the states made from the case; node advection between
-reconstructions does not enforce them. Bounds are never inferred from a
-distribution or a coordinate name. For CQMOM, set one optional interval per
-coordinate on the `CqmomCase` before preparing it, for example
+reconstructions does not enforce them, unless the lower bound is
+[absorbing](5_evolving_in_time.md#absorbing-lower-boundary). Bounds are never
+inferred from a distribution or a coordinate name. For CQMOM, set one optional
+interval per coordinate on the `CqmomCase` before preparing it, for example
 `abscissa_bounds = {std::nullopt, qmomkit::AbscissaBounds{0.0, 1.0}}`. In a
 file, `[phase_space] support_lower` and `support_upper` set the bounds; they
 are unrelated to the `support` of a realizability check.

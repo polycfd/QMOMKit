@@ -61,6 +61,14 @@ All names start with `component_regression_`.
   initial state, and replacing their moments with
   `config::with_initial_moments` gives the quadrature of a case built from
   those moments, bit for bit.
+- `qmom_absorbing_lower_boundary_*` (2): QMOM states with `absorbing_lower`
+  under constant shrinkage. In a Strang step with constant nucleation above the
+  bound, $m_0$ changes by the source's $J\,\Delta t$ and the reported
+  `removed_number_density` and by nothing else, for a classical and a `gamma`
+  state that each lose one node in each advection stage. When the second
+  advection stage removes the last node, the step fails with `advection_failed`
+  at `second_advection_half_step`, returns the input state and its start time,
+  and reports the nodes removed in both stages.
 - `cqmom_physical_transport`: a fixture of unknown provenance, so it pins
   behavior, not correctness. Adaptive reconstruction collapses each terminal
   branch to one node, and zero-rate evolution keeps those counts.

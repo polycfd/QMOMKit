@@ -195,7 +195,9 @@ whatever count is accepted.
 ## Cases, results and statuses
 
 `QmomCase` holds `moments`, `node_count`, `qmom_options`, `abscissa_bounds`,
-`family` and `generalized_options`, and `compute_qmom(case)` forwards all six.
+`family`, `generalized_options` and `absorbing_lower`. `compute_qmom(case)`
+forwards all but `absorbing_lower`, which only state evolution reads
+([Phase-space evolution](phase_space_evolution.md#absorbing-lower-boundary)).
 `compute_qmom(...)` maps `QuadratureStatus` one to one onto `QmomStatus`:
 
 | Status | Cause |

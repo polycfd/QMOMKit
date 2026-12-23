@@ -47,6 +47,7 @@ see its [README](../tools/monte_carlo/README.md).
 
 Examples with a local `configuration.qmom` copy it into `build/` during CMake
 configuration, so their output is written under the build directory.
+`gqmom_1d_droplet_evaporation_with-mc`,
 `cqmom_2d_hyperbolic_drag_dispersion_with-mc`,
 `cqmom_2d_generalized_catalyst_deactivation_with-mc` and
 `cqmom_3d_catalyst_deactivation_drag_with-mc` copy their configuration files

@@ -9,6 +9,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- An absorbing lower boundary for QMOM states, selected with
+  `QmomCase::absorbing_lower` or `[phase_space] absorbing_lower = true`. After
+  each node advection, the nodes at or below the lower abscissa bound leave the
+  state with their weights. `PhaseSpaceEvolutionDiagnostics` reports their
+  number and number density in its new last members `removed_node_count` and
+  `removed_number_density`. The Monte Carlo companion removes samples at such a
+  boundary with `remove_samples_at_or_below`. A new example evolves evaporating
+  spray droplets with GQMOM and classical QMOM beside a Monte Carlo reference.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

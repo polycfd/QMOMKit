@@ -47,10 +47,11 @@ Headers are included as `<monte_carlo/...>`, and everything lives in
 | `moments.hpp` | `compute_ensemble_moments(...)`, `compute_requested_ensemble_moments(...)`, `compute_generalized_ensemble_moments(...)`: raw and selected moments of an ensemble with their standard errors, and generalized moments |
 | `evolution.hpp` | `evolve_ensemble(...)`: moves every sample with a `PhaseSpaceVelocity` (RK23), calling it for one sample at a time, so a velocity that couples nodes acts on each particle alone |
 | `birth.hpp` | `inject_population(...)`: adds a Poisson number of samples for a given integrated birth amount into a non-empty population, and returns the number density to use from then on |
+| `removal.hpp` | `remove_samples_at_or_below(...)`: removes the samples at or below an absorbing lower bound of one coordinate, as QMOMKit removes nodes there, and returns the number density to use from then on |
 | `output.hpp` | `make_moment_history_writer(...)`, `write_moment_history_row(...)`: moment-history files written with QMOMKit's `MomentWriter` |
 
-Sampling, moment, evolution and birth results have `ok()`, `status` and
-`message`; an initialization result has `ok()` and its `sampling` and
+Sampling, moment, evolution, birth and removal results have `ok()`, `status`
+and `message`; an initialization result has `ok()` and its `sampling` and
 `moments` results. Use a payload only after `ok()`. The output helpers throw
 instead. A sample repeats for the same seed, compiler and standard library.
 

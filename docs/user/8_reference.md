@@ -42,6 +42,7 @@ string.
 | `names` | none | One label per coordinate, for the reader; QMOMKit does not use them. | — |
 | `conditioning_order` | `0, 1, …` | CQMOM conditioning order. | `PhaseSpaceHierarchy` |
 | `support_lower`, `support_upper` | none | Interval the nodes must lie in, per coordinate; `none` for no bound. Both or neither, finite, `lower < upper`. | `abscissa_bounds` |
+| `absorbing_lower` | `false` | QMOM: `true` makes `support_lower` an absorbing boundary, at which the nodes leave the state after each node advection. Needs the bounds and adaptive node counts ([Evolving in time](5_evolving_in_time.md#absorbing-lower-boundary)). | `QmomCase::absorbing_lower` |
 | `qmom_family` | `classical` | QMOM: `classical`, `hyperbolic` or `generalized`. CQMOM: one entry per coordinate in phase-space order ([QMOM families](7_qmom_families.md)). | `QmomCase::family`, `PhaseSpaceHierarchy` |
 | `generalized_node_counts` | required with `generalized` | Number of nodes $N_G$ of the GQMOM quadrature, greater than `node_counts`. | `QmomCase::generalized_options.node_count` |
 | `generalized_continuation` | `normal` | GQMOM continuation of the recurrence, `normal`, `gamma`, `lognormal` or `beta`. | `QmomCase::generalized_options.continuation` |
@@ -158,7 +159,7 @@ function.
 | Set up a CQMOM hierarchy and its moments | `PhaseSpaceHierarchy`, `HierarchyFamilies`, `create_cqmom_moment_layout`, `extract_cqmom_moments`, `create_cqmom_moment_data` | `phase_space_hierarchy.hpp`, `cqmom.hpp` |
 | Reconstruct | `compute_qmom`, `compute_cqmom` | `qmom.hpp`, `cqmom.hpp` |
 | Create a state | `initial_state()`, `state_candidate(...)` | `qmom.hpp`, `cqmom.hpp` |
-| Read a state | `moment_values()`, `moment_indices()`, `moment(index)`, `quadrature()`, `maximum_node_count()`, `active_node_count()`, `base_node_count()`, `family()`, `generalized_options()`, `active_branch_counts()` | `qmom.hpp`, `cqmom.hpp` |
+| Read a state | `moment_values()`, `moment_indices()`, `moment(index)`, `quadrature()`, `maximum_node_count()`, `active_node_count()`, `base_node_count()`, `family()`, `generalized_options()`, `absorbing_lower()`, `active_branch_counts()` | `qmom.hpp`, `cqmom.hpp` |
 | HyQMOM characteristic speeds, their weights and the closure moment | `compute_hyqmom_characteristic_speeds` | `qmom.hpp` |
 | Advance a state | `advance_{qmom,cqmom}_phase_space`, `_advection`, `_moment_source`, and their `_batch` and `_batch_with_index` forms | `phase_space_evolution.hpp` |
 | Check realizability | `check_realizability` | `realizability.hpp` |
@@ -199,13 +200,13 @@ The `Batch` forms, such as `BatchPhaseSpaceVelocity`, take a leading
 | | `conditional_moment_failed` | A conditional system could not be solved. |
 | Evolution results | `invalid_input` | Invalid state, time, callbacks, or options; nothing ran. |
 | | `inversion_failed` | The post-source reconstruction failed. |
-| | `advection_failed` | The velocity or the node integration failed. |
+| | `advection_failed` | The velocity or the node integration failed, or no node is left at an absorbing lower boundary. |
 | | `moment_reconstruction_failed` | The moments of the moved or reconstructed nodes do not fit in a double. |
 | | `moment_source_failed` | The source, or its integration or check, failed. |
 | `QmomStateCandidate`, `CqmomStateCandidate` | `empty` | $0 \le m_0 <$ cutoff, whatever a policy says: nothing to evolve. |
 | | `realizability_rejected` | The policy rejected the moments. |
 | | `reconstruction_failed` | No quadrature from these moments. |
-| | `invalid_input` | Non-finite moments, too few, a wrong layout, or an invalid policy. |
+| | `invalid_input` | Non-finite moments, too few, a wrong layout, an invalid policy, or an absorbing lower boundary without bounds or with fixed node counts. |
 | `QmomNodeAdvectionResult`, `CqmomNodeAdvectionResult` | `invalid_input` | An invalid quadrature, time, callback, or options. |
 | | `velocity_failed` | The velocity threw, or returned the wrong size or a non-finite value. |
 | | `integration_failed` | The node integration failed. |
@@ -227,13 +228,15 @@ Every result type in this table also has a `success` status and `ok()`, except
 evolution result's `diagnostics.failed_stage` names the part of the step that
 failed: `first_advection_half_step`, `first_moment_reconstruction`,
 `moment_source_step`, `post_source_inversion`, `second_advection_half_step`, or
-`final_moment_reconstruction`.
+`final_moment_reconstruction`. Its `diagnostics.removed_node_count` and
+`diagnostics.removed_number_density` give the number of nodes that a QMOM step
+removed at an absorbing lower boundary and their summed weight.
 
 These throw instead of returning a status:
 
 | Function | Throws |
 | --- | --- |
-| `initial_state()` | `std::runtime_error` when the moments of the case cannot be reconstructed or any of them is not finite; for a `CqmomCase` also `std::invalid_argument` for a layout that is not the required layout of its hierarchy |
+| `initial_state()` | `std::runtime_error` when the moments of the case cannot be reconstructed or any of them is not finite, or when a `QmomCase` with `absorbing_lower` lacks bounds or adaptive node counts; for a `CqmomCase` also `std::invalid_argument` for a layout that is not the required layout of its hierarchy |
 | Every function that reconstructs a `generalized` quadrature: `compute_qmom(...)`, `compute_cqmom(...)`, `initial_state()`, `state_candidate(...)` and the evolution functions | `std::bad_alloc` or `std::length_error` when $N_G$ is too large for the memory |
 | `PhaseSpaceHierarchy` constructor | `std::invalid_argument` for no node counts, a zero node count, an invalid conditioning order, families that are neither empty nor one per coordinate, a `generalized` coordinate whose $N_G$ does not exceed its node count, or too many nodes in total |
 | `CqmomPreparedCase` constructor | `std::invalid_argument` for a layout that is not the required layout of its hierarchy; wrong values show up when the case is used |
@@ -268,6 +271,9 @@ These throw instead of returning a status:
 | `Moment sequence has negative recurrence b = …` | The moments are not realizable. Check them first: mixing normalized and raw moments is a common cause. `check_realizability(...)` names the failing matrix. |
 | `Moment sequence supports at most k nodes …` | A fixed reconstruction asked for more nodes than the moments carry. Use adaptive mode or fewer nodes. |
 | `Moment sequence has m0 < cutoff.` | There is no population left; stop evolving it. |
+| `An absorbing lower boundary requires abscissa bounds.` | The lower bound is the boundary. Set `abscissa_bounds`, or `support_lower` and `support_upper` in the file, with an upper bound above every node, such as `1e300`. |
+| `An absorbing lower boundary requires adaptive node counts.` | Removing nodes lowers the node count. Leave `[qmom] adaptive` at `true`. |
+| `Every node of the state reached the absorbing lower boundary.` | The whole population left at the boundary; stop evolving it. |
 | `… returned nodes outside the configured interval.` | The moments imply nodes outside the bounds: the bounds or the moments are wrong. Without bounds, the interval is $[0, \infty)$ with the `gamma` or `lognormal` continuation and $[0, 1]$ with the `beta` continuation, and the moments are not those of a number density on it. |
 | `Wheeler recurrence produced non-finite values.` | The moments are near the range of a double. Use units that keep coordinates near unity. |
 | `Phase-space velocity callback returned a non-finite value …` | The message names the node; a velocity dividing by a coordinate that reached zero is typical. |

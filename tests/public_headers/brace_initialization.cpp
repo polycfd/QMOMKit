@@ -15,6 +15,9 @@ namespace public_header_brace_initialization
     // positions, and the settings of the generalized family follow the family.
     [[maybe_unused]] const qmomkit::QmomCase hyperbolic{qmomkit::MomentSet{1.0, 0.0, 1.0}, 1, {}, {}, qmomkit::QmomFamily::hyperbolic};
     [[maybe_unused]] const qmomkit::QmomCase generalized{qmomkit::MomentSet{1.0, 0.0, 1.0}, 1, {}, {}, qmomkit::QmomFamily::generalized, {9}};
+    // The absorbing switch follows the settings of the generalized family.
+    const qmomkit::AbscissaBounds unit_interval{0.0, 1.0};
+    [[maybe_unused]] const qmomkit::QmomCase absorbing{qmomkit::MomentSet{1.0, 0.5}, 1, {}, unit_interval, qmomkit::QmomFamily::classical, {}, true};
     [[maybe_unused]] const qmomkit::QmomOptions fixed{false};
     // The base node count follows the four older members of the result.
     [[maybe_unused]] const qmomkit::QmomResult result{{0.5}, {1.0}, qmomkit::QmomStatus::success, ""};

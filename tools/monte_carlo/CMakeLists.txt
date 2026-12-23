@@ -31,6 +31,7 @@ add_library(
     src/evolution.cpp
     src/moments.cpp
     src/output.cpp
+    src/removal.cpp
     src/sampling.cpp
     src/sampled_initialization.cpp
 )
@@ -82,6 +83,7 @@ if(BUILD_TESTING)
     endfunction()
 
     monte_carlo_add_test_executable(monte_carlo_population_birth_tests tests/population_birth.cpp)
+    monte_carlo_add_test_executable(monte_carlo_population_removal_tests tests/population_removal.cpp)
     monte_carlo_add_test_executable(monte_carlo_sampling_moment_verification_tests tests/sampling_moment_verification.cpp)
     monte_carlo_add_test_executable(monte_carlo_ensemble_evolution_tests tests/ensemble_evolution.cpp)
     monte_carlo_add_test_executable(monte_carlo_weighted_point_evolution_tests tests/weighted_point_evolution.cpp)

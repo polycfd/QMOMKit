@@ -1363,6 +1363,111 @@ void test_qmom_state_candidate_reports_failures_without_throwing()
     assert(threw);
 }
 
+// The message of the std::runtime_error that initial_state() throws, or an
+// empty string when it creates a state.
+std::string initial_state_error(const qmomkit::QmomCase& qmom_case)
+{
+    try
+    {
+        static_cast<void>(qmom_case.initial_state());
+    }
+    catch (const std::runtime_error& error)
+    {
+        return error.what();
+    }
+    return {};
+}
+
+void test_qmom_absorbing_lower_requires_abscissa_bounds()
+{
+    // The lower abscissa bound is the absorbing boundary, so a case with the
+    // switch but without bounds creates no state, whatever its family. The
+    // same cases without the switch create one.
+    const qmomkit::MomentSet exponential{1.0, 1.0, 2.0, 6.0, 24.0};
+    const qmomkit::QmomCase classical{exponential, 2};
+    qmomkit::QmomCase gamma = classical;
+    gamma.family = qmomkit::QmomFamily::generalized;
+    gamma.generalized_options = {5, qmomkit::GeneralizedContinuation::gamma};
+    qmomkit::QmomCase hyperbolic = classical;
+    hyperbolic.family = qmomkit::QmomFamily::hyperbolic;
+    const std::string message = "An absorbing lower boundary requires abscissa bounds.";
+    for (qmomkit::QmomCase qmom_case : {classical, gamma, hyperbolic})
+    {
+        assert(qmom_case.state_candidate(exponential).ok());
+        qmom_case.absorbing_lower = true;
+        const qmomkit::QmomStateCandidate candidate = qmom_case.state_candidate(exponential);
+        assert(candidate.status == qmomkit::StateCandidateStatus::invalid_input);
+        assert(!candidate.state.has_value());
+        assert(!candidate.reconstruction_status.has_value());
+        assert(candidate.message == message);
+        assert(initial_state_error(qmom_case) == "QMOM initial state reconstruction failed: " + message);
+    }
+}
+
+void test_qmom_absorbing_lower_requires_adaptive_node_counts()
+{
+    // Removing nodes lowers the node count, which fixed node counts forbid.
+    qmomkit::QmomOptions fixed;
+    fixed.adaptive = false;
+    const qmomkit::MomentSet exponential{1.0, 1.0, 2.0, 6.0};
+    qmomkit::QmomCase qmom_case{exponential, 2, fixed, qmomkit::AbscissaBounds{0.0, 10.0}};
+    assert(qmom_case.state_candidate(exponential).ok());
+    qmom_case.absorbing_lower = true;
+    const std::string message = "An absorbing lower boundary requires adaptive node counts.";
+    const qmomkit::QmomStateCandidate candidate = qmom_case.state_candidate(exponential);
+    assert(candidate.status == qmomkit::StateCandidateStatus::invalid_input);
+    assert(!candidate.state.has_value());
+    assert(!candidate.reconstruction_status.has_value());
+    assert(candidate.message == message);
+    assert(initial_state_error(qmom_case) == "QMOM initial state reconstruction failed: " + message);
+}
+
+void test_qmom_absorbing_lower_accepts_bounded_adaptive_cases()
+{
+    // With abscissa bounds and adaptive node counts, the switch is accepted for
+    // the classical family and for the bounded continuations of the
+    // generalized family, and the state holds the quadrature and moments of
+    // the same case without the switch.
+    const qmomkit::MomentSet exponential{1.0, 1.0, 2.0, 6.0, 24.0};
+    const qmomkit::MomentSet uniform{1.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0};
+    const qmomkit::QmomCase classical{exponential, 2, {}, qmomkit::AbscissaBounds{0.0, 10.0}};
+    const qmomkit::QmomCase gamma{exponential,
+                                  2,
+                                  {},
+                                  qmomkit::AbscissaBounds{0.0, std::numeric_limits<double>::max()},
+                                  qmomkit::QmomFamily::generalized,
+                                  {5, qmomkit::GeneralizedContinuation::gamma}};
+    const qmomkit::QmomCase beta{
+        uniform, 2, {}, qmomkit::AbscissaBounds{0.0, 1.0}, qmomkit::QmomFamily::generalized, {5, qmomkit::GeneralizedContinuation::beta}};
+    for (qmomkit::QmomCase qmom_case : {classical, gamma, beta})
+    {
+        const qmomkit::QmomStateCandidate without_switch = qmom_case.state_candidate(qmom_case.moments);
+        qmom_case.absorbing_lower = true;
+        const qmomkit::QmomStateCandidate with_switch = qmom_case.state_candidate(qmom_case.moments);
+        assert(without_switch.ok());
+        assert(with_switch.ok());
+        assert(with_switch.state->quadrature().abscissas == without_switch.state->quadrature().abscissas);
+        assert(with_switch.state->quadrature().weights == without_switch.state->quadrature().weights);
+        assert(with_switch.state->moment_values() == without_switch.state->moment_values());
+    }
+}
+
+void test_qmom_state_carries_absorbing_lower()
+{
+    // A state carries the switch of its case from state_candidate(...) and
+    // initial_state(), and a case without the switch gives a state without it.
+    const qmomkit::MomentSet exponential{1.0, 1.0, 2.0, 6.0};
+    qmomkit::QmomCase qmom_case{exponential, 2, {}, qmomkit::AbscissaBounds{0.0, 10.0}};
+    for (const bool absorbing_lower : {false, true})
+    {
+        qmom_case.absorbing_lower = absorbing_lower;
+        const qmomkit::QmomStateCandidate candidate = qmom_case.state_candidate(exponential);
+        assert(candidate.ok());
+        assert(candidate.state->absorbing_lower() == absorbing_lower);
+        assert(qmom_case.initial_state().absorbing_lower() == absorbing_lower);
+    }
+}
+
 // The family, its settings and the options of a case, which QmomCase holds as
 // separate members.
 struct FamilySettings
@@ -3337,6 +3442,10 @@ int main(const int argc, char** argv)
             {"qmom_state_candidate_applies_the_realizability_policy", test_qmom_state_candidate_applies_the_realizability_policy},
             {"qmom_state_candidate_accepts_indeterminate_moments_when_allowed", test_qmom_state_candidate_accepts_indeterminate_moments_when_allowed},
             {"qmom_state_candidate_reports_failures_without_throwing", test_qmom_state_candidate_reports_failures_without_throwing},
+            {"qmom_absorbing_lower_requires_abscissa_bounds", test_qmom_absorbing_lower_requires_abscissa_bounds},
+            {"qmom_absorbing_lower_requires_adaptive_node_counts", test_qmom_absorbing_lower_requires_adaptive_node_counts},
+            {"qmom_absorbing_lower_accepts_bounded_adaptive_cases", test_qmom_absorbing_lower_accepts_bounded_adaptive_cases},
+            {"qmom_state_carries_absorbing_lower", test_qmom_state_carries_absorbing_lower},
             {"qmom_hyperbolic_family_is_the_hyperbolic_reconstruction", test_qmom_hyperbolic_family_is_the_hyperbolic_reconstruction},
             {"qmom_hyperbolic_family_takes_no_abscissa_bounds", test_qmom_hyperbolic_family_takes_no_abscissa_bounds},
             {"qmom_hyperbolic_state_holds_up_to_n_plus_one_nodes", test_qmom_hyperbolic_state_holds_up_to_n_plus_one_nodes},

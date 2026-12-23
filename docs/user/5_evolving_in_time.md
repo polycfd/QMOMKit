@@ -176,6 +176,9 @@ const qmomkit::QmomPhaseSpaceEvolutionResult result =
     qmomkit::advance_qmom_phase_space(state, time, time_step, velocity, removal, injection, options);
 ```
 
+Particles that leave at a lower size, such as evaporated droplets, can instead
+be removed by an [absorbing lower boundary](#absorbing-lower-boundary).
+
 ### Rules for every callback
 
 - Return exactly the number of values requested, all finite.
@@ -192,12 +195,13 @@ const qmomkit::QmomPhaseSpaceEvolutionResult result =
 ## Adaptive node counts
 
 In adaptive mode a state remembers how many nodes each branch currently has.
-Node advection never changes these counts; only the reconstruction after a
-source step does. There a branch may lose nodes, or gain one if the moments
-support it. In CQMOM, when a branch's node count changes, the branches below it
-condition on other nodes and start from their maximum node count. Node counts
-therefore shrink readily, and a branch that keeps its parent grows by at most
-one node per step.
+Apart from the removal at an
+[absorbing lower boundary](#absorbing-lower-boundary), node advection never
+changes these counts, and only the reconstruction after a source step does.
+There a branch may lose nodes, or gain one if the moments support it. In CQMOM,
+when a branch's node count changes, the branches below it condition on other
+nodes and start from their maximum node count. Node counts therefore shrink
+readily, and a branch that keeps its parent grows by at most one node per step.
 
 A QMOM state reports three node counts, each relative to the node count $N$ of
 its case:
@@ -220,12 +224,46 @@ its case:
   its base node count equals its active node count. For `generalized`, the
   $N_G$ nodes rest on the classical quadrature of $k \le N$ nodes they continue,
   so their base node count is $k$. A base node count below $N$ therefore shows,
-  in every family, that adaptive reconstruction has reduced the state.
+  in every family, that adaptive reconstruction, or a removal at an
+  [absorbing lower boundary](#absorbing-lower-boundary), has reduced the state.
 
 For example, a `hyperbolic` state with $N = 3$ has a maximum node count of 4.
 While it holds the four nodes of HyQMOM, its active node count is 4 and its
 base node count is 3. After a reduction to a classical two-node quadrature,
 both are 2.
+
+## Absorbing lower boundary
+
+Particles that shrink, such as evaporating droplets, may leave the population at a
+lower size. With `absorbing_lower` set, the lower bound of a QMOM case is such
+a boundary, and after each node advection the nodes at or below it leave the
+state with their weights:
+
+```cpp
+qmomkit::QmomCase qmom_case{moments, 3, {}, qmomkit::AbscissaBounds{0.0, std::numeric_limits<double>::max()}};
+qmom_case.absorbing_lower = true;
+```
+
+The case needs bounds and adaptive node counts. In a file, set
+`absorbing_lower = true` in `[phase_space]` with an upper bound above every
+node, such as `support_upper = 1e300`. Each step reports the removed nodes and
+their number density in `diagnostics.removed_node_count` and
+`removed_number_density`, and fails with `advection_failed` when no node
+remains.
+
+The velocity is also evaluated below the bound, so it must be finite there and
+must not move a node back above it. Where your physics is undefined below the
+bound, return zero there, for example `if (v <= 0.0) dvdt = 0.0;`, and use
+`rk23` or `rk45`, since `ssp_rk3` misses some crossings of such a jump. Better,
+choose a coordinate whose velocity stays finite at the bound, such as the
+surface $S = d^2$ of an evaporating droplet, with
+$\mathrm{d}S/\mathrm{d}t = -K$, rather than its diameter.
+
+Classical QMOM loses its particles one node at a time. With the `generalized`
+family, the removal follows the number density closely once enough nodes lie
+near the bound. How many are enough depends on the time step too, so compare
+with a run with more nodes, as in
+[`gqmom_1d_droplet_evaporation_with-mc`](../../examples/gqmom_1d_droplet_evaporation_with-mc/README.md).
 
 ## Reading a state
 
@@ -266,9 +304,10 @@ On failure, `result.state` is the state the step started from and
 `diagnostics.failed_stage` in which part of the step; the
 [Reference](8_reference.md#statuses) lists both. An invalid option, such as a
 negative tolerance, is reported as `invalid_input` before anything runs, so a
-step failure always concerns the numerics or your callbacks. Retrying with a
-smaller step, or stopping, is your decision. A failed CQMOM step may also
-return a `diagnostic_quadrature`, for diagnosis only.
+step failure always concerns the numerics, your callbacks, or the last nodes
+leaving at an absorbing lower boundary. Retrying with a smaller step, or
+stopping, is your decision. A failed CQMOM step may also return a
+`diagnostic_quadrature`, for diagnosis only.
 
 ## Writing output
 

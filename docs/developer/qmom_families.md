@@ -503,6 +503,45 @@ $k=1$, $p_2=1$, which the moments of points at the two ends only give, makes
 $\alpha=\beta=-1$ and $p^J_1=0/0$, which the check of the continued recurrence
 rejects. The continuation does not read $\nu$.
 
+### Absorbing lower boundary
+
+A QMOM state of the `generalized` family can have an absorbing lower boundary,
+the lower abscissa bound, at which state evolution removes the nodes after
+every advection stage
+([Phase-space evolution](phase_space_evolution.md#absorbing-lower-boundary)).
+The `normal` continuation takes no bounds and can therefore have no such boundary. For the
+`gamma`, `lognormal`, and `beta` continuations, the bounds are the interval of the
+continuation, so the boundary is where the number density of the continuation
+starts. Only explicit bounds make the boundary, not the default interval of a
+continuation without bounds. In C++, the bounds $[0,\text{DBL\_MAX}]$ give the
+default interval of the `gamma` and `lognormal` continuations exactly. A file takes
+only finite bounds, so it gives a half-line by an upper bound above every node,
+such as `1e300`.
+
+The nodes that remain after a removal are no longer the quadrature continued
+from the classical nodes, so the state keeps the smaller of its base node count
+and the number of remaining nodes
+([Phase-space evolution](phase_space_evolution.md#node-counts)). The
+post-source reconstruction then places the $N_G$ nodes anew from the moments of
+the remaining ones at every step. With enough nodes near the boundary, a node
+reaches it in most steps, and the number density follows the exact one
+closely. A classical state with its few nodes loses its particles one node at a
+time, each node with a large share of them.
+
+Removal moves whole weighted points. A step that removes no node keeps the
+number density while the exact one decreases, and the next removal takes a
+whole node, so the error is of the order of the weight of a node near the
+boundary. That weight falls as $N_G$ grows, but at a given $N_G$ a shorter step
+makes steps without a removal more frequent. In the GQMOM case of
+[`absorbing_lower_boundary.cpp`](../../tests/verification/phase_space_evolution/absorbing_lower_boundary.cpp),
+$N_G = 80$ removes no node in 1 of 40, 37 of 80 and 121 of 160 steps for
+$\Delta t = 0.1$, $0.05$ and $0.025$, and the error is not monotonic in
+$\Delta t$. In
+[`gqmom_1d_droplet_evaporation_with-mc`](../../examples/gqmom_1d_droplet_evaporation_with-mc/README.md),
+at steady state, $N_G = 80$ removes the injected droplets in every step, while
+$N_G = 20$ removes a node in every third step only. The accuracy therefore
+depends on $N_G$ and the step together.
+
 ### Generalized coordinates in CQMOM
 
 A coordinate of a CQMOM hierarchy is `generalized` when its entry in

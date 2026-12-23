@@ -18,7 +18,7 @@ access classes ([Architecture](architecture.md#public-and-internal-boundary)).
 | | `QmomState` | `CqmomState` |
 | --- | --- | --- |
 | Moments | $m_0, \ldots, m_{K-1}$, as many as the case or candidate gave | the required moments of the hierarchy's layout |
-| Reconstruction settings | the case's node count $N$, `QmomOptions`, abscissa bounds, family and the settings of the generalized family, copied from the case; `maximum_node_count()` is the family's maximum ([QMOM families](qmom_families.md)) | the settings of the `CqmomCase`, and the prepared branch structure, shared read-only along the lineage |
+| Reconstruction settings | the case's node count $N$, `QmomOptions`, abscissa bounds, family, the settings of the generalized family and the absorbing switch `absorbing_lower()`, copied from the case; `maximum_node_count()` is the family's maximum ([QMOM families](qmom_families.md)) | the settings of the `CqmomCase`, and the prepared branch structure, shared read-only along the lineage |
 | Node counts | `active_node_count()`, the number of quadrature nodes, and `base_node_count()`, the number of nodes of the classical quadrature on which they rest | `active_branch_counts()`, one entry per branch; empty for a fixed case |
 | Quadrature | `quadrature()`, the accepted `QmomResult` | `quadrature()`, the accepted `CqmomQuadrature` |
 
@@ -94,14 +94,16 @@ construction stay in those stages, separately for QMOM and CQMOM.
 
 Node advection integrates $\mathrm{d}\boldsymbol{\xi}_j/\mathrm{d}t =
 \dot{\boldsymbol{\xi}}(t, \boldsymbol{\xi}_j)$ for every node $j$. Weights, terminal
-paths, storage layout, active counts, and the QMOM base node count are kept; the
-stage then sums the stored moments from the moved nodes
+paths, storage layout, active counts, and the QMOM base node count are kept, and
+the stage then sums the stored moments from the moved nodes
 (`QmomStateAccess::from_quadrature`,
 `internal::reconstruct_trusted_cqmom_moments`). Advection never reconstructs a
-quadrature, in QMOM or CQMOM, so it cannot change a node count and runs no
-realizability check. Abscissa bounds apply only where a quadrature is
-reconstructed from moments; advection neither clips nor rejects a node that
-leaves them.
+quadrature, in QMOM or CQMOM, and runs no realizability check. Abscissa bounds
+apply only where a quadrature is reconstructed from moments, so advection
+neither clips nor rejects a node that leaves them. The one exception is the
+absorbing lower boundary of a QMOM state
+([Absorbing lower boundary](#absorbing-lower-boundary)), which removes nodes
+and so changes the counts.
 
 `integrate_nodes` in [`src/node_advection.cpp`](../../src/node_advection.cpp)
 packs the coordinates node-major, node $j$ at $[jD, (j+1)D)$ for $D$
@@ -165,6 +167,52 @@ interval. On either, node advection reports `integration_failed` and keeps
 the input nodes. Invalid options, such as an explicit `min_step` above an
 explicit `max_step`, are `NodeAdvectionStatus::invalid_input` before the
 velocity is called.
+
+### Absorbing lower boundary
+
+A QMOM state whose case sets `absorbing_lower` treats its lower abscissa bound
+$\ell$ as an absorbing boundary. For
+$\partial_t n + \partial_\xi(\dot\xi\, n) = 0$ on $\xi > \ell$ with
+$\dot\xi(\ell) < 0$, particles leave through $\ell$, and
+$\mathrm{d}m_0/\mathrm{d}t$ contains the point value $n(\ell)$, which a
+quadrature does not define. The nodes are particle trajectories, so instead of
+that value, a node that reaches $\ell$ leaves the state with its weight.
+
+`advance_qmom_advection_stage` calls `advance_nodes` as without the switch.
+Once the integration has succeeded, `remove_absorbed_nodes` removes every node
+at or below $\ell$ with its weight and keeps the other nodes in their order. It
+adds the number of removed nodes and their summed weight to `removed_node_count`
+and `removed_number_density` of the diagnostics, which total the advection
+stages of the call. The stage then sets the base node count of the remaining
+nodes ([Node counts](#node-counts)), and `from_quadrature` sums their moments.
+When no node remains, the step fails ([Statuses](#statuses)). Without the
+switch, the stage is unchanged, and `advance_nodes`, which takes no state,
+never removes a node.
+
+The removal looks at the nodes once, at the end of the stage. A node at or
+below $\ell$ when the stage starts is removed after it, also when it does not
+move. A node that crosses $\ell$ and returns above it within the stage would
+stay, which the velocity contract excludes ([Callbacks](#callbacks)). The upper
+bound is never absorbing.
+
+A velocity that keeps its sign beyond $\ell$, such as the constant $-K$ of the
+$d^2$ law in the surface $S = d^2$, lets nodes cross at no extra cost. A
+velocity that returns zero at or below $\ell$ jumps there. `rk23` and `rk45`
+then shorten their steps until the error estimate resolves the crossing, which
+costs extra steps and velocity evaluations for every node that crosses, but
+needs no event location.
+
+`ssp_rk3`, one step without error control, does not resolve the jump. Take a
+velocity that is $-c$ above $\ell$ and zero at or below it, and a node that
+reaches $\ell$ after the fraction $s \le 1$ of the step. The first stage of
+SSP-RK3 carries the node to or below $\ell$, where the velocity is zero. The
+step then moves the node by $\tfrac{5}{6}c\,\Delta t$ for $s > \tfrac{1}{4}$,
+and by $\tfrac{1}{6}c\,\Delta t$ for $s \le \tfrac{1}{4}$, where the second
+stage lies at or below $\ell$ too. A node with
+$\tfrac{1}{6} < s \le \tfrac{1}{4}$ or $\tfrac{5}{6} < s \le 1$ therefore stays
+above $\ell$. QMOMKit cannot tell whether a velocity returns zero at the
+boundary, so it refuses no scheme, and a velocity with a jump at the boundary
+needs `rk23` or `rk45`.
 
 ## Moment source
 
@@ -258,6 +306,19 @@ it has grown back to its full quadrature. In fixed mode, a state holds its full
 quadrature, except that a `generalized` state with moments on the boundary
 holds the classical $N$ nodes.
 
+After an advection stage removed nodes at an absorbing lower boundary
+([Absorbing lower boundary](#absorbing-lower-boundary)), a state holds the nodes
+that remain of its full or reduced quadrature. The remaining nodes of a `classical` state are the
+classical quadrature of their own moments, so its base node count becomes their
+number. The remaining nodes of a `generalized` state are no longer the
+quadrature continued from its classical nodes, and its base node count becomes
+the smaller of its previous value and the number of nodes that remain. Such a
+`generalized` state holds fewer than $N_G$ nodes on base node count $k$, and
+`holds_full_quadrature` is false for it. Its next reconstruction asks for the
+reduced quadrature request at $k$, which at $k = N$ equals the full quadrature
+request, so the post-source reconstruction returns to $N_G$ nodes wherever the
+moments allow.
+
 Every reconstruction of a state's moments asks for one of the quadrature
 requests. This is the count rule in
 [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp).
@@ -274,11 +335,13 @@ the same kind again with the state's own base node count. The source stages and
 the post-source reconstruction at the state's own count use
 `current_reconstruction_request`. After a source step, the state has the base
 node count of its post-source reconstruction, and node advection leaves it
-unchanged.
+unchanged unless it removes nodes at an absorbing lower boundary.
 
 Active node counts follow one policy:
 
-- **Advection** keeps every count.
+- **Advection** keeps every count, except that the removal at an absorbing
+  lower boundary lowers the active count of a QMOM state and sets its base
+  node count as above.
 - **Source stages**: a stage reconstruction uses the state's counts as
   ceilings, so a `classical` or `hyperbolic` state or CQMOM branch may lose
   nodes but never grows. Only the branches below a branch that lost nodes,
@@ -347,8 +410,9 @@ Every evolution entry point, `advance_*_phase_space`, `advance_*_advection`,
 `advance_*_moment_source`, and their batches, checks the options of the stages
 it runs before running any stage or calling any callback, and reports a
 violation as `invalid_input` with `failed_stage == none`. A step failure
-therefore always concerns the numerics or a callback. The checks are those the
-stages apply themselves:
+therefore always concerns the numerics, a callback, or the last nodes leaving
+at an absorbing lower boundary. The checks are those the stages apply
+themselves:
 
 | Options | Validator | Checked |
 | --- | --- | --- |
@@ -362,6 +426,17 @@ options, source helpers ignore node options, and `ssp_rk3` ignores
 `adaptive_options`. The stateless source operators run the same validators and
 report `MomentSourceUpdateStatus::invalid_input`.
 
+The absorbing lower boundary of a QMOM case is checked when a state is created,
+not by the evolution entry points, so every state carries a valid switch.
+`internal::absorbing_lower_error` refuses the switch without abscissa bounds,
+since the lower bound is the boundary, and with fixed node counts, since
+removing nodes lowers the node count. `state_candidate(...)` reports a refusal
+as `invalid_input` before any reconstruction, `initial_state()` throws it, and
+the QMOM parser reports it at the line of `absorbing_lower`
+([Configuration and output](configuration_and_output.md#mapping-to-objects)).
+The `hyperbolic` family and the `normal` continuation of `generalized` refuse
+abscissa bounds of their own, so they cannot have the boundary.
+
 ## Callbacks
 
 | Callback | Shape | Contract |
@@ -374,6 +449,17 @@ node-advection step, and filling keeps those calls free of allocation;
 `OdeRhs`, the integrators' interface, fills one for the same reason. A source
 runs once per SSP-RK3 stage, so returning a vector costs little and keeps the
 most common callback simple.
+
+With an absorbing lower boundary, the velocity is evaluated as without it, so
+within a stage also at nodes at and below the bound. It must be finite there
+and must not carry a node back above the bound, since the removal looks only at
+the end of the stage ([Absorbing lower boundary](#absorbing-lower-boundary)). A
+velocity whose physics is undefined below the bound returns zero at or below
+it, for example `if (v <= 0.0) dvdt = 0.0;` for a particle volume $v$, and then
+jumps at the bound. A coordinate in which the velocity stays finite and keeps
+its sign at the bound needs no such zero, such as the surface $S = d^2$ for the
+$d^2$ law, where the velocity is $-K$, rather than the diameter, where
+$-K/(2d)$ diverges at zero.
 
 Size and finiteness are checked after every call
 (`internal::validate_packed_phase_space_velocity_result` in
@@ -409,7 +495,7 @@ entry contributes a zero derivative.
 | `PhaseSpaceEvolutionStatus` | Cause | Detail in `diagnostics` |
 | --- | --- | --- |
 | `invalid_input` | input or option check | `failed_stage == none` |
-| `advection_failed` | velocity callback or node integration | `first_advection_status`, `second_advection_status`, `NodeAdvectionDiagnostics::adaptive_status` |
+| `advection_failed` | velocity callback or node integration, or no node left after the removal at an absorbing lower boundary | `first_advection_status`, `second_advection_status`, `NodeAdvectionDiagnostics::adaptive_status`; `removed_node_count`, `removed_number_density` |
 | `moment_reconstruction_failed` | moments of the moved or reconstructed quadrature not finite | `first_reconstruction_diagnostics`, `final_reconstruction_diagnostics` after advection; `failed_stage` and the message after the source |
 | `moment_source_failed` | source or boundary callback, stage reconstruction, predicate rejection, minimum step | `moment_source_status`, `moment_source_diagnostics` |
 | `inversion_failed` | post-source reconstruction | `post_source_qmom_status`, `post_source_cqmom_status`, `post_source_cqmom_diagnostics` |
@@ -420,6 +506,15 @@ written only after that stage's node integration succeeded; otherwise they keep
 their defaults, `success == false` and `moment_count == 0`, also for a scheme or
 helper without that stage. The moments summed after the post-source
 reconstruction have no record of their own.
+
+When the removal at an absorbing lower boundary leaves no node, the step fails
+with `advection_failed` at the stage of the removal, with the message
+`Every node of the state reached the absorbing lower boundary.` The
+node-advection status of that stage is `success`, since its integration
+succeeded, and its reconstruction diagnostics keep their defaults. The removal
+counts describe the failed call, and the result holds the input state with all
+its nodes, as for every failure. QMOMKit has no empty state, so the step cannot
+return one.
 
 On failure, `CqmomPhaseSpaceEvolutionResult::diagnostic_quadrature` holds the
 quadrature the failing stage produced or started from: the rejected
@@ -444,15 +539,19 @@ A change to a stage, a scheme or an integrator needs the evidence of
 commuting cases, whose split solution is exact, isolate the integrators, and
 noncommuting cases measure the splitting order, about two for `strang` and one
 for `advsrc` and `srcadv`. A new scheme adds its order there, and a new status
-or diagnostic a component-regression test of the failing path.
+or diagnostic a component-regression test of the failing path. The removal at
+an absorbing lower boundary is verified there against exact trajectories and
+the exact number density under constant shrinkage
+(`absorbing_lower_boundary.cpp`).
 
 ## Where the code lives
 
 | Function | File | Role |
 | --- | --- | --- |
 | `qmom_state_candidate`, `cqmom_state_candidate` | [`src/public_api.cpp`](../../src/public_api.cpp) | create states for `initial_state()` and `state_candidate(...)` |
+| `internal::absorbing_lower_error` | [`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp) | the checks of an absorbing lower boundary, for state creation and the QMOM parser |
 | `execute_phase_space_evolution_sequence` | [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp) | splitting schemes |
-| `advance_qmom_advection_stage`, `advance_cqmom_advection_stage` | [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp) | advection stage |
+| `advance_qmom_advection_stage`, `remove_absorbed_nodes`, `advance_cqmom_advection_stage` | [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp) | advection stage, and the removal at an absorbing lower boundary |
 | `advance_qmom_moment_source_stage`, `advance_cqmom_moment_source_stage`, `select_post_source_qmom`, `holds_full_quadrature`, `full_quadrature_request`, `reduced_quadrature_request`, `current_reconstruction_request` | [`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp) | source stage, post-source reconstruction, the QMOM count rule |
 | `advance_nodes`, `integrate_nodes`, `make_phase_space_velocity` | [`src/node_advection.cpp`](../../src/node_advection.cpp) | node advection |
 | `integrate_embedded_rk`, `ssp_rk3_step` | [`src/runge_kutta.cpp`](../../src/runge_kutta.cpp) | generic integrators |

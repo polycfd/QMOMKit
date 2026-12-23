@@ -452,6 +452,56 @@ void test_qmom_family_takes_no_abscissa_bounds()
     assert(!unbounded.value().abscissa_bounds.has_value());
 }
 
+void test_qmom_absorbing_lower_key_sets_the_case()
+{
+    // [phase_space] absorbing_lower sets QmomCase::absorbing_lower, with
+    // explicit moments and with [initial]. Without the key, it is false.
+    const std::string bounds = "support_lower = 0\nsupport_upper = 10\n";
+    for (const std::string& rest : {std::string("[moments]\nvalues = 1, 1, 2, 6\n"), normal_initialization})
+    {
+        const auto on = qmomkit::config::parse_qmom(qmom_file(bounds + "absorbing_lower = true\n", rest));
+        assert(on.ok());
+        assert(on.value().absorbing_lower);
+        const auto off = qmomkit::config::parse_qmom(qmom_file(bounds + "absorbing_lower = false\n", rest));
+        assert(off.ok());
+        assert(!off.value().absorbing_lower);
+        const auto absent = qmomkit::config::parse_qmom(qmom_file(bounds, rest));
+        assert(absent.ok());
+        assert(!absent.value().absorbing_lower);
+    }
+}
+
+void test_qmom_absorbing_lower_key_must_be_true_or_false()
+{
+    const auto parsed = qmomkit::config::parse_qmom(
+        qmom_file("support_lower = 0\nsupport_upper = 10\nabsorbing_lower = yes\n", "[moments]\nvalues = 1, 1, 2, 6\n"), "f.qmom");
+    assert(parsed.error() == "f.qmom:5: Key 'phase_space.absorbing_lower' must be true or false.");
+}
+
+void test_qmom_absorbing_lower_key_reports_its_refusals_at_its_line()
+{
+    // Without abscissa bounds, and with fixed node counts, a file with the
+    // switch is refused at the line of absorbing_lower, with the messages of
+    // state_candidate.
+    const std::string four_moments = "[moments]\nvalues = 1, 1, 2, 6\n";
+    assert(qmomkit::config::parse_qmom(qmom_file("absorbing_lower = true\n", four_moments), "f.qmom").error() ==
+           "f.qmom:3: An absorbing lower boundary requires abscissa bounds.");
+    assert(qmomkit::config::parse_qmom(
+               qmom_file("support_lower = 0\nsupport_upper = 10\nabsorbing_lower = true\n", four_moments + "\n[qmom]\nadaptive = false\n"), "f.qmom")
+               .error() == "f.qmom:5: An absorbing lower boundary requires adaptive node counts.");
+}
+
+void test_cqmom_files_reject_the_absorbing_lower_key()
+{
+    // CQMOM states have no absorbing lower boundary, so both CQMOM loaders
+    // report the key as unknown.
+    std::string with_key = cqmom_text;
+    const std::string conditioning = "conditioning_order = 1, 0\n";
+    with_key.insert(with_key.find(conditioning) + conditioning.size(), "absorbing_lower = true\n");
+    assert(has_message_fragment(qmomkit::config::parse_cqmom_prepared(with_key, "cqmom-test"), "Unknown key 'phase_space.absorbing_lower'."));
+    assert(has_message_fragment(qmomkit::config::parse_cqmom(with_key, "cqmom-test"), "Unknown key 'phase_space.absorbing_lower'."));
+}
+
 void test_qmom_generalized_keys_set_the_generalized_options()
 {
     // qmom_family = generalized reads generalized_node_counts, and
@@ -5233,6 +5283,10 @@ int main(const int argc, char** argv)
             {"qmom_generalized_abscissa_bounds_are_refused_only_with_the_normal_continuation",
              test_qmom_generalized_abscissa_bounds_are_refused_only_with_the_normal_continuation},
             {"qmom_family_takes_no_abscissa_bounds", test_qmom_family_takes_no_abscissa_bounds},
+            {"qmom_absorbing_lower_key_sets_the_case", test_qmom_absorbing_lower_key_sets_the_case},
+            {"qmom_absorbing_lower_key_must_be_true_or_false", test_qmom_absorbing_lower_key_must_be_true_or_false},
+            {"qmom_absorbing_lower_key_reports_its_refusals_at_its_line", test_qmom_absorbing_lower_key_reports_its_refusals_at_its_line},
+            {"cqmom_files_reject_the_absorbing_lower_key", test_cqmom_files_reject_the_absorbing_lower_key},
             {"cqmom_qmom_family_key_sets_the_coordinate_families", test_cqmom_qmom_family_key_sets_the_coordinate_families},
             {"cqmom_file_with_hyperbolic_coordinates_matches_the_case_built_in_code",
              test_cqmom_file_with_hyperbolic_coordinates_matches_the_case_built_in_code},

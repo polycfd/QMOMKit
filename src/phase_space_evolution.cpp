@@ -256,6 +256,31 @@ void record_source_update_diagnostics(PhaseSpaceEvolutionDiagnostics& diagnostic
     return QmomResult{quadrature.abscissas, quadrature.weights, status, quadrature.message};
 }
 
+// Removes the nodes of an advected quadrature at or below the absorbing lower
+// boundary of its state, with their weights, keeps the other nodes in their
+// order, and adds the number removed and their summed weight to the
+// diagnostics. Returns the number of nodes removed.
+std::size_t remove_absorbed_nodes(QmomResult& quadrature, const double boundary, PhaseSpaceEvolutionDiagnostics& diagnostics)
+{
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < quadrature.weights.size(); ++i)
+    {
+        if (quadrature.abscissas[i] <= boundary)
+        {
+            ++diagnostics.removed_node_count;
+            diagnostics.removed_number_density += quadrature.weights[i];
+            continue;
+        }
+        quadrature.abscissas[kept] = quadrature.abscissas[i];
+        quadrature.weights[kept] = quadrature.weights[i];
+        ++kept;
+    }
+    const std::size_t removed = quadrature.weights.size() - kept;
+    quadrature.abscissas.resize(kept);
+    quadrature.weights.resize(kept);
+    return removed;
+}
+
 void add_advection_totals(PhaseSpaceEvolutionDiagnostics& diagnostics)
 {
     diagnostics.total_node_advection_steps = diagnostics.first_advection_diagnostics.step_count + diagnostics.second_advection_diagnostics.step_count;
@@ -459,14 +484,38 @@ void validate_qmom_moment_source_input(const QmomState& state, const double t, c
     }
 
     // Advection moves the nodes but keeps their number and the reconstruction
-    // they came from, so the state keeps its base node count.
+    // they came from, so the state keeps its base node count. Only an absorbing
+    // lower bound removes nodes, which changes both counts.
     QmomResult advected = qmom_from_quadrature(advection.quadrature);
     advected.base_node_count = state.base_node_count();
+    if (state.absorbing_lower())
+    {
+        // A state with the switch has abscissa bounds, since state_candidate
+        // refuses the switch without them.
+        const std::size_t removed = remove_absorbed_nodes(advected, state.abscissa_bounds()->lower, diagnostics);
+        if (advected.weights.empty())
+        {
+            failure = qmom_failure(rollback_state, PhaseSpaceEvolutionStatus::advection_failed,
+                                   final_advection ? PhaseSpaceEvolutionStage::second_advection_half_step
+                                                   : PhaseSpaceEvolutionStage::first_advection_half_step,
+                                   diagnostics, t, "Every node of the state reached the absorbing lower boundary.");
+            return false;
+        }
+        // The remaining nodes of a classical state form the classical rule of
+        // their own moments. The remaining nodes of a generalized state no
+        // longer form its continued rule, and its base node count cannot
+        // exceed the number of nodes that remain.
+        if (removed > 0)
+        {
+            const std::size_t remaining = advected.weights.size();
+            advected.base_node_count = state.family() == QmomFamily::generalized ? std::min(state.base_node_count(), remaining) : remaining;
+        }
+    }
     try
     {
-        accepted_state = internal::QmomStateAccess::from_quadrature(std::move(advected), state.moment_values().size(),
-                                                                    internal::QmomStateAccess::node_count(state), state.qmom_options(),
-                                                                    state.abscissa_bounds(), state.family(), state.generalized_options());
+        accepted_state = internal::QmomStateAccess::from_quadrature(
+            std::move(advected), state.moment_values().size(), internal::QmomStateAccess::node_count(state), state.qmom_options(),
+            state.abscissa_bounds(), state.family(), state.generalized_options(), state.absorbing_lower());
         if (final_advection)
         {
             diagnostics.final_reconstruction_diagnostics = successful_reconstruction(accepted_state.moment_values().size());
@@ -544,9 +593,9 @@ void validate_qmom_moment_source_input(const QmomState& state, const double t, c
     }
     try
     {
-        accepted_state = internal::QmomStateAccess::from_quadrature(std::move(selected_quadrature), state.moment_values().size(),
-                                                                    internal::QmomStateAccess::node_count(state), state.qmom_options(),
-                                                                    state.abscissa_bounds(), state.family(), state.generalized_options());
+        accepted_state = internal::QmomStateAccess::from_quadrature(
+            std::move(selected_quadrature), state.moment_values().size(), internal::QmomStateAccess::node_count(state), state.qmom_options(),
+            state.abscissa_bounds(), state.family(), state.generalized_options(), state.absorbing_lower());
     }
     catch (const std::exception& error)
     {

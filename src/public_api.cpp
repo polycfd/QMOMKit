@@ -234,9 +234,11 @@ QmomResult compute_qmom_growth_trial(const MomentSet& moments, const QmomReconst
 } // namespace internal
 
 QmomState::QmomState(std::vector<double> moments, QmomResult quadrature, const std::size_t node_count, QmomOptions qmom_options,
-                     std::optional<AbscissaBounds> abscissa_bounds, const QmomFamily family, GeneralizedOptions generalized_options)
+                     std::optional<AbscissaBounds> abscissa_bounds, const QmomFamily family, GeneralizedOptions generalized_options,
+                     const bool absorbing_lower)
     : moments_(std::move(moments)), quadrature_(std::move(quadrature)), node_count_(node_count), qmom_options_(std::move(qmom_options)),
-      abscissa_bounds_(std::move(abscissa_bounds)), family_(family), generalized_options_(std::move(generalized_options))
+      abscissa_bounds_(std::move(abscissa_bounds)), family_(family), generalized_options_(std::move(generalized_options)),
+      absorbing_lower_(absorbing_lower)
 {
 }
 
@@ -293,6 +295,12 @@ namespace
 [[nodiscard]] QmomStateCandidate qmom_state_candidate(const QmomCase& qmom_case, const MomentSet& moments, const RealizabilityPolicy* const policy)
 {
     QmomStateCandidate candidate;
+    if (const char* error = internal::absorbing_lower_error(qmom_case.absorbing_lower, qmom_case.abscissa_bounds, qmom_case.qmom_options);
+        error != nullptr)
+    {
+        candidate.message = error;
+        return candidate;
+    }
     if (policy != nullptr)
     {
         if (const char* error = internal::realizability_policy_error(*policy); error != nullptr)
@@ -338,7 +346,8 @@ namespace
     try
     {
         candidate.state = internal::QmomStateAccess::from_quadrature(std::move(quadrature), moments.size(), node_count, qmom_case.qmom_options,
-                                                                     qmom_case.abscissa_bounds, qmom_case.family, qmom_case.generalized_options);
+                                                                     qmom_case.abscissa_bounds, qmom_case.family, qmom_case.generalized_options,
+                                                                     qmom_case.absorbing_lower);
     }
     catch (const std::overflow_error& error)
     {

@@ -6,6 +6,7 @@ set(component_case_sources
     cqmom_drag_and_degenerate_moments.cpp
     cqmom_hyperbolic_coordinates.cpp
     cqmom_generalized_coordinates.cpp
+    qmom_absorbing_lower_boundary.cpp
 )
 
 foreach(source_file IN LISTS component_case_sources)

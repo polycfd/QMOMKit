@@ -914,6 +914,7 @@ std::vector<std::string> qmom_explicit_allowed_keys()
             "phase_space.generalized_node_counts",
             "phase_space.generalized_continuation",
             "phase_space.generalized_nu",
+            "phase_space.absorbing_lower",
             "qmom.adaptive",
             "moments.values"};
 }
@@ -3194,6 +3195,8 @@ ConfigurationResult<QmomCase> parse_qmom(const std::string_view text, std::strin
     validate_format_version(parsed, source_name);
     std::optional<QmomOptions> qmom_options = parse_qmom_options_from_parsed(parsed, source_name);
     const std::optional<QmomFamily> family = parse_qmom_family(parsed, source_name);
+    bool absorbing_lower = false;
+    parse_optional_bool(parsed, "phase_space.absorbing_lower", source_name, absorbing_lower);
     const Entry* node_counts_entry = require_entry(parsed, "phase_space.node_counts", source_name);
     if (!parsed.moments.empty())
     {
@@ -3252,14 +3255,26 @@ ConfigurationResult<QmomCase> parse_qmom(const std::string_view text, std::strin
         }
         break;
     }
+    // A file reports a refused absorbing boundary at the line of its key, with
+    // the message of state_candidate.
+    if (const char* error = internal::absorbing_lower_error(absorbing_lower, abscissa_bounds, qmom_options.value_or(QmomOptions{})); error != nullptr)
+    {
+        add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.absorbing_lower")->line, error);
+        return failure_result<QmomCase>(std::move(parsed));
+    }
 
     ConfigurationResult<InitialConditionSpecification> initial_condition = parse_qmom_initial_condition_from_parsed(std::move(parsed), source_name);
     if (!initial_condition)
     {
         return ConfigurationResult<QmomCase>::failure(initial_condition.error());
     }
-    return create_family_qmom_case(initial_condition.value(), node_counts[0], qmom_options.value_or(QmomOptions{}), std::move(source_name),
-                                   abscissa_bounds, *family, generalized);
+    ConfigurationResult<QmomCase> qmom_case = create_family_qmom_case(initial_condition.value(), node_counts[0], qmom_options.value_or(QmomOptions{}),
+                                                                      std::move(source_name), abscissa_bounds, *family, generalized);
+    if (qmom_case)
+    {
+        qmom_case.value().absorbing_lower = absorbing_lower;
+    }
+    return qmom_case;
 }
 
 ConfigurationResult<CqmomCase> parse_cqmom(const std::string_view text, std::string source_name)

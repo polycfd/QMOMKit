@@ -295,7 +295,8 @@ namespace
 [[nodiscard]] QmomStateCandidate qmom_state_candidate(const QmomCase& qmom_case, const MomentSet& moments, const RealizabilityPolicy* const policy)
 {
     QmomStateCandidate candidate;
-    if (const char* error = internal::absorbing_lower_error(qmom_case); error != nullptr)
+    if (const char* error = internal::absorbing_lower_error(qmom_case.absorbing_lower, qmom_case.abscissa_bounds, qmom_case.qmom_options);
+        error != nullptr)
     {
         candidate.message = error;
         return candidate;

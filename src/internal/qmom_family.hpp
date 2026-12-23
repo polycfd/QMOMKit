@@ -48,21 +48,23 @@ namespace qmomkit::internal
     return continuation == GeneralizedContinuation::beta ? AbscissaBounds{0.0, 1.0} : AbscissaBounds{0.0, std::numeric_limits<double>::max()};
 }
 
-// Why a case with an absorbing lower boundary cannot create a state, or nullptr
-// when it can. The boundary is the lower abscissa bound, so the case needs
-// abscissa bounds, and removing nodes lowers the node count, which only
-// adaptive node counts allow.
-[[nodiscard]] inline const char* absorbing_lower_error(const QmomCase& qmom_case)
+// Why a case with the given absorbing switch, abscissa bounds and options
+// cannot create a state, or nullptr when it can. The boundary is the lower
+// abscissa bound, so the case needs abscissa bounds, and removing nodes lowers
+// the node count, which only adaptive node counts allow. The parser checks a
+// file with it before the case exists.
+[[nodiscard]] inline const char* absorbing_lower_error(const bool absorbing_lower, const std::optional<AbscissaBounds>& abscissa_bounds,
+                                                       const QmomOptions& options)
 {
-    if (!qmom_case.absorbing_lower)
+    if (!absorbing_lower)
     {
         return nullptr;
     }
-    if (!qmom_case.abscissa_bounds.has_value())
+    if (!abscissa_bounds.has_value())
     {
         return "An absorbing lower boundary requires abscissa bounds.";
     }
-    if (!qmom_case.qmom_options.adaptive)
+    if (!options.adaptive)
     {
         return "An absorbing lower boundary requires adaptive node counts.";
     }

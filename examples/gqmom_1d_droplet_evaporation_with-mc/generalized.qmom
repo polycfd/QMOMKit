@@ -1,0 +1,41 @@
+# One-dimensional GQMOM case of evaporating droplets. classical.qmom is the
+# same case with classical QMOM. The Monte Carlo run reads its initial
+# distribution and its output settings from this file.
+
+[phase_space]
+# The droplet surface S = d^2 in square micrometers.
+names = S
+# N: the moments m0..m(2N) are evolved.
+node_counts = 3
+qmom_family = generalized
+# N_G: the number of nodes of the GQMOM quadrature, which must exceed N. With
+# too few, the nodes near S = 0 lie too far apart for one to reach S = 0 in
+# every step, and the droplets leave in lumps.
+generalized_node_counts = 80
+# The gamma continuation is for a number density on [0, inf), as surfaces are.
+generalized_continuation = gamma
+# The lower bound is the absorbing boundary. A file takes only finite bounds,
+# so an upper bound far above every surface stands for infinity.
+support_lower = 0
+support_upper = 1e300
+# Remove the nodes that reach the lower bound, the droplets that evaporated.
+absorbing_lower = true
+
+[initial]
+# Without maximum_order, QMOMKit generates m0..m(2N), the moments GQMOM reads.
+# The droplets per cubic centimeter, and the shape and scale in um^2 of the
+# gamma distribution of their surfaces, which the spray also injects.
+type = distribution
+family = gamma
+number_density = 2.0e4
+shape = 4.0
+scale = 100.0
+
+# The QMOMKit run names its moment and quadrature files after this file, and the
+# Monte Carlo run writes moment_history_mc.txt.
+[output]
+directory = output
+write_moments = true
+write_quadrature = true
+# Simulated-time interval between writes in seconds, not a step count.
+interval = 0.5

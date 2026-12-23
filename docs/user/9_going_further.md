@@ -36,6 +36,7 @@ and expected output. In order of increasing scope:
 | [`cqmom_2d_breakage_advection_with-mc`](../../examples/cqmom_2d_breakage_advection_with-mc/README.md) | The same in two dimensions. |
 | [`gqmom_1d_droplet_breakup_with-mc`](../../examples/gqmom_1d_droplet_breakup_with-mc/README.md) | Droplet breakup above a critical volume with the `gamma` continuation of GQMOM and classical QMOM beside a particle simulation. |
 | [`gqmom_1d_catalyst_deactivation_with-mc`](../../examples/gqmom_1d_catalyst_deactivation_with-mc/README.md) | Coking of catalyst particles and their removal above a critical coked fraction with the `beta` continuation of GQMOM and classical QMOM beside a particle simulation. |
+| [`gqmom_1d_droplet_evaporation_with-mc`](../../examples/gqmom_1d_droplet_evaporation_with-mc/README.md) | Evaporating spray droplets removed at an absorbing lower boundary, with the `gamma` continuation of GQMOM and classical QMOM beside a particle simulation. |
 | **Physical models** (with a Monte Carlo reference) | |
 | [`cqmom_2d_bubbles_cavitation`](../../examples/cqmom_2d_bubbles_cavitation/README.md) | Nonlinear node advection of a cavitating bubble population. |
 | [`cqmom_2d_hyperbolic_drag_dispersion_with-mc`](../../examples/cqmom_2d_hyperbolic_drag_dispersion_with-mc/README.md) | A `hyperbolic` velocity coordinate in CQMOM, in both conditioning orders, under drag and turbulent dispersion. |

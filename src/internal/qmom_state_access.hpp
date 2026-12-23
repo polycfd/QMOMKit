@@ -19,8 +19,8 @@ class QmomStateAccess
 public:
     // node_count is the N of the case: the state's maximum node count is N
     // for the classical family, N + 1 for the hyperbolic one and N_G for the
-    // generalized one. Every caller in the library passes absorbing_lower,
-    // whose default keeps the direct calls of the unit tests unchanged.
+    // generalized one. absorbing_lower is off by default, and every caller in
+    // the library passes the switch of its case or state.
     [[nodiscard]] static QmomState from_quadrature(QmomResult quadrature, const std::size_t moment_count, const std::size_t node_count,
                                                    QmomOptions qmom_options, std::optional<AbscissaBounds> abscissa_bounds, const QmomFamily family,
                                                    GeneralizedOptions generalized_options, const bool absorbing_lower = false)

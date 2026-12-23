@@ -323,8 +323,12 @@ struct QmomStateCandidate
  * holds the settings of the `generalized` family. `absorbing_lower` marks the
  * lower abscissa bound as an absorbing boundary of state evolution. After each
  * advection stage, the nodes at or below it leave the state with their
- * weights. A state is created with it only from a case with abscissa bounds and
- * adaptive node counts. `compute_qmom(const QmomCase&)` does not use it.
+ * weights. Within a stage, the velocity is evaluated at and below the bound as
+ * anywhere else, so it must be finite there and must not carry nodes back above
+ * the bound. A velocity whose physics is undefined below the bound can return
+ * zero at or below it. A state is created with `absorbing_lower` only from a
+ * case with abscissa bounds and adaptive node counts.
+ * `compute_qmom(const QmomCase&)` does not use it.
  */
 struct QmomCase
 {

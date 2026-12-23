@@ -59,7 +59,7 @@ std::vector<double> point_moments(const std::vector<double>& abscissas, const st
 void test_number_density_balances_nucleation_and_removal()
 {
     // In a Strang step, m_0 changes by the number density the source adds and
-    // the number density the removal reports, and by nothing else: SSP-RK3
+    // the number density the removal reports, and by nothing else. SSP-RK3
     // integrates the constant nucleation rate exactly, every post-source
     // reconstruction reproduces m_0, and advection keeps the weights. The
     // classical state loses its node at 0.3 in the first advection stage and

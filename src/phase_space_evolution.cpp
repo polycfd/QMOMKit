@@ -484,11 +484,14 @@ void validate_qmom_moment_source_input(const QmomState& state, const double t, c
     }
 
     // Advection moves the nodes but keeps their number and the reconstruction
-    // they came from, so the state keeps its base node count.
+    // they came from, so the state keeps its base node count. Only an absorbing
+    // lower bound removes nodes, which changes both counts.
     QmomResult advected = qmom_from_quadrature(advection.quadrature);
     advected.base_node_count = state.base_node_count();
     if (state.absorbing_lower())
     {
+        // A state with the switch has abscissa bounds, since state_candidate
+        // refuses the switch without them.
         const std::size_t removed = remove_absorbed_nodes(advected, state.abscissa_bounds()->lower, diagnostics);
         if (advected.weights.empty())
         {

@@ -106,9 +106,11 @@ struct PhaseSpaceEvolutionDiagnostics
     std::size_t total_node_advection_rhs_evaluations = 0;
     std::size_t moment_source_retries = 0;
     std::string message;
-    // The nodes that a QMOM state with an absorbing lower boundary lost at that
-    // boundary over the advection stages of the call, and their summed weight,
-    // the number density removed. Both are zero without such a boundary.
+    // The number of nodes removed at the absorbing lower boundary of a QMOM
+    // state during the advection stages of the call, and their summed weight,
+    // the number density removed. Both are zero without such a boundary. On
+    // failure, they describe the failed call, and the returned input state still
+    // holds the nodes.
     std::size_t removed_node_count = 0;
     double removed_number_density = 0.0;
 };
@@ -219,13 +221,13 @@ using BatchCqmomMomentBoundaryContribution = std::function<CqmomMomentRate(std::
  * Advance an accepted one-dimensional QMOM state through one phase-space
  * advection stage.
  *
- * The stage advects the accepted quadrature, preserves the active node count,
- * does not perform QMOM inversion, and returns a canonical state whose full
- * moment vector is reconstructed from the advanced quadrature. When the state's
- * lower abscissa bound is absorbing (`QmomState::absorbing_lower()`), the stage
- * then removes every node at or below it with its weight, and it fails with
- * `advection_failed` when no node remains. On failure, the returned state is
- * the unchanged input state.
+ * The stage advects the accepted quadrature, does not perform QMOM inversion,
+ * and returns a canonical state whose full moment vector is reconstructed from
+ * the advanced quadrature. It keeps the active node count unless the state's
+ * lower abscissa bound is absorbing (`QmomState::absorbing_lower()`). In that
+ * case, it removes every node at or below the bound with its weight after the
+ * advection, and it fails with `advection_failed` when no node remains. On
+ * failure, the returned state is the unchanged input state.
  */
 [[nodiscard]] QmomPhaseSpaceEvolutionResult advance_qmom_advection(const QmomState& state, double t, double time_step,
                                                                    const PhaseSpaceVelocity& velocity,

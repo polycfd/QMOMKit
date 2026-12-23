@@ -28,16 +28,15 @@
 //   weight, to 1e-12 absolutely, as in the other cases of this directory. Every
 //   Runge-Kutta stage is exact for a constant velocity, so the only error is
 //   the rounding of ten steps, observed at most 2.8e-15 for positions and 0 for
-//   m_0, which leaves a factor of 360. In the GQMOM
-//   case, the largest |m_0 - m_0^exact| at the end of a step must stay below
-//   0.02 m_0(0) for each of three time steps. Removal moves whole weighted
-//   points: between removals, the computed m_0 stays constant while the exact
-//   one decreases, and then the computed one drops by a whole weight. The error
-//   is therefore of the order of the number density removed in one step, at
-//   most 0.0187 here. The observed largest errors are 0.0055, 0.0139 and 0.0113
-//   for the time steps 0.1, 0.05 and 0.025. No order of convergence is
-//   asserted, since the error depends on when the last weights leave relative
-//   to the step ends.
+//   m_0, which leaves a factor of 360. In the GQMOM case, the largest
+//   |m_0 - m_0^exact| at the end of a step must stay below 0.02 m_0(0) for each
+//   of three time steps. Removal moves whole weighted points. Between removals,
+//   the computed m_0 stays constant while the exact one decreases, and then the
+//   computed one drops by a whole weight. The error is therefore of the order
+//   of the number density removed in one step, at most 0.0187 here. The
+//   observed largest errors are 0.0055, 0.0139 and 0.0113 for the time steps
+//   0.1, 0.05 and 0.025. No order of convergence is asserted, since the error
+//   depends on when the last weights leave relative to the step ends.
 //
 // Reproduce
 //   ctest -R verification_phase_space_evolution_absorbing_lower_boundary_
@@ -117,6 +116,11 @@ void verify_classical_nodes_leave_at_the_boundary()
         }
         QMOMKIT_VERIFY_CHECK(result.diagnostics.removed_node_count == reached - removed);
         QMOMKIT_VERIFY_CHECK(result.state.active_node_count() == start.size() - reached);
+        // The checks below index the remaining nodes, so they need their count.
+        if (!result.ok() || result.state.active_node_count() != start.size() - reached)
+        {
+            return;
+        }
         double remaining_weight = 0.0;
         for (std::size_t node = reached; node < start.size(); ++node)
         {

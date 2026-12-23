@@ -30,13 +30,19 @@
 //   the rounding of ten steps, observed at most 2.8e-15 for positions and 0 for
 //   m_0, which leaves a factor of 360. In the GQMOM case, the largest
 //   |m_0 - m_0^exact| at the end of a step must stay below 0.02 m_0(0) for each
-//   of three time steps. Removal moves whole weighted points. Between removals,
-//   the computed m_0 stays constant while the exact one decreases, and then the
-//   computed one drops by a whole weight. The error is therefore of the order
-//   of the number density removed in one step, at most 0.0187 here. The
-//   observed largest errors are 0.0055, 0.0139 and 0.0113 for the time steps
-//   0.1, 0.05 and 0.025. No order of convergence is asserted, since the error
-//   depends on when the last weights leave relative to the step ends.
+//   of three time steps. Removal moves whole weighted points, and the
+//   reconstruction after each source stage places the nodes anew. A step can
+//   therefore pass without a removal while the exact m_0 decreases, and a node
+//   then leaves with its whole weight. For the time steps 0.1, 0.05 and 0.025,
+//   1 of 40, 37 of 80 and 121 of 160 steps remove no node, so the error is of
+//   the order of the weight of a node near the bound rather than of the number
+//   density removed in one step. The observed largest errors are 0.0055,
+//   0.0139 and 0.0113, and the last two exceed the exact removal of one step,
+//   0.0092 and 0.0046. The tolerance is therefore empirical. It leaves a factor
+//   of 1.4 over the largest observed error, and the observed errors are the
+//   same to the digits given with Clang, GCC 12 and GCC 16. No order of
+//   convergence is asserted, since the error depends on when the nodes near the
+//   bound leave relative to the step ends.
 //
 // Reproduce
 //   ctest -R verification_phase_space_evolution_absorbing_lower_boundary_

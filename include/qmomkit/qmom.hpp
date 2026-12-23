@@ -154,7 +154,10 @@ public:
      * node count. For `hyperbolic`, it is N while the state holds the N + 1
      * nodes of J_{N+1}, and the active node count otherwise. For
      * `generalized`, it is k while the state holds N_G nodes continued from k,
-     * and the active node count otherwise.
+     * or the nodes of such a quadrature that remain after an advection stage
+     * removed nodes at an absorbing lower bound (`absorbing_lower()`), and the
+     * active node count otherwise. A removal lowers the base node count to the
+     * number of nodes that remain when the base node count exceeds that number.
      */
     [[nodiscard]] std::size_t base_node_count() const noexcept
     {

@@ -475,7 +475,7 @@ void test_qmom_absorbing_lower_key_must_be_true_or_false()
 {
     const auto parsed = qmomkit::config::parse_qmom(
         qmom_file("support_lower = 0\nsupport_upper = 10\nabsorbing_lower = yes\n", "[moments]\nvalues = 1, 1, 2, 6\n"), "f.qmom");
-    assert(parsed.error() == "f.qmom:5: phase_space.absorbing_lower must be true or false.");
+    assert(parsed.error() == "f.qmom:5: Key 'phase_space.absorbing_lower' must be true or false.");
 }
 
 void test_qmom_absorbing_lower_key_reports_its_refusals_at_its_line()

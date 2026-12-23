@@ -60,8 +60,8 @@ unknown keys and sections in the whole file as well, and check
 `[time_integration]`, `[output]` and `node_counts`. They leave unchecked what
 only a case reads: the value of `[qmom] adaptive`, `conditioning_order`, the
 `qmom_family` and the `generalized_*` keys of a CQMOM file, the abscissa
-bounds, the values of the `generalized_*` keys of a QMOM file, the coordinate
-indices
+bounds, the values of the `generalized_*` keys and of `absorbing_lower` in a
+QMOM file, the coordinate indices
 of the realizability sections, and whether the moments suffice for the node
 counts. The option parsers check their own sections, the QMOM evolution options
 also the `[qmom]` keys, and ignore the rest, so one file can serve all of them.
@@ -186,6 +186,17 @@ reason, `generalized_nu` is an error with the gamma, lognormal and beta
 continuations, from `parse_qmom`. Abscissa bounds are refused with the normal
 continuation and kept with the gamma, lognormal and beta continuations, as
 `compute_qmom` does, by the same rule (`internal::takes_abscissa_bounds`).
+
+`parse_qmom` reads `[phase_space] absorbing_lower`, `true` or `false` and
+`false` without the key, with `parse_optional_bool`, and sets
+`QmomCase::absorbing_lower`. Once the abscissa bounds are known, it checks the
+switch with `internal::absorbing_lower_error`, the check of `state_candidate`,
+and reports a missing bound or fixed node counts at the line of
+`absorbing_lower`, with the message of `state_candidate`
+([Phase-space evolution](phase_space_evolution.md#option-validation)). A file
+takes only finite bounds, so a number density on a half-line needs an upper
+bound above every node, such as `1e300`. CQMOM states have no absorbing
+boundary, so the CQMOM parsers report the key as unknown.
 
 `with_initial_moments(...)` replaces the moments of a `CqmomCase` or
 `CqmomPreparedCase`, given as a `RawMomentTensor` or as `CqmomMomentData`. It

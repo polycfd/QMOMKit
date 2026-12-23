@@ -152,7 +152,13 @@ bounds exist only when the caller gives them. In a `.qmom` file, they are the
 keys `phase_space.support_lower` and `phase_space.support_upper`, which set
 abscissa bounds despite their names. They are never inferred from a
 realizability support, a coordinate name, or the moments. The margin is in
-[QMOM](qmom.md).
+[QMOM](qmom.md). A QMOM state whose case sets `absorbing_lower` also uses its
+lower bound as an absorbing boundary of state evolution, so after each
+advection stage, the nodes at or below the bound leave the state with their
+weights
+([Phase-space evolution](phase_space_evolution.md#absorbing-lower-boundary)).
+Only explicit bounds make that boundary, not the default interval of a
+continuation.
 
 ## Units and scales
 

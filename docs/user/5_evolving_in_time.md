@@ -176,6 +176,9 @@ const qmomkit::QmomPhaseSpaceEvolutionResult result =
     qmomkit::advance_qmom_phase_space(state, time, time_step, velocity, removal, injection, options);
 ```
 
+Particles that leave at a lower size, such as evaporated droplets, can instead
+be removed by an [absorbing lower boundary](#absorbing-lower-boundary).
+
 ### Rules for every callback
 
 - Return exactly the number of values requested, all finite.

@@ -410,8 +410,9 @@ Every evolution entry point, `advance_*_phase_space`, `advance_*_advection`,
 `advance_*_moment_source`, and their batches, checks the options of the stages
 it runs before running any stage or calling any callback, and reports a
 violation as `invalid_input` with `failed_stage == none`. A step failure
-therefore always concerns the numerics or a callback. The checks are those the
-stages apply themselves:
+therefore always concerns the numerics, a callback, or the last nodes leaving
+at an absorbing lower boundary. The checks are those the stages apply
+themselves:
 
 | Options | Validator | Checked |
 | --- | --- | --- |

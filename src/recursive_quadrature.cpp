@@ -46,7 +46,9 @@ namespace
 // well. GCQMOM conditions the children of a generalized coordinate through the
 // classical quadrature on which its GQMOM quadrature rests, of at most n
 // nodes, so it uses the joint moments of classical CQMOM, and a branch with
-// base node count k < n uses the parent orders below k.
+// base node count k < n uses the parent orders below k. CHyQMOM computes the
+// statistics of the next coordinate of a velocity block from the moments of the
+// block, so the children of a chyqmom coordinate need no parent orders.
 [[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
 {
     switch (coordinate_family(hierarchy, dimension))
@@ -55,8 +57,9 @@ namespace
     case QmomFamily::generalized:
         return hierarchy.node_counts()[dimension];
     case QmomFamily::hyperbolic:
-    case QmomFamily::chyqmom:
         return hierarchy.node_counts()[dimension] + 1;
+    case QmomFamily::chyqmom:
+        return 0;
     }
     return hierarchy.node_counts()[dimension];
 }
@@ -283,8 +286,15 @@ std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vecto
     }
 
     // The children are conditioned through at most the parent order count of
-    // the leading coordinate.
+    // the leading coordinate. A chyqmom leading coordinate has no parent
+    // orders, because CHyQMOM computes the statistics of the next coordinate of
+    // the velocity block from the moments of the block. Its layout therefore has
+    // no child cases, in adaptive and in fixed mode.
     const std::size_t parent_order_count = parent_order_counts.front();
+    if (parent_order_count == 0)
+    {
+        return layout;
+    }
     const std::vector<std::size_t> child_parent_order_counts(parent_order_counts.begin() + 1, parent_order_counts.end());
     layout->child_layouts_by_parent_node_count.resize(parent_order_count + 1);
     if (adaptive_parent_node_counts)
@@ -839,6 +849,49 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
         result[order[i]] = ordered_index[i];
     }
     return result;
+}
+
+// The moments from which CHyQMOM reconstructs a velocity block, the ten of Fox,
+// Laurent & Vie (2018, eq. 35) for two chyqmom coordinates and the sixteen of
+// Patel, Desjardins & Fox (2019, eq. 26) for three. The set holds M0, then the
+// moments of orders 1 to 2N = 4 of each chyqmom coordinate, taken in
+// conditioning order, then the second-order cross moment of every pair of
+// chyqmom coordinates, with the pairs in conditioning order. Every index is in
+// phase-space order.
+[[nodiscard]] std::vector<MultiIndex> chyqmom_moment_indices(const PhaseSpaceHierarchy& hierarchy)
+{
+    const std::size_t dimensions = hierarchy.number_of_dimensions();
+    const std::vector<std::size_t> moment_extents = hierarchy.moment_extents();
+    std::vector<std::size_t> block;
+    for (const std::size_t dimension : hierarchy.conditioning_order())
+    {
+        if (internal::coordinate_family(hierarchy, dimension) == QmomFamily::chyqmom)
+        {
+            block.push_back(dimension);
+        }
+    }
+
+    std::vector<MultiIndex> indices(1, MultiIndex(dimensions, 0));
+    for (const std::size_t dimension : block)
+    {
+        for (std::size_t order = 1; order < moment_extents[dimension]; ++order)
+        {
+            MultiIndex index(dimensions, 0);
+            index[dimension] = order;
+            indices.push_back(std::move(index));
+        }
+    }
+    for (std::size_t first = 0; first < block.size(); ++first)
+    {
+        for (std::size_t second = first + 1; second < block.size(); ++second)
+        {
+            MultiIndex index(dimensions, 0);
+            index[block[first]] = 1;
+            index[block[second]] = 1;
+            indices.push_back(std::move(index));
+        }
+    }
+    return indices;
 }
 
 void validate_abscissas(const PhaseSpaceHierarchy& hierarchy, const std::vector<std::vector<double>>& abscissas)
@@ -1623,6 +1676,15 @@ MultiIndex PhaseSpaceHierarchy::unflatten_node_index(const std::size_t flat_inde
 CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarchy)
 {
     internal::performance::record_moment_layout_build();
+    // CHyQMOM reconstructs a velocity block from a set of moments of its own
+    // rather than from conditional moments.
+    const std::vector<CoordinateFamily>& coordinates = hierarchy.families().coordinates;
+    if (std::any_of(coordinates.begin(), coordinates.end(),
+                    [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; }))
+    {
+        return CqmomMomentLayout{hierarchy, MultiIndexTable(chyqmom_moment_indices(hierarchy))};
+    }
+
     const std::size_t dimensions = hierarchy.number_of_dimensions();
     const std::vector<std::size_t>& order = hierarchy.conditioning_order();
 

@@ -1738,6 +1738,48 @@ void test_branch_layouts_below_a_hyperbolic_coordinate()
     }
 }
 
+void test_chyqmom_layout_holds_the_ten_moments_of_the_block()
+{
+    // CHyQMOM reconstructs a velocity block from ten moments (Fox, Laurent &
+    // Vie 2018, eq. 35). The layout holds M0, the moments of orders 1 to 4 of
+    // the first coordinate in conditioning order, then those of the second,
+    // then the cross moment M11. Every index is in phase-space order.
+    using qmomkit::MultiIndex;
+    using qmomkit::QmomFamily;
+    const qmomkit::HierarchyFamilies families = families_of({QmomFamily::chyqmom, QmomFamily::chyqmom});
+    assert(qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families)).required_indices ==
+           qmomkit::MultiIndexTable(std::vector<MultiIndex>{{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 1}}));
+    assert(qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2}, {1, 0}, families)).required_indices ==
+           qmomkit::MultiIndexTable(std::vector<MultiIndex>{{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {1, 1}}));
+}
+
+void test_chyqmom_root_layout_has_no_child_cases()
+{
+    // CHyQMOM computes the statistics of the second coordinate of the block
+    // from the moments of the block, so the root branch layout conditions no
+    // children, in adaptive and in fixed mode. The root layout is in
+    // conditioning order and therefore holds the same ten moments for either
+    // conditioning order. Its Wheeler moments are those of orders 0 to 4 of
+    // the first coordinate in conditioning order.
+    using qmomkit::QmomFamily;
+    const std::vector<qmomkit::MultiIndex> ordered_indices{{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 1}};
+    for (const std::vector<std::size_t>& order : {std::vector<std::size_t>{0, 1}, std::vector<std::size_t>{1, 0}})
+    {
+        const qmomkit::CqmomMomentLayout layout =
+            qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2}, order, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom})));
+        for (const bool adaptive : {true, false})
+        {
+            const std::shared_ptr<const qmomkit::internal::PreparedCqmomMetadata> metadata =
+                qmomkit::internal::create_prepared_cqmom_metadata(layout, adaptive);
+            const qmomkit::internal::BranchMomentLayout& root = *metadata->root_branch_layout;
+            assert(root.extents == (std::vector<std::size_t>{5, 5}));
+            assert(root.indices == ordered_indices);
+            assert(root.wheeler_offsets == (std::vector<std::size_t>{0, 1, 2, 3, 4}));
+            assert(root.child_layouts_by_parent_node_count.empty());
+        }
+    }
+}
+
 void test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch()
 {
     // The rule of test_recursive_adaptive_reduces_roundoff_deterministic_mixed_affine_branch
@@ -3609,6 +3651,8 @@ int main(const int argc, char** argv)
             {"same_hierarchy_distinguishes_chyqmom_from_hyperbolic", test_same_hierarchy_distinguishes_chyqmom_from_hyperbolic},
             {"hyperbolic_coordinates_change_the_required_moments", test_hyperbolic_coordinates_change_the_required_moments},
             {"branch_layouts_below_a_hyperbolic_coordinate", test_branch_layouts_below_a_hyperbolic_coordinate},
+            {"chyqmom_layout_holds_the_ten_moments_of_the_block", test_chyqmom_layout_holds_the_ten_moments_of_the_block},
+            {"chyqmom_root_layout_has_no_child_cases", test_chyqmom_root_layout_has_no_child_cases},
             {"recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch",
              test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch},
             {"generalized_branch_inverts_at_its_coordinate_scale", test_generalized_branch_inverts_at_its_coordinate_scale},

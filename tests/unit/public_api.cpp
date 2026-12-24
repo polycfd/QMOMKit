@@ -2012,6 +2012,29 @@ void test_qmom_generalized_refuses_an_unsupported_continuation()
     }
 }
 
+void test_qmom_case_of_the_chyqmom_family_is_refused()
+{
+    // The family chyqmom declares the coordinates of a CQMOM velocity block, so
+    // a QMOM case refuses it as invalid input: compute_qmom returns the status
+    // and message, a state candidate reports them, and initial_state throws
+    // with the message.
+    const std::string message = "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family.";
+    const qmomkit::MomentSet moments(raw_moments_1d({-1.25, 0.5, 2.75}, {0.25, 0.375, 0.375}, 5));
+    const qmomkit::QmomCase chyqmom_case = family_case(moments, 2, FamilySettings{qmomkit::QmomFamily::chyqmom});
+    const qmomkit::QmomResult result = qmomkit::compute_qmom(chyqmom_case);
+    assert(result.status == qmomkit::QmomStatus::invalid_input);
+    assert(result.message == message);
+    assert(result.abscissas.empty() && result.weights.empty());
+
+    const qmomkit::QmomStateCandidate candidate = chyqmom_case.state_candidate(moments);
+    assert(candidate.status == qmomkit::StateCandidateStatus::invalid_input);
+    assert(candidate.reconstruction_status == qmomkit::QmomStatus::invalid_input);
+    assert(candidate.message == message);
+    assert(!candidate.state.has_value());
+
+    assert(initial_state_error(chyqmom_case) == "QMOM initial state reconstruction failed: " + message);
+}
+
 void test_qmom_generalized_strongly_negative_nu_reproduces_the_moments()
 {
     // nu = -20 at N = 1 and N_G = 101 makes the continued b_i so small that, in
@@ -3462,6 +3485,7 @@ int main(const int argc, char** argv)
              test_qmom_generalized_continues_a_reduced_quadrature_to_the_generalized_node_count},
             {"qmom_generalized_non_finite_sigma_is_refused_in_fixed_mode", test_qmom_generalized_non_finite_sigma_is_refused_in_fixed_mode},
             {"qmom_generalized_refuses_an_unsupported_continuation", test_qmom_generalized_refuses_an_unsupported_continuation},
+            {"qmom_case_of_the_chyqmom_family_is_refused", test_qmom_case_of_the_chyqmom_family_is_refused},
             {"qmom_generalized_fixed_mode_refuses_moments_below_the_boundary", test_qmom_generalized_fixed_mode_refuses_moments_below_the_boundary},
             {"qmom_generalized_strongly_negative_nu_reproduces_the_moments", test_qmom_generalized_strongly_negative_nu_reproduces_the_moments},
             {"qmom_generalized_overflow_is_not_realizable", test_qmom_generalized_overflow_is_not_realizable},

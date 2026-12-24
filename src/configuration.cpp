@@ -1634,6 +1634,8 @@ std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const 
         return "hyperbolic";
     case QmomFamily::generalized:
         return "generalized";
+    case QmomFamily::chyqmom:
+        return "chyqmom";
     }
     return "classical";
 }
@@ -3041,6 +3043,8 @@ namespace
         return "QMOM requires at least 2 * node_count + 1 moments for the hyperbolic family.";
     case QmomFamily::generalized:
         return "QMOM requires at least 2 * node_count + 1 moments for the generalized family.";
+    case QmomFamily::chyqmom:
+        return "QMOM requires at least 2 * node_count + 1 moments for the chyqmom family.";
     }
     return "QMOM requires more moments for the node count.";
 }
@@ -3237,6 +3241,7 @@ ConfigurationResult<QmomCase> parse_qmom(const std::string_view text, std::strin
     switch (*family)
     {
     case QmomFamily::classical:
+    case QmomFamily::chyqmom:
         break;
     case QmomFamily::hyperbolic:
         if (abscissa_bounds.has_value())

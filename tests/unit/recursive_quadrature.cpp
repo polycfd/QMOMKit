@@ -1617,6 +1617,63 @@ void test_same_hierarchy_compares_the_generalized_settings()
     assert(qmomkit::internal::same_hierarchy(hierarchy(7, gamma, 1.0, 0), hierarchy(7, gamma, 2.0, 0)));
 }
 
+void test_hierarchy_accepts_two_chyqmom_coordinates()
+{
+    // Two chyqmom coordinates with node count 2 form a velocity block in either
+    // conditioning order. Each holds up to three nodes and reads moments to
+    // fourth order.
+    const qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom});
+    for (const std::vector<std::size_t>& order : {std::vector<std::size_t>{0, 1}, std::vector<std::size_t>{1, 0}})
+    {
+        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, order, families);
+        assert(hierarchy.node_counts() == (std::vector<std::size_t>{2, 2}));
+        assert(hierarchy.maximum_node_counts() == (std::vector<std::size_t>{3, 3}));
+        assert(hierarchy.total_nodes() == 9);
+        assert(hierarchy.moment_extents() == (std::vector<std::size_t>{5, 5}));
+        assert(hierarchy.families().coordinates.size() == 2);
+        assert(qmomkit::internal::coordinate_family(hierarchy, 0) == qmomkit::QmomFamily::chyqmom);
+        assert(qmomkit::internal::coordinate_family(hierarchy, 1) == qmomkit::QmomFamily::chyqmom);
+    }
+}
+
+void test_hierarchy_rejects_invalid_chyqmom_coordinates()
+{
+    // The chyqmom coordinates of a velocity block are two, every coordinate of
+    // the hierarchy, each with node count 2.
+    using qmomkit::QmomFamily;
+    const char* const size_message = "A velocity block must have two chyqmom coordinates.";
+    const char* const every_message = "The chyqmom coordinates of a velocity block must be every coordinate of the hierarchy.";
+    const char* const node_count_message = "The node count of a chyqmom coordinate must be 2.";
+    assert_throws_invalid_argument_with_message(
+        [] { (void)qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families_of({QmomFamily::classical, QmomFamily::chyqmom})); }, size_message);
+    assert_throws_invalid_argument_with_message(
+        []
+        { (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {0, 1, 2}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom})); },
+        size_message);
+    assert_throws_invalid_argument_with_message(
+        []
+        { (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {0, 1, 2}, families_of({QmomFamily::classical, QmomFamily::chyqmom, QmomFamily::chyqmom})); },
+        every_message);
+    assert_throws_invalid_argument_with_message(
+        [] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom})); }, node_count_message);
+}
+
+void test_same_hierarchy_distinguishes_chyqmom_from_hyperbolic()
+{
+    // Both families read moments to fourth order and hold up to three nodes per
+    // coordinate, but they are different reconstructions.
+    using qmomkit::QmomFamily;
+    const qmomkit::PhaseSpaceHierarchy chyqmom({2, 2}, {0, 1}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom}));
+    const qmomkit::PhaseSpaceHierarchy hyperbolic({2, 2}, {0, 1}, families_of({QmomFamily::hyperbolic, QmomFamily::hyperbolic}));
+    assert(chyqmom.moment_extents() == hyperbolic.moment_extents());
+    assert(chyqmom.maximum_node_counts() == hyperbolic.maximum_node_counts());
+    assert(!qmomkit::internal::same_hierarchy(chyqmom, hyperbolic));
+    assert(qmomkit::internal::same_hierarchy(chyqmom,
+                                             qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom}))));
+    assert(!qmomkit::internal::same_hierarchy(chyqmom,
+                                              qmomkit::PhaseSpaceHierarchy({2, 2}, {1, 0}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom}))));
+}
+
 bool layout_contains(const qmomkit::CqmomMomentLayout& layout, const qmomkit::MultiIndex& index)
 {
     return std::find(layout.required_indices.begin(), layout.required_indices.end(), index) != layout.required_indices.end();
@@ -3547,6 +3604,9 @@ int main(const int argc, char** argv)
             {"hierarchy_rejects_a_generalized_node_count_not_above_the_node_count",
              test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count},
             {"same_hierarchy_compares_the_generalized_settings", test_same_hierarchy_compares_the_generalized_settings},
+            {"hierarchy_accepts_two_chyqmom_coordinates", test_hierarchy_accepts_two_chyqmom_coordinates},
+            {"hierarchy_rejects_invalid_chyqmom_coordinates", test_hierarchy_rejects_invalid_chyqmom_coordinates},
+            {"same_hierarchy_distinguishes_chyqmom_from_hyperbolic", test_same_hierarchy_distinguishes_chyqmom_from_hyperbolic},
             {"hyperbolic_coordinates_change_the_required_moments", test_hyperbolic_coordinates_change_the_required_moments},
             {"branch_layouts_below_a_hyperbolic_coordinate", test_branch_layouts_below_a_hyperbolic_coordinate},
             {"recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch",

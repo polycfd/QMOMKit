@@ -55,6 +55,7 @@ namespace
     case QmomFamily::generalized:
         return hierarchy.node_counts()[dimension];
     case QmomFamily::hyperbolic:
+    case QmomFamily::chyqmom:
         return hierarchy.node_counts()[dimension] + 1;
     }
     return hierarchy.node_counts()[dimension];
@@ -774,9 +775,13 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
 // Returns the families, empty when every coordinate is classical and otherwise
 // with one entry per dimension. Empty families make every coordinate
 // classical. Families that are kept keep the settings of the generalized family
-// as given, which a classical or hyperbolic coordinate ignores. The node count
-// N_G of a generalized coordinate, which fixes its node structure, must exceed
-// its node count. The reconstruction checks nu, as for QMOM.
+// as given, which a classical, hyperbolic or chyqmom coordinate ignores. The
+// node count N_G of a generalized coordinate, which fixes its node structure,
+// must exceed its node count. The reconstruction checks nu, as for QMOM. The
+// chyqmom coordinates form a velocity block, which CHyQMOM reconstructs
+// together (Fox, Laurent & Vie 2018, section 4). A block has two coordinates,
+// which are every coordinate of the hierarchy, each with node count 2, that is
+// moments to fourth order and three nodes per direction.
 [[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts)
 {
     if (families.coordinates.empty())
@@ -794,6 +799,21 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
         {
             throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
         }
+        if (coordinate.family == QmomFamily::chyqmom && node_counts[dimension] != 2)
+        {
+            throw std::invalid_argument("The node count of a chyqmom coordinate must be 2.");
+        }
+    }
+    const auto block_size =
+        static_cast<std::size_t>(std::count_if(families.coordinates.begin(), families.coordinates.end(),
+                                               [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; }));
+    if (block_size != 0 && block_size != 2)
+    {
+        throw std::invalid_argument("A velocity block must have two chyqmom coordinates.");
+    }
+    if (block_size != 0 && block_size != node_counts.size())
+    {
+        throw std::invalid_argument("The chyqmom coordinates of a velocity block must be every coordinate of the hierarchy.");
     }
     const bool all_classical = std::all_of(families.coordinates.begin(), families.coordinates.end(),
                                            [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::classical; });
@@ -1543,6 +1563,7 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
         case QmomFamily::classical:
             break;
         case QmomFamily::hyperbolic:
+        case QmomFamily::chyqmom:
             maximum_node_counts_[dimension] = node_counts_[dimension] + 1;
             break;
         case QmomFamily::generalized:

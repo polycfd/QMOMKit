@@ -335,6 +335,7 @@ using internal::QmomReconstructionRequest;
     {
     case QmomFamily::classical:
     case QmomFamily::hyperbolic:
+    case QmomFamily::chyqmom:
         request.family = QmomFamily::classical;
         break;
     case QmomFamily::generalized:

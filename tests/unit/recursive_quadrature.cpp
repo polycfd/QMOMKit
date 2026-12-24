@@ -1780,6 +1780,47 @@ void test_chyqmom_root_layout_has_no_child_cases()
     }
 }
 
+qmomkit::PhaseSpaceHierarchy chyqmom_hierarchy()
+{
+    return qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families_of({qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom}));
+}
+
+std::vector<double> chyqmom_block_moments(const std::vector<std::size_t>& extents)
+{
+    return raw_moments_from_terminal_quadrature({{-1.0, -0.5, 0.5, 2.0}, {0.5, -1.5, 1.0, 0.25}}, {0.25, 0.25, 0.25, 0.25}, extents);
+}
+
+void test_chyqmom_block_requires_adaptive_node_counts()
+{
+    // A branch of a velocity block holds one to three nodes, which fixed node
+    // counts cannot store, so fixed mode is invalid input before any
+    // reconstruction.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = chyqmom_hierarchy();
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+        moment_data_request(hierarchy, {extents, chyqmom_block_moments(extents)}, {}, qmomkit::WheelerOptions{false}));
+    assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::invalid_input);
+    assert(result.message == "The chyqmom family requires adaptive node counts.");
+}
+
+void test_chyqmom_coordinates_take_no_abscissa_bounds()
+{
+    // Bounds on either chyqmom coordinate are invalid input before any
+    // reconstruction.
+    const qmomkit::PhaseSpaceHierarchy hierarchy = chyqmom_hierarchy();
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const qmomkit::AbscissaBounds bounds{-2.0, 3.0};
+    for (const qmomkit::CqmomAbscissaBounds& support :
+         {qmomkit::CqmomAbscissaBounds{bounds, std::nullopt}, qmomkit::CqmomAbscissaBounds{std::nullopt, bounds}})
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result = qmomkit::internal::compute_recursive_quadrature_from_moment_data(
+            moment_data_request(hierarchy, {extents, chyqmom_block_moments(extents)}, {}, qmomkit::WheelerOptions{true},
+                                qmomkit::CqmomDiagnosticLevel::none, qmomkit::VandermondeSolver::automatic, support));
+        assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::invalid_input);
+        assert(result.message == "The chyqmom family takes no abscissa bounds.");
+    }
+}
+
 void test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch()
 {
     // The rule of test_recursive_adaptive_reduces_roundoff_deterministic_mixed_affine_branch
@@ -3653,6 +3694,8 @@ int main(const int argc, char** argv)
             {"branch_layouts_below_a_hyperbolic_coordinate", test_branch_layouts_below_a_hyperbolic_coordinate},
             {"chyqmom_layout_holds_the_ten_moments_of_the_block", test_chyqmom_layout_holds_the_ten_moments_of_the_block},
             {"chyqmom_root_layout_has_no_child_cases", test_chyqmom_root_layout_has_no_child_cases},
+            {"chyqmom_block_requires_adaptive_node_counts", test_chyqmom_block_requires_adaptive_node_counts},
+            {"chyqmom_coordinates_take_no_abscissa_bounds", test_chyqmom_coordinates_take_no_abscissa_bounds},
             {"recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch",
              test_recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch},
             {"generalized_branch_inverts_at_its_coordinate_scale", test_generalized_branch_inverts_at_its_coordinate_scale},

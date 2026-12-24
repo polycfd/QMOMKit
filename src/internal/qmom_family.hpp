@@ -1,8 +1,10 @@
 #pragma once
 
 #include "checked_size.hpp"
+#include "qmomkit/phase_space_hierarchy.hpp"
 #include "qmomkit/qmom.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -68,6 +70,22 @@ namespace qmomkit::internal
     if (!options.adaptive)
     {
         return "An absorbing lower boundary requires adaptive node counts.";
+    }
+    return nullptr;
+}
+
+// Why a CQMOM hierarchy with the given families cannot be reconstructed with
+// the given adaptivity, or nullptr when it can. A branch of a velocity block
+// holds one to three nodes, as its moments or statistics allow, and only
+// adaptive node counts let the branches of a hierarchy hold different numbers
+// of nodes.
+[[nodiscard]] inline const char* chyqmom_error(const HierarchyFamilies& families, const bool adaptive)
+{
+    const bool has_chyqmom_coordinates = std::any_of(families.coordinates.begin(), families.coordinates.end(),
+                                                     [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; });
+    if (has_chyqmom_coordinates && !adaptive)
+    {
+        return "The chyqmom family requires adaptive node counts.";
     }
     return nullptr;
 }

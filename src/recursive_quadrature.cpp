@@ -1308,7 +1308,7 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
 
 // Checks the abscissa bounds of the coordinates. A hyperbolic coordinate, and a
 // generalized one with the normal continuation, take no abscissa bounds, as for
-// QMOM.
+// QMOM. A chyqmom coordinate takes none either.
 [[nodiscard]] bool validate_coordinate_support(const PhaseSpaceHierarchy& hierarchy, const CqmomAbscissaBounds& support, std::string& message)
 {
     if (support.empty())
@@ -1330,6 +1330,11 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
         if (family == QmomFamily::hyperbolic)
         {
             message = "The hyperbolic QMOM family takes no abscissa bounds.";
+            return false;
+        }
+        if (family == QmomFamily::chyqmom)
+        {
+            message = "The chyqmom family takes no abscissa bounds.";
             return false;
         }
         if (family == QmomFamily::generalized &&
@@ -2039,6 +2044,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
     if (!validate_coordinate_support(request.hierarchy, request.coordinate_support, coordinate_support_message))
     {
         record_failure(result, RecursiveQuadratureStatus::invalid_input, {}, 0, coordinate_support_message);
+        return result;
+    }
+    if (const char* error = internal::chyqmom_error(request.hierarchy.families(), wheeler_options.adaptive); error != nullptr)
+    {
+        record_failure(result, RecursiveQuadratureStatus::invalid_input, {}, 0, error);
         return result;
     }
     // Branches are looked up by parent path, so counts in another order are

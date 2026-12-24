@@ -609,10 +609,25 @@ struct Recurrence
     return false;
 }
 
-// The HyQMOM closure for a_n, the mean of a_0, ..., a_{n-1} (Fox & Laurent
-// 2022, eq. 4.16, eq. 4.13 in standardized moments).
-[[nodiscard]] double hyperbolic_closure(const std::vector<double>& a, const std::size_t n)
+// The closure for a_n of a HyQMOM reconstruction. mean_of_coefficients is the
+// closure of the hyperbolic family, the mean of a_0, ..., a_{n-1} (Fox &
+// Laurent 2022, eq. 4.16, eq. 4.13 in standardized moments). node_at_mean is
+// the three-node closure of Fox, Laurent & Vie (2018, section 2.4), which puts
+// the middle node at the mean a_0. With P_1(a_0) = 0 and P_2(a_0) = -b_1, a
+// node at a_0 needs P_3(a_0) = -b_1 (a_0 - a_2) = 0, so the closure is
+// a_2 = a_0, and it is defined for three nodes only.
+enum class HyperbolicClosure
 {
+    mean_of_coefficients,
+    node_at_mean
+};
+
+[[nodiscard]] double hyperbolic_closure(const std::vector<double>& a, const std::size_t n, const HyperbolicClosure closure)
+{
+    if (closure == HyperbolicClosure::node_at_mean)
+    {
+        return a[0];
+    }
     const auto end = static_cast<std::ptrdiff_t>(n);
     return std::accumulate(a.begin(), a.begin() + end, 0.0) / static_cast<double>(n);
 }
@@ -662,7 +677,7 @@ struct HyperbolicRecurrence
 };
 
 [[nodiscard]] HyperbolicRecurrence hyperbolic_recurrence(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
-                                                         const double coordinate_scale)
+                                                         const double coordinate_scale, const HyperbolicClosure closure)
 {
     const auto finished = [](Quadrature1D quadrature) { return HyperbolicRecurrence{std::move(quadrature), {}}; };
     if (const std::optional<Quadrature1D> failure = input_failure_through_m2n(moments, node_count, options))
@@ -674,7 +689,7 @@ struct HyperbolicRecurrence
     // The recurrence of m_0, ..., m_{2n} at the coordinate scale, with the
     // closure for a_n. Its n + 1 entries give the Jacobi matrix J_{n+1}.
     Recurrence recurrence = compute_recurrence(moments, moment_count, coordinate_scale);
-    recurrence.a[node_count] = hyperbolic_closure(recurrence.a, node_count);
+    recurrence.a[node_count] = hyperbolic_closure(recurrence.a, node_count, closure);
 
     // In adaptive mode, moments on or below the boundary take the classical
     // selection from the first k with sigma(k, k) <= tau_k, which is HyQMOM's
@@ -694,6 +709,36 @@ struct HyperbolicRecurrence
     std::optional<Quadrature1D> failure =
         options.adaptive ? recurrence_failure(moments, recurrence, node_count + 1) : fixed_count_failure(moments, recurrence, node_count + 1);
     return HyperbolicRecurrence{std::move(failure), std::move(recurrence)};
+}
+
+// The statistics of the classical rule of one or two nodes that a three-node
+// HyQMOM reconstruction returns on or below the boundary. The flatness of two
+// points is 1 + q^2 exactly. One point has variance zero, and its skewness 0
+// and flatness 1 carry no information.
+[[nodiscard]] internal::ThreeNodeStatistics reduced_rule_statistics(const Quadrature1D& quadrature)
+{
+    if (quadrature.weights.size() == 1)
+    {
+        return {quadrature.abscissas[0], 0.0, 0.0, 1.0};
+    }
+    const double total = std::accumulate(quadrature.weights.begin(), quadrature.weights.end(), 0.0);
+    double mean = 0.0;
+    for (std::size_t i = 0; i < quadrature.weights.size(); ++i)
+    {
+        mean += quadrature.weights[i] * quadrature.abscissas[i];
+    }
+    mean /= total;
+    double variance = 0.0;
+    double third = 0.0;
+    for (std::size_t i = 0; i < quadrature.weights.size(); ++i)
+    {
+        const double deviation = quadrature.abscissas[i] - mean;
+        variance += quadrature.weights[i] * deviation * deviation;
+        third += quadrature.weights[i] * deviation * deviation * deviation;
+    }
+    variance /= total;
+    const double skewness = third / total / (variance * std::sqrt(variance));
+    return {mean, variance, skewness, 1.0 + (skewness * skewness)};
 }
 
 // The generalized reconstruction of m_0, ..., m_{2N}, N = node_count, up to its
@@ -955,12 +1000,41 @@ Quadrature1D compute_hyperbolic_conditional_quadrature(const MomentSet& moments,
                                                        const double coordinate_scale)
 {
     performance::record_wheeler_call();
-    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, coordinate_scale);
+    HyperbolicRecurrence reconstruction =
+        hyperbolic_recurrence(moments, node_count, options, coordinate_scale, HyperbolicClosure::mean_of_coefficients);
     if (reconstruction.outcome.has_value())
     {
         return std::move(*reconstruction.outcome);
     }
     return gauss_rule(moments, reconstruction.recurrence, node_count + 1);
+}
+
+ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options)
+{
+    performance::record_wheeler_call();
+    constexpr std::size_t node_count = 2;
+    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, 0.0, HyperbolicClosure::node_at_mean);
+    if (reconstruction.outcome.has_value())
+    {
+        ThreeNodeHyqmom result{std::move(*reconstruction.outcome), {}};
+        if (result.quadrature.ok())
+        {
+            result.statistics = reduced_rule_statistics(result.quadrature);
+        }
+        return result;
+    }
+
+    // Three nodes. The recurrence gives the statistics of the moments, which
+    // the rule reproduces: C_2 = b_1, C_3 / C_2 = a_1 - a_0 and
+    // b_2 / b_1 = eta - q^2 - 1.
+    const Recurrence& recurrence = reconstruction.recurrence;
+    ThreeNodeHyqmom result{gauss_rule(moments, recurrence, node_count + 1), {}};
+    if (result.quadrature.ok())
+    {
+        const double skewness = (recurrence.a[1] - recurrence.a[0]) / std::sqrt(recurrence.b[1]);
+        result.statistics = {recurrence.a[0], recurrence.b[1], skewness, 1.0 + (skewness * skewness) + (recurrence.b[2] / recurrence.b[1])};
+    }
+    return result;
 }
 
 GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
@@ -1040,7 +1114,7 @@ HyperbolicCharacteristicSpeeds compute_hyperbolic_characteristic_speeds(const Mo
     // reconstructs from the same moments, decided on the same recurrence. Each
     // speed is paired with its weight, so that sorting the speeds keeps the
     // pairs together.
-    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, 0.0);
+    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, 0.0, HyperbolicClosure::mean_of_coefficients);
     std::vector<std::pair<double, double>> weighted_speeds;
     double closure_moment = 0.0;
     if (reconstruction.outcome.has_value())

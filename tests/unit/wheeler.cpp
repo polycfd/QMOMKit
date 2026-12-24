@@ -1279,6 +1279,328 @@ void test_hyperbolic_speed_weights_are_continuous_at_the_boundary()
     }
 }
 
+// mean_of returns the mean of weighted points, and central_moment_of returns
+// the central moment of the given order of weighted points, both divided by the
+// total weight.
+double mean_of(const std::vector<double>& abscissas, const std::vector<double>& weights)
+{
+    double total = 0.0;
+    double first = 0.0;
+    for (std::size_t i = 0; i < weights.size(); ++i)
+    {
+        total += weights[i];
+        first += weights[i] * abscissas[i];
+    }
+    return first / total;
+}
+
+double central_moment_of(const std::vector<double>& abscissas, const std::vector<double>& weights, const int order)
+{
+    const double mean = mean_of(abscissas, weights);
+    double total = 0.0;
+    double sum = 0.0;
+    for (std::size_t i = 0; i < weights.size(); ++i)
+    {
+        total += weights[i];
+        sum += weights[i] * std::pow(abscissas[i] - mean, order);
+    }
+    return sum / total;
+}
+
+// Skewed weighted points with short binary fractions, so that their moments
+// are exact in double.
+const std::vector<std::pair<std::vector<double>, std::vector<double>>>& skewed_point_sets()
+{
+    static const std::vector<std::pair<std::vector<double>, std::vector<double>>> sets{
+        {{-1.25, 0.5, 1.0, 2.75}, {0.25, 0.375, 0.125, 0.25}},
+        {{0.5, 1.0, 1.5, 4.0, 6.5}, {0.125, 0.25, 0.25, 0.25, 0.125}},
+        {{4.25, 4.5, 5.0, 6.75}, {0.5, 0.25, 0.125, 0.125}},
+    };
+    return sets;
+}
+
+void test_three_node_hyqmom_of_gaussian_moments_is_gauss_hermite()
+{
+    // The moments of a normal distribution with mean mu, standard deviation
+    // sigma and total m0 give the three-point Gauss-Hermite rule, mu and
+    // mu -+ sqrt(3) sigma with the weights m0/6, 2 m0/3 and m0/6 (Fox, Laurent &
+    // Vie 2018, section 2.4, with q = 0 and eta = 3). The means stay within
+    // seven standard deviations, so that the rounding of the moments stays
+    // below 1e-12 relative to sigma.
+    for (const auto& [mu, sigma, m0] :
+         {std::tuple{0.0, 1.0, 1.0}, std::tuple{3.5, 0.5, 2.5}, std::tuple{-1.25, 0.25, 1.0e-3}, std::tuple{8.0, 1.5, 4.0e3}})
+    {
+        const double variance = sigma * sigma;
+        const qmomkit::MomentSet moments{m0, m0 * mu, m0 * ((mu * mu) + variance), m0 * ((mu * mu * mu) + (3.0 * mu * variance)),
+                                         m0 * ((mu * mu * mu * mu) + (6.0 * mu * mu * variance) + (3.0 * variance * variance))};
+        const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(moments, {});
+        assert(result.quadrature.ok());
+        assert(result.quadrature.weights.size() == 3);
+        const std::vector<double> abscissas{mu - (std::sqrt(3.0) * sigma), mu, mu + (std::sqrt(3.0) * sigma)};
+        const std::vector<double> weights{m0 / 6.0, 2.0 * m0 / 3.0, m0 / 6.0};
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            assert_near(result.quadrature.abscissas[i], abscissas[i], 1.0e-12 * sigma);
+            assert_near(result.quadrature.weights[i], weights[i], 1.0e-12 * m0);
+        }
+    }
+}
+
+void test_three_node_hyqmom_puts_the_middle_node_at_the_mean()
+{
+    // Three nodes are fixed by m_0, ..., m_4 and the closure of C_5. The rule
+    // reproduces the moments, its middle node lies at the mean, and its fifth
+    // central moment is C_5 = (C_3 / C_2^2) (2 C_2 C_4 - C_3^2) (Fox, Laurent &
+    // Vie 2018, eq. 17), each to rounding. The tolerance 1e-11 on C_5, relative
+    // to C_2^(5/2), allows for the fifth power of node errors of 1e-12.
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        const qmomkit::MomentSet moments = moments_of(points, weights, 5);
+        const qmomkit::Quadrature1D rule = qmomkit::internal::compute_three_node_hyqmom(moments, {}).quadrature;
+        assert(rule.ok());
+        assert(rule.weights.size() == 3);
+
+        const std::vector<double> reproduced = reconstruct_moments(rule, 5);
+        std::vector<double> absolute_points(points.size());
+        std::transform(points.begin(), points.end(), absolute_points.begin(), [](const double x) { return std::abs(x); });
+        const std::vector<double> scales = moments_of(absolute_points, weights, 5).values();
+        for (std::size_t k = 0; k < 5; ++k)
+        {
+            assert_near(reproduced[k], moments[k], 1.0e-12 * scales[k]);
+        }
+
+        const double mean = mean_of(points, weights);
+        const double c2 = central_moment_of(points, weights, 2);
+        const double c3 = central_moment_of(points, weights, 3);
+        const double c4 = central_moment_of(points, weights, 4);
+        const double deviation = std::sqrt(c2);
+        assert_near(rule.abscissas[1], mean, 1.0e-12 * (std::abs(mean) + deviation));
+        const double closure = c3 / (c2 * c2) * ((2.0 * c2 * c4) - (c3 * c3));
+        const double fifth = central_moment_of(rule.abscissas, rule.weights, 5);
+        assert_near(fifth, closure, 1.0e-11 * (std::pow(deviation, 5) + std::abs(closure)));
+    }
+}
+
+void test_three_node_hyqmom_differs_from_the_2022_closure_for_skewed_moments()
+{
+    // The hyperbolic family closes the recurrence with a_2 = (a_0 + a_1) / 2
+    // (Fox & Laurent 2022, eq. 4.16), and the three-node rule closes the
+    // recurrence with a_2 = a_0. For skewed moments, a_1 differs from a_0, and
+    // the middle nodes of the two rules differ. For symmetric moments, a_1
+    // equals a_0, and the two rules agree to rounding.
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        const qmomkit::MomentSet moments = moments_of(points, weights, 5);
+        const qmomkit::Quadrature1D three_node = qmomkit::internal::compute_three_node_hyqmom(moments, {}).quadrature;
+        const qmomkit::Quadrature1D hyperbolic = qmomkit::internal::compute_hyperbolic_quadrature(moments, 2, {});
+        assert(three_node.weights.size() == 3 && hyperbolic.weights.size() == 3);
+        const double deviation = std::sqrt(central_moment_of(points, weights, 2));
+        assert(std::abs(three_node.abscissas[1] - hyperbolic.abscissas[1]) > 1.0e-3 * deviation);
+    }
+
+    const std::vector<double> points{-1.0, 0.5, 1.5, 3.0};
+    const std::vector<double> weights{0.25, 0.25, 0.25, 0.25};
+    const qmomkit::MomentSet symmetric = moments_of(points, weights, 5);
+    const qmomkit::Quadrature1D three_node = qmomkit::internal::compute_three_node_hyqmom(symmetric, {}).quadrature;
+    const qmomkit::Quadrature1D hyperbolic = qmomkit::internal::compute_hyperbolic_quadrature(symmetric, 2, {});
+    assert(three_node.weights.size() == 3 && hyperbolic.weights.size() == 3);
+    const double deviation = std::sqrt(central_moment_of(points, weights, 2));
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        assert_near(three_node.abscissas[i], hyperbolic.abscissas[i], 1.0e-12 * deviation);
+        assert_near(three_node.weights[i], hyperbolic.weights[i], 1.0e-12);
+    }
+}
+
+void test_three_node_hyqmom_on_the_boundary_returns_the_classical_rule()
+{
+    // Two weighted points put m_0, ..., m_4 on the boundary. Adaptive mode
+    // returns exactly the classical selection of compute_quadrature for two
+    // nodes. That selection applies rmin, so with rmin = 0.5 above the weight
+    // ratio 1/3 it reduces to one node. Fixed mode reports that the moments
+    // support only two nodes. The rounding test of the recurrence finds the
+    // boundary also far from the origin and in large and small units, where the
+    // moments are rounded.
+    qmomkit::WheelerOptions strict;
+    strict.rmin = 0.5;
+    qmomkit::WheelerOptions fixed;
+    fixed.adaptive = false;
+    for (const double offset : {0.0, 1000.0})
+    {
+        for (const double unit : {1.0e-6, 1.0, 1.0e6})
+        {
+            const std::vector<double> points{unit * (offset - 0.75), unit * (offset + 1.25)};
+            const qmomkit::MomentSet moments = moments_of(points, {0.25, 0.75}, 5);
+            const qmomkit::Quadrature1D result = qmomkit::internal::compute_three_node_hyqmom(moments, {}).quadrature;
+            assert(result.ok());
+            assert(result.weights.size() == 2);
+            assert_identical(result, qmomkit::compute_quadrature(moments, 2, {}));
+
+            const qmomkit::Quadrature1D reduced = qmomkit::internal::compute_three_node_hyqmom(moments, strict).quadrature;
+            assert(reduced.weights.size() == 1);
+            assert_identical(reduced, qmomkit::compute_quadrature(moments, 2, strict));
+
+            const qmomkit::Quadrature1D refused = qmomkit::internal::compute_three_node_hyqmom(moments, fixed).quadrature;
+            assert(refused.status == qmomkit::QuadratureStatus::not_realizable);
+            assert(refused.message.rfind("Moment sequence supports at most 2 nodes:", 0) == 0);
+        }
+    }
+}
+
+void test_three_node_hyqmom_of_one_point_returns_one_node()
+{
+    // One weighted point has zero variance, which the rounding test finds also
+    // far from the origin and in large and small units.
+    for (const double offset : {0.0, 1000.0})
+    {
+        for (const double unit : {1.0e-6, 1.0, 1.0e6})
+        {
+            const qmomkit::MomentSet moments = moments_of({unit * (offset + 0.375)}, {2.0}, 5);
+            const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(moments, {});
+            assert(result.quadrature.ok());
+            assert(result.quadrature.weights.size() == 1);
+            assert_identical(result.quadrature, qmomkit::compute_quadrature(moments, 2, {}));
+            assert(result.statistics.variance == 0.0);
+        }
+    }
+}
+
+void test_three_node_hyqmom_below_the_boundary_returns_the_classical_rule()
+{
+    // Lowering m_4 by 2 sigma(2, 2) makes sigma(2, 2) negative, far below
+    // -tau_2. Adaptive mode returns the classical rule of m_0, ..., m_3, as every
+    // family does, and fixed mode reports the negative b_2.
+    const std::vector<double> points{-1.25, 0.5, 1.0, 2.75};
+    const std::vector<double> weights{0.25, 0.375, 0.125, 0.25};
+    std::vector<double> values = moments_of(points, weights, 6).values();
+    values[4] -= 2.0 * qmomkit::compute_wheeler_recurrence(qmomkit::MomentSet(values), 3).sigma[2];
+    const qmomkit::MomentSet lowered(std::vector<double>(values.begin(), values.begin() + 5));
+
+    const qmomkit::Quadrature1D result = qmomkit::internal::compute_three_node_hyqmom(lowered, {}).quadrature;
+    assert(result.ok());
+    assert(result.weights.size() == 2);
+    assert_identical(result, qmomkit::compute_quadrature(lowered, 2, {}));
+
+    qmomkit::WheelerOptions fixed;
+    fixed.adaptive = false;
+    const qmomkit::Quadrature1D refused = qmomkit::internal::compute_three_node_hyqmom(lowered, fixed).quadrature;
+    assert(refused.status == qmomkit::QuadratureStatus::not_realizable);
+    assert(refused.message.rfind("Moment sequence has negative recurrence b = ", 0) == 0);
+}
+
+void test_three_node_hyqmom_reports_input_failures()
+{
+    // The three-node rule checks its input as the hyperbolic family does and
+    // reports the same messages.
+    using qmomkit::QuadratureStatus;
+    using qmomkit::internal::compute_three_node_hyqmom;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const qmomkit::WheelerOptions options;
+    qmomkit::WheelerOptions invalid;
+    invalid.rmin = -1.0;
+    const std::vector<std::pair<qmomkit::Quadrature1D, std::string>> invalid_inputs{
+        {compute_three_node_hyqmom(qmomkit::MomentSet{1.0, 0.25, 1.0, 0.5, 2.0}, invalid).quadrature, "Invalid Wheeler numerical option."},
+        {compute_three_node_hyqmom(qmomkit::MomentSet{1.0, 0.25, 1.0, 0.5}, options).quadrature, "Moment sequence has fewer than 2*n+1 entries."},
+        {compute_three_node_hyqmom(qmomkit::MomentSet{1.0, 0.25, 1.0, 0.5, nan}, options).quadrature, "Moment sequence contains non-finite values."},
+    };
+    for (const auto& [result, message] : invalid_inputs)
+    {
+        assert(result.status == QuadratureStatus::invalid_input);
+        assert(result.message == message);
+        assert(result.abscissas.empty() && result.weights.empty());
+    }
+
+    // m0 < 0 and m0 < cutoff fail as in compute_quadrature.
+    for (const qmomkit::MomentSet& failing : {qmomkit::MomentSet{-1.0, 0.25, 1.0, 0.5, 2.0}, qmomkit::MomentSet{1.0e-31, 0.0, 1.0e-31, 0.0, 1.0e-31}})
+    {
+        const qmomkit::Quadrature1D result = compute_three_node_hyqmom(failing, options).quadrature;
+        assert(result.status == QuadratureStatus::not_realizable);
+        assert_identical(result, qmomkit::compute_quadrature(failing, 2, options));
+    }
+}
+
+void test_three_node_hyqmom_reads_no_moments_beyond_m4()
+{
+    // m_5 is not read, whether it is a NaN or would put the moments outside the
+    // realizable set.
+    const qmomkit::MomentSet five{1.0, 0.25, 1.0, 0.5, 2.0};
+    const qmomkit::internal::ThreeNodeHyqmom expected = qmomkit::internal::compute_three_node_hyqmom(five, {});
+    assert(expected.quadrature.ok() && expected.quadrature.weights.size() == 3);
+    for (const qmomkit::MomentSet& longer : {qmomkit::MomentSet{1.0, 0.25, 1.0, 0.5, 2.0, std::numeric_limits<double>::quiet_NaN()},
+                                             qmomkit::MomentSet{1.0, 0.25, 1.0, 0.5, 2.0, -1.0e6}})
+    {
+        const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(longer, {});
+        assert_identical(result.quadrature, expected.quadrature);
+        assert(result.statistics.mean == expected.statistics.mean);
+        assert(result.statistics.variance == expected.statistics.variance);
+        assert(result.statistics.skewness == expected.statistics.skewness);
+        assert(result.statistics.flatness == expected.statistics.flatness);
+    }
+}
+
+void test_three_node_hyqmom_returns_the_statistics_of_its_quadrature()
+{
+    // With three nodes, the statistics computed from the recurrence equal the
+    // statistics of the rule, which reproduces the moments. With two nodes, the
+    // statistics are those of the two points, whose flatness is 1 + q^2. With
+    // one node, the mean is the point, and the variance, skewness and flatness
+    // are 0, 0 and 1.
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {});
+        const qmomkit::Quadrature1D& rule = result.quadrature;
+        assert(rule.weights.size() == 3);
+        const double mean = mean_of(rule.abscissas, rule.weights);
+        const double c2 = central_moment_of(rule.abscissas, rule.weights, 2);
+        const double q = central_moment_of(rule.abscissas, rule.weights, 3) / std::pow(c2, 1.5);
+        const double eta = central_moment_of(rule.abscissas, rule.weights, 4) / (c2 * c2);
+        assert_near(result.statistics.mean, mean, 1.0e-12 * (std::abs(mean) + std::sqrt(c2)));
+        assert_near_relative(result.statistics.variance, c2, 1.0e-12);
+        assert_near(result.statistics.skewness, q, 1.0e-12 * (1.0 + std::abs(q)));
+        assert_near(result.statistics.flatness, eta, 1.0e-12 * eta);
+    }
+
+    const std::vector<double> points{-0.75, 1.25};
+    const std::vector<double> weights{0.25, 0.75};
+    const qmomkit::internal::ThreeNodeHyqmom two = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {});
+    assert(two.quadrature.weights.size() == 2);
+    const double c2 = central_moment_of(points, weights, 2);
+    const double q = central_moment_of(points, weights, 3) / std::pow(c2, 1.5);
+    assert_near(two.statistics.mean, mean_of(points, weights), 1.0e-12);
+    assert_near_relative(two.statistics.variance, c2, 1.0e-12);
+    assert_near(two.statistics.skewness, q, 1.0e-12 * (1.0 + std::abs(q)));
+    assert_near(two.statistics.flatness, 1.0 + (q * q), 1.0e-12 * (1.0 + (q * q)));
+
+    const qmomkit::internal::ThreeNodeHyqmom one = qmomkit::internal::compute_three_node_hyqmom(moments_of({0.375}, {2.0}, 5), {});
+    assert(one.quadrature.weights.size() == 1);
+    assert(one.statistics.mean == 0.375);
+    assert(one.statistics.variance == 0.0);
+    assert(one.statistics.skewness == 0.0);
+    assert(one.statistics.flatness == 1.0);
+}
+
+void test_three_node_hyqmom_is_exact_under_power_of_two_scaling()
+{
+    // A power-of-two unit scales the moments exactly. The recurrence, its
+    // rounding test and the eigensolve then scale exactly as well, so the nodes
+    // scale exactly and the weights stay the same.
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        const qmomkit::Quadrature1D reference = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {}).quadrature;
+        for (const int exponent : {-20, 7})
+        {
+            std::vector<double> scaled(points.size());
+            std::transform(points.begin(), points.end(), scaled.begin(), [exponent](const double x) { return std::ldexp(x, exponent); });
+            const qmomkit::Quadrature1D result = qmomkit::internal::compute_three_node_hyqmom(moments_of(scaled, weights, 5), {}).quadrature;
+            assert(result.weights == reference.weights);
+            for (std::size_t i = 0; i < reference.abscissas.size(); ++i)
+            {
+                assert(result.abscissas[i] == std::ldexp(reference.abscissas[i], exponent));
+            }
+        }
+    }
+}
+
 void test_coordinate_scale_moves_the_hyperbolic_boundary_decision()
 {
     // The moments have m_0 = 1, mean 0 and variance b_1 = 1e-20. As data, b_1
@@ -1484,6 +1806,17 @@ int main(const int argc, char** argv)
              test_hyperbolic_speeds_on_the_boundary_are_those_of_the_classical_quadrature},
             {"hyperbolic_speeds_report_the_failures_of_the_reconstruction", test_hyperbolic_speeds_report_the_failures_of_the_reconstruction},
             {"hyperbolic_speed_weights_are_continuous_at_the_boundary", test_hyperbolic_speed_weights_are_continuous_at_the_boundary},
+            {"three_node_hyqmom_of_gaussian_moments_is_gauss_hermite", test_three_node_hyqmom_of_gaussian_moments_is_gauss_hermite},
+            {"three_node_hyqmom_puts_the_middle_node_at_the_mean", test_three_node_hyqmom_puts_the_middle_node_at_the_mean},
+            {"three_node_hyqmom_differs_from_the_2022_closure_for_skewed_moments",
+             test_three_node_hyqmom_differs_from_the_2022_closure_for_skewed_moments},
+            {"three_node_hyqmom_on_the_boundary_returns_the_classical_rule", test_three_node_hyqmom_on_the_boundary_returns_the_classical_rule},
+            {"three_node_hyqmom_of_one_point_returns_one_node", test_three_node_hyqmom_of_one_point_returns_one_node},
+            {"three_node_hyqmom_below_the_boundary_returns_the_classical_rule", test_three_node_hyqmom_below_the_boundary_returns_the_classical_rule},
+            {"three_node_hyqmom_reports_input_failures", test_three_node_hyqmom_reports_input_failures},
+            {"three_node_hyqmom_reads_no_moments_beyond_m4", test_three_node_hyqmom_reads_no_moments_beyond_m4},
+            {"three_node_hyqmom_returns_the_statistics_of_its_quadrature", test_three_node_hyqmom_returns_the_statistics_of_its_quadrature},
+            {"three_node_hyqmom_is_exact_under_power_of_two_scaling", test_three_node_hyqmom_is_exact_under_power_of_two_scaling},
             {"coordinate_scale_moves_the_hyperbolic_boundary_decision", test_coordinate_scale_moves_the_hyperbolic_boundary_decision},
             {"coordinate_scale_moves_the_generalized_continuation_decision", test_coordinate_scale_moves_the_generalized_continuation_decision},
             {"coordinate_scale_moves_the_generalized_base_selection", test_coordinate_scale_moves_the_generalized_base_selection},

@@ -614,9 +614,9 @@ struct Recurrence
 // Laurent 2022, eq. 4.16, eq. 4.13 in standardized moments). node_at_mean is
 // the three-node closure of Fox, Laurent & Vie (2018, section 2.4), which sets
 // C_5 by eq. 17 so that the solution of eq. 13 has its middle node at the mean
-// a_0. With P_1(a_0) = 0 and P_2(a_0) = -b_1, a
-// node at a_0 needs P_3(a_0) = -b_1 (a_0 - a_2) = 0, so the closure is
-// a_2 = a_0, and it is defined for three nodes only.
+// a_0. With P_1(a_0) = 0 and P_2(a_0) = -b_1, a node at a_0 needs
+// P_3(a_0) = -b_1 (a_0 - a_2) = 0, so the closure is a_2 = a_0, and it is
+// defined for three nodes only.
 enum class HyperbolicClosure
 {
     mean_of_coefficients,
@@ -1025,8 +1025,8 @@ ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const Wheele
         return result;
     }
 
-    // Three nodes. The recurrence gives the statistics of the moments, which
-    // the rule reproduces: C_2 = b_1, C_3 / C_2 = a_1 - a_0 and
+    // With three nodes, the recurrence gives the statistics of the moments,
+    // which the rule reproduces, as C_2 = b_1, C_3 / C_2 = a_1 - a_0 and
     // b_2 / b_1 = eta - q^2 - 1.
     const Recurrence& recurrence = reconstruction.recurrence;
     ThreeNodeHyqmom result{gauss_rule(moments, recurrence, node_count + 1), {}};

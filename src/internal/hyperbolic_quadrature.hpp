@@ -60,17 +60,17 @@ struct ThreeNodeHyqmom
 /**
  * Three-node HyQMOM of Fox, Laurent & Vie (2018, section 2.4, eqs. 16-19) from
  * m_0, ..., m_4, the rule that CHyQMOM (2018, section 4) applies to each
- * coordinate. It is not the
- * hyperbolic family, the HyQMOM of Fox & Laurent (2022). Its closure
- * C_5 = (C_3 / C_2^2) (2 C_2 C_4 - C_3^2) (2018, eq. 17) puts the middle node
- * at the mean, and the two closures agree only for symmetric moments. The rule
- * is the Gauss rule of J_3 with a_2 = a_0, and moments beyond m_4 are not
- * read. As compute_hyperbolic_quadrature(moments, 2, options) does, adaptive
- * mode returns the classical quadrature for moments on or below the boundary,
- * with rmin and eabs applied to that quadrature only, and fixed mode requires
- * three nodes. The statistics are those of the returned quadrature. For three
- * nodes they come from the recurrence: the mean a_0, the variance b_1,
- * q = (a_1 - a_0) / sqrt(b_1) and eta = 1 + q^2 + b_2 / b_1.
+ * coordinate. It is not the hyperbolic family, the HyQMOM of Fox & Laurent
+ * (2022). Its closure C_5 = (C_3 / C_2^2) (2 C_2 C_4 - C_3^2) (2018, eq. 17)
+ * puts the middle node at the mean, and the two closures agree only for
+ * symmetric moments. The rule is the Gauss rule of J_3 with a_2 = a_0, and
+ * moments beyond m_4 are not read. Adaptive mode returns the classical
+ * quadrature for moments on or below the boundary, with rmin and eabs applied
+ * to that quadrature only, and fixed mode requires three nodes, as in
+ * compute_hyperbolic_quadrature(moments, 2, options). The statistics are those
+ * of the returned quadrature. For three nodes they come from the recurrence:
+ * the mean a_0, the variance b_1, q = (a_1 - a_0) / sqrt(b_1) and
+ * eta = 1 + q^2 + b_2 / b_1.
  */
 [[nodiscard]] ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options);
 

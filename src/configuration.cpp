@@ -1543,7 +1543,8 @@ std::optional<QmomOptions> parse_qmom_options_from_parsed(ParsedFile& parsed, co
 
 // The QMOM family of [phase_space] qmom_family, classical when the key is
 // absent. It belongs to the phase space rather than to [qmom], whose options
-// apply to every coordinate alike.
+// apply to every coordinate alike. The chyqmom family declares the coordinates
+// of a CQMOM velocity block, so a QMOM file refuses it.
 std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::string& source_name)
 {
     const Entry* entry = find_entry(parsed, "phase_space.qmom_family");
@@ -1559,6 +1560,12 @@ std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::strin
     {
         return QmomFamily::generalized;
     }
+    if (entry->value == "chyqmom")
+    {
+        add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, entry->line,
+                  "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family.");
+        return std::nullopt;
+    }
     add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
               "phase_space.qmom_family must be classical, hyperbolic or generalized.");
     return std::nullopt;
@@ -1566,10 +1573,10 @@ std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::strin
 
 // The families of the coordinates of a CQMOM file from [phase_space]
 // qmom_family, a list with one entry per coordinate in phase-space order, each
-// classical, hyperbolic or generalized. Without the key, the families are
-// empty, which makes every coordinate classical. A list of the wrong length and
-// an entry of another name, the empty entry after a trailing comma included,
-// are errors, and give no families.
+// classical, hyperbolic, generalized or chyqmom. Without the key, the families
+// are empty, which makes every coordinate classical. A list of the wrong length
+// and an entry of another name, the empty entry after a trailing comma
+// included, are errors, and give no families.
 std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const std::string& source_name, const std::size_t dimensions)
 {
     const Entry* entry = find_entry(parsed, "phase_space.qmom_family");
@@ -1596,6 +1603,10 @@ std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const 
         {
             families.coordinates.push_back({QmomFamily::generalized});
         }
+        else if (family == "chyqmom")
+        {
+            families.coordinates.push_back({QmomFamily::chyqmom});
+        }
         else
         {
             families.coordinates.emplace_back();
@@ -1615,7 +1626,7 @@ std::optional<HierarchyFamilies> parse_cqmom_families(ParsedFile& parsed, const 
     if (!known_names)
     {
         add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
-                  "phase_space.qmom_family must contain classical, hyperbolic or generalized entries.");
+                  "phase_space.qmom_family must contain classical, hyperbolic, generalized or chyqmom entries.");
     }
     if (!one_per_dimension || !known_names)
     {
@@ -2501,9 +2512,25 @@ ConfigurationResult<ParsedCqmomCaseSettings> parse_cqmom_case_settings(ParsedFil
     if (families.has_value())
     {
         parse_cqmom_generalized_options(parsed, source_name, *families);
+        // The chyqmom coordinates must form a velocity block with adaptive node
+        // counts. A file reports a block that breaks a rule at the line of
+        // qmom_family and fixed node counts at the line of [qmom] adaptive. For
+        // a case built in code, the hierarchy refuses the first and the
+        // reconstruction the second.
+        if (const char* error = internal::chyqmom_block_error(*families, node_counts); error != nullptr)
+        {
+            add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.qmom_family")->line, error);
+        }
+        if (qmom_options.has_value())
+        {
+            if (const char* error = internal::chyqmom_error(*families, qmom_options->adaptive); error != nullptr)
+            {
+                add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "qmom.adaptive")->line, error);
+            }
+        }
     }
-    // HyQMOM, and GQMOM with the normal continuation, are defined on the real
-    // line. A file reports bounds on such a coordinate at the line of
+    // HyQMOM, CHyQMOM and GQMOM with the normal continuation are defined on the
+    // real line. A file reports bounds on such a coordinate at the line of
     // support_lower, as a QMOM file does, and compute_cqmom refuses them for a
     // case built in code.
     if (families.has_value() && coordinate_support.has_value() && !coordinate_support->empty())
@@ -2519,6 +2546,12 @@ ConfigurationResult<ParsedCqmomCaseSettings> parse_cqmom_case_settings(ParsedFil
             {
                 add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.support_lower")->line,
                           "The hyperbolic QMOM family takes no abscissa bounds.");
+                break;
+            }
+            if (coordinate.family == QmomFamily::chyqmom)
+            {
+                add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.support_lower")->line,
+                          "The chyqmom family takes no abscissa bounds.");
                 break;
             }
             if (coordinate.family == QmomFamily::generalized && !internal::takes_abscissa_bounds(coordinate.generalized_options.continuation))

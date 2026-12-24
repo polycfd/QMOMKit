@@ -8,6 +8,7 @@ set(configuration_failure_cases
     qmom_invalid_family.qmom
     qmom_hyperbolic_insufficient_moments.qmom
     qmom_hyperbolic_abscissa_bounds.qmom
+    qmom_chyqmom_family.qmom
     cqmom_invalid_vandermonde_solver.qmom
     cqmom_missing_phase_space.qmom
     cqmom_invalid_conditioning_order.qmom
@@ -15,6 +16,9 @@ set(configuration_failure_cases
     cqmom_invalid_family.qmom
     cqmom_hyperbolic_abscissa_bounds.qmom
     cqmom_hyperbolic_insufficient_moments.qmom
+    cqmom_chyqmom_incomplete_block.qmom
+    cqmom_chyqmom_abscissa_bounds.qmom
+    cqmom_chyqmom_fixed.qmom
 )
 
 foreach(case_name IN LISTS configuration_failure_cases)

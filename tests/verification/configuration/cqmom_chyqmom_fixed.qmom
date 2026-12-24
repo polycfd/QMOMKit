@@ -1,0 +1,20 @@
+[phase_space]
+node_counts = 2, 2
+qmom_family = chyqmom, chyqmom
+
+[qmom]
+adaptive = false
+
+[initial]
+type = independent_product
+number_density = 1.0
+
+[initial.dimension.0]
+family = normal
+mean = 0.0
+standard_deviation = 1.0
+
+[initial.dimension.1]
+family = normal
+mean = 0.5
+standard_deviation = 2.0

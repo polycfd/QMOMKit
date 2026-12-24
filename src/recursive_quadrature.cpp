@@ -16,6 +16,7 @@
 #include "qmomkit/moment_set.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -549,6 +550,167 @@ GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_absci
         }
     }
     result.success = true;
+    return result;
+}
+
+ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                        const double cross_moment, const WheelerOptions& options)
+{
+    ChyqmomChildStatistics result;
+    const ThreeNodeHyqmom second = compute_three_node_hyqmom(second_moments, options);
+    if (!second.quadrature.ok())
+    {
+        result.status = second.quadrature.status;
+        result.message = second.quadrature.message;
+        return result;
+    }
+
+    const std::vector<double>& abscissas = first_level.quadrature.abscissas;
+    const std::size_t node_count = abscissas.size();
+    const ThreeNodeStatistics& first = first_level.statistics;
+    const ThreeNodeStatistics& marginal = second.statistics;
+
+    // A second coordinate of zero variance, sigma(1, 1) <= tau_1 on its
+    // moments, gives one node of the second coordinate at its mean for every
+    // node of the first, which reproduces the moments, since M_{1,1} then
+    // carries no covariance.
+    if (second.quadrature.weights.size() == 1)
+    {
+        result.children.assign(node_count, ThreeNodeStatistics{marginal.mean, 0.0, 0.0, 1.0});
+        return result;
+    }
+
+    // A first level of one node is case (2) of Fox, Laurent & Vie (2018,
+    // section 4.3.1, eq. 43): the single child is the marginal of the second
+    // coordinate, on the boundary when its rule has two nodes.
+    if (node_count == 1)
+    {
+        result.children.push_back(marginal);
+        result.on_boundary = second.quadrature.weights.size() == 2;
+        return result;
+    }
+
+    // Perfect correlation: the determinant of the covariance matrix within the
+    // rounding bound of its absolute-value evaluation, with the multiplier of
+    // Wheeler's rounding bound in compute_recurrence (src/wheeler.cpp). For
+    // C_{2,0} = M_{2,0} / M_{0,0} - mean^2, the absolute values sum to
+    // |M_{2,0} / M_{0,0}| + mean^2 = C_{2,0} + 2 mean^2, and likewise for
+    // C_{0,2} and C_{1,1}. Every node of the first level then gets one node on
+    // the line of the conditional mean.
+    constexpr double roundoff_multiplier = 100.0;
+    const double zeroth = second_moments[0];
+    const double covariance = (cross_moment / zeroth) - (first.mean * marginal.mean);
+    const double variance_product = first.variance * marginal.variance;
+    const double determinant = variance_product - (covariance * covariance);
+    const double slope = covariance / first.variance;
+    const double first_bound = first.variance + (2.0 * first.mean * first.mean);
+    const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
+    const double cross_bound = std::abs(cross_moment / zeroth) + std::abs(first.mean * marginal.mean);
+    if (determinant <= roundoff_multiplier * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound)))
+    {
+        result.children.reserve(node_count);
+        for (const double abscissa : abscissas)
+        {
+            result.children.push_back(ThreeNodeStatistics{marginal.mean + (slope * (abscissa - first.mean)), 0.0, 0.0, 1.0});
+        }
+        return result;
+    }
+
+    // The conditional variance C_{0,2} (b_0 + kappa b_1 s) at the standardized
+    // abscissa s of a node of the first level (Fox, Laurent & Vie 2018, eqs. 44
+    // and 45; Patel, Desjardins & Fox 2019, eq. 29 in two dimensions), with
+    // b_0 = 1 - rho^2, for the correlation rho, evaluated as
+    // det / (C_{2,0} C_{0,2}), which cancels no digits near |rho| = 1. When
+    // b_0 + b_1 s is negative at a node, the limiter kappa is the largest value
+    // that keeps every conditional variance non-negative, and the variance at
+    // the node that sets it is exactly zero.
+    const double deviation = std::sqrt(first.variance);
+    const double correlation = covariance / std::sqrt(variance_product);
+    const double b0 = determinant / variance_product;
+    const double b1 = correlation * (marginal.skewness - (correlation * first.skewness));
+    std::array<double, 3> standardized{};
+    std::array<double, 3> scaled_variance{};
+    bool negative = false;
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        standardized[node] = (abscissas[node] - first.mean) / deviation;
+        scaled_variance[node] = b0 + (b1 * standardized[node]);
+        negative = negative || scaled_variance[node] < 0.0;
+    }
+    double kappa = 1.0;
+    if (negative)
+    {
+        std::size_t binding = 0;
+        double largest = std::numeric_limits<double>::infinity();
+        for (std::size_t node = 0; node < node_count; ++node)
+        {
+            const double slope_at_node = b1 * standardized[node];
+            if (slope_at_node < 0.0 && b0 / -slope_at_node < largest)
+            {
+                largest = b0 / -slope_at_node;
+                binding = node;
+            }
+        }
+        kappa = std::min(1.0, largest);
+        for (std::size_t node = 0; node < node_count; ++node)
+        {
+            scaled_variance[node] = b0 + (kappa * b1 * standardized[node]);
+        }
+        scaled_variance[binding] = 0.0;
+    }
+    result.limited = kappa < 1.0;
+
+    // The skewness q* and flatness eta* shared by every child (Patel,
+    // Desjardins & Fox 2019, eqs. 31 and 32 in two dimensions), with
+    // 1 - rho^2 = b_0 and rho (q_2 - rho q_1) = b_1. The flatness is the one
+    // that follows from Fox, Laurent & Vie (2018, eq. 41), which the same paper
+    // misprints in eq. 47.
+    double sum_three_halves = 0.0;
+    double sum_squares = 0.0;
+    double sum_weighted = 0.0;
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        const double weight = first_level.quadrature.weights[node] / zeroth;
+        const double three_halves = scaled_variance[node] * std::sqrt(scaled_variance[node]);
+        sum_three_halves += weight * three_halves;
+        sum_squares += weight * scaled_variance[node] * scaled_variance[node];
+        sum_weighted += weight * standardized[node] * three_halves;
+    }
+    const double correlation_squared = correlation * correlation;
+    double skewness =
+        (marginal.skewness - (correlation_squared * correlation * first.skewness) - (3.0 * correlation * b1 * kappa)) / sum_three_halves;
+    double flatness = (marginal.flatness - (correlation_squared * correlation_squared * first.flatness) -
+                       (6.0 * correlation_squared * (b0 + (b1 * kappa * first.skewness))) - (4.0 * correlation * skewness * sum_weighted)) /
+                      sum_squares;
+
+    // Below eta = 1 + q^2, the projection moves (q*, eta*) along the line
+    // toward the Gaussian values (0, 3) onto the curve (Fox, Laurent & Vie
+    // 2018, section 4.3.2). The point ((1 - t) q*, eta* + t (3 - eta*)) lies on
+    // it for the root t in (0, 1) of q*^2 t^2 - B t + C = 0, with
+    // B = 2 q*^2 + 3 - eta* and C = q*^2 + 1 - eta*. The root is the only one
+    // there, since the quadratic is C > 0 at t = 0 and -2 at t = 1. The
+    // flatness is then set to 1 + q^2 exactly, so that the statistics of the
+    // children lie on the curve that on_boundary declares.
+    if (flatness < 1.0 + (skewness * skewness))
+    {
+        const double skewness_squared = skewness * skewness;
+        const double linear = (2.0 * skewness_squared) + 3.0 - flatness;
+        const double constant = skewness_squared + 1.0 - flatness;
+        const double t = 2.0 * constant / (linear + std::sqrt((linear * linear) - (4.0 * skewness_squared * constant)));
+        skewness *= 1.0 - t;
+        flatness = 1.0 + (skewness * skewness);
+        result.projected = true;
+        result.on_boundary = true;
+    }
+
+    // The conditional mean is linear in the first coordinate (Fox, Laurent &
+    // Vie 2018, eq. 39).
+    result.children.reserve(node_count);
+    for (std::size_t node = 0; node < node_count; ++node)
+    {
+        result.children.push_back(ThreeNodeStatistics{marginal.mean + (slope * (abscissas[node] - first.mean)),
+                                                      marginal.variance * scaled_variance[node], skewness, flatness});
+    }
     return result;
 }
 

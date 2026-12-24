@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hyperbolic_quadrature.hpp"
 #include "qmomkit/conditioning_path.hpp"
 #include "qmomkit/cqmom.hpp"
 #include "qmomkit/phase_space_hierarchy.hpp"
@@ -156,6 +157,49 @@ struct GcqmomSolveResult
 [[nodiscard]] GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_abscissas, const std::vector<double>& abscissas,
                                                     const std::vector<double>& weights, DenseMatrix rhs, const ConditionalMomentOptions& options,
                                                     bool detailed_diagnostics);
+
+/**
+ * The child statistics of the first level of a 2D CHyQMOM block: for each node
+ * of the first coordinate, the conditional mean, variance, skewness and
+ * flatness of the second coordinate. on_boundary is the argument that
+ * three_node_hyqmom_from_statistics takes for every child, and it is set when
+ * the children lie on eta = 1 + q^2. limited is set when the limiter of the
+ * conditional variances acts, which changes none of the block's moments, and
+ * projected when the projection of the shared skewness and flatness acts,
+ * which changes M_{0,3} and M_{0,4}. The children and flags carry information
+ * only when the status is success.
+ */
+struct ChyqmomChildStatistics
+{
+    QuadratureStatus status = QuadratureStatus::success;
+    std::string message;
+    std::vector<ThreeNodeStatistics> children;
+    bool on_boundary = false;
+    bool limited = false;
+    bool projected = false;
+};
+
+/**
+ * The child statistics of 2D CHyQMOM (Fox, Laurent & Vie 2018, section 4.3;
+ * Patel, Desjardins & Fox 2019, section 3.1) from the three-node HyQMOM rule
+ * of the first coordinate, first_level, the moments M_{0,0}, ..., M_{0,4} of
+ * the second coordinate, second_moments, and the cross moment M_{1,1},
+ * cross_moment. The children follow the order of the first level's abscissas.
+ * The second coordinate goes through compute_three_node_hyqmom with options,
+ * which records one wheeler_calls, and the statistics of its rule enter the
+ * child statistics, so that its moments on or below the boundary take the
+ * classical selection. When that rule fails, the result carries its status
+ * and message and no children. A zero variance of the second coordinate, a
+ * first level of one node and a perfect correlation give the degenerate
+ * children of the papers. Otherwise the children have the linear conditional
+ * mean, the conditional variance with the limiter, and the shared skewness
+ * and flatness, projected onto eta = 1 + q^2 where they lie below it.
+ *
+ * The caller guarantees a successful first_level, computed from moments with
+ * the same M_{0,0} as second_moments, and finite moments.
+ */
+[[nodiscard]] ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                                      double cross_moment, const WheelerOptions& options);
 
 /**
  * Stores multidimensional quadrature data for recursive CQMOM.

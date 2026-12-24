@@ -250,9 +250,9 @@ arithmetic and rounds it to double once.
 - `seeded_inputs_reproduce_the_ten_moments`: 200 seeded mixtures of two
   Gaussians. The composed points must reproduce the ten moments of the minimal
   set, all but $M_{0,3}$ and $M_{0,4}$ where the projection acts. At least half
-  of the inputs must take neither branch and each branch at least one input,
-  and on at least one input the implemented flatness must differ by more than
-  0.1 from 2018 eq. 47 as printed.
+  of the inputs must take neither branch, and each branch must be taken by at
+  least one input. On at least one input the implemented flatness must differ
+  by more than 0.1 from 2018 eq. 47 as printed.
 - `degenerate_inputs_take_their_branch`: a constant $u$, a constant $v$, two
   values of $u$, crossing jets and points on a line, at offsets from 0 to 1000
   standard deviations, in units from $10^{-6}$ to $10^{6}$ and with $M_{0,0}$

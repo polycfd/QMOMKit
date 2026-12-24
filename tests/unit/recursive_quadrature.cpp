@@ -3276,8 +3276,9 @@ void assert_chyqmom_moments_of_eq_41(const ChyqmomPoints& points, const ChyqmomC
 
 void test_chyqmom_children_reproduce_the_central_moments_of_eq_41()
 {
-    // Points that take neither the limiter nor the projection: three children
-    // whose conditional moments give back C_{1,1} and C_{0,1}, ..., C_{0,4}.
+    // Points that take neither the limiter nor the projection give three
+    // children whose conditional moments give back C_{1,1} and C_{0,1}, ...,
+    // C_{0,4}.
     const ChyqmomPoints points = chyqmom_points_without_branch();
     const ChyqmomChildren children = chyqmom_children(points);
     const qmomkit::internal::ChyqmomChildStatistics& result = children.result;

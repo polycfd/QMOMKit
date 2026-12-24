@@ -49,8 +49,9 @@ def double_factorial(n):
 
 
 def gaussian_central(i, j, var_u, cov, var_v):
-    # E[X^i Y^j] of a centred Gaussian, by Isserlis' theorem: k pairs XY and
-    # the remaining X and Y paired among themselves.
+    # Isserlis' theorem gives E[X^i Y^j] of a centred Gaussian as a sum over
+    # the pairings, with k pairs XY and the remaining X and Y paired among
+    # themselves.
     total = F(0)
     for k in range(min(i, j) + 1):
         if (i - k) % 2 or (j - k) % 2:

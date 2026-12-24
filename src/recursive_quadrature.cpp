@@ -590,9 +590,10 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
         return result;
     }
 
-    // Perfect correlation: the determinant of the covariance matrix within the
-    // rounding bound of its absolute-value evaluation, with the multiplier of
-    // Wheeler's rounding bound in compute_recurrence (src/wheeler.cpp). For
+    // A perfect correlation is recognized when the determinant of the
+    // covariance matrix lies within the rounding bound of its absolute-value
+    // evaluation, with the multiplier of Wheeler's rounding bound in
+    // compute_recurrence (src/wheeler.cpp). For
     // C_{2,0} = M_{2,0} / M_{0,0} - mean^2, the absolute values sum to
     // |M_{2,0} / M_{0,0}| + mean^2 = C_{2,0} + 2 mean^2, and likewise for
     // C_{0,2} and C_{1,1}. Every node of the first level then gets one node on
@@ -644,10 +645,10 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
         double largest = std::numeric_limits<double>::infinity();
         for (std::size_t node = 0; node < node_count; ++node)
         {
-            const double slope_at_node = b1 * standardized[node];
-            if (slope_at_node < 0.0 && b0 / -slope_at_node < largest)
+            const double variance_term = b1 * standardized[node];
+            if (variance_term < 0.0 && b0 / -variance_term < largest)
             {
-                largest = b0 / -slope_at_node;
+                largest = b0 / -variance_term;
                 binding = node;
             }
         }

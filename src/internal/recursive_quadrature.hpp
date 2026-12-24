@@ -159,8 +159,8 @@ struct GcqmomSolveResult
                                                     bool detailed_diagnostics);
 
 /**
- * The child statistics of the first level of a 2D CHyQMOM block: for each node
- * of the first coordinate, the conditional mean, variance, skewness and
+ * The child statistics of the first level of a 2D CHyQMOM block hold, for each
+ * node of the first coordinate, the conditional mean, variance, skewness and
  * flatness of the second coordinate. on_boundary is the argument that
  * three_node_hyqmom_from_statistics takes for every child, and it is set when
  * the children lie on eta = 1 + q^2. limited is set when the limiter of the

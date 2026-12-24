@@ -167,9 +167,10 @@ struct Block
     WeightedPoints points;
 };
 
-// The block's weighted points: the first level of the u moments, the child
-// statistics, and the rule of each child, with the weight of a node of the
-// first level times the weight of a node of its child.
+// The block's weighted points are composed from the first level of the u
+// moments, the child statistics and the rule of each child. Each point has
+// the weight of a node of the first level times the weight of a node of its
+// child.
 Block compose_block(const std::vector<double>& first, const std::vector<double>& second, const double cross)
 {
     Block block{qmomkit::internal::compute_three_node_hyqmom(qmomkit::MomentSet(first), {}), {}, {}};

@@ -1601,6 +1601,72 @@ void test_three_node_hyqmom_is_exact_under_power_of_two_scaling()
     }
 }
 
+// The mean, variance, skewness and flatness of weighted points.
+qmomkit::internal::ThreeNodeStatistics statistics_of(const std::vector<double>& abscissas, const std::vector<double>& weights)
+{
+    const double c2 = central_moment_of(abscissas, weights, 2);
+    return {mean_of(abscissas, weights), c2, central_moment_of(abscissas, weights, 3) / std::pow(c2, 1.5),
+            central_moment_of(abscissas, weights, 4) / (c2 * c2)};
+}
+
+void test_three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean()
+{
+    // With a zero variance, the skewness and flatness are not read.
+    for (const bool on_boundary : {false, true})
+    {
+        const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics({2.5, 0.0, 0.75, 4.0}, on_boundary);
+        assert(result.ok());
+        assert(result.abscissas == std::vector<double>{2.5});
+        assert(result.weights == std::vector<double>{1.0});
+    }
+}
+
+void test_three_node_hyqmom_from_boundary_statistics_returns_the_two_points()
+{
+    // The statistics of two weighted points lie on eta = 1 + q^2, and the
+    // two-node rule of their mean, variance and skewness is the two points
+    // with their weights, which sum to one.
+    const std::vector<double> points{-0.75, 1.25};
+    const std::vector<double> weights{0.25, 0.75};
+    const qmomkit::internal::ThreeNodeStatistics statistics = statistics_of(points, weights);
+    const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics(statistics, true);
+    assert(result.ok());
+    assert(result.weights.size() == 2);
+    const double deviation = std::sqrt(statistics.variance);
+    for (std::size_t i = 0; i < 2; ++i)
+    {
+        assert_near(result.abscissas[i], points[i], 1.0e-12 * deviation);
+        assert_near(result.weights[i], weights[i], 1.0e-12);
+    }
+    const qmomkit::internal::ThreeNodeStatistics reproduced = statistics_of(result.abscissas, result.weights);
+    assert_near(reproduced.mean, statistics.mean, 1.0e-12 * deviation);
+    assert_near_relative(reproduced.variance, statistics.variance, 1.0e-12);
+    assert_near(reproduced.skewness, statistics.skewness, 1.0e-12 * (1.0 + std::abs(statistics.skewness)));
+    const double boundary = 1.0 + (statistics.skewness * statistics.skewness);
+    assert_near(reproduced.flatness, boundary, 1.0e-12 * boundary);
+}
+
+void test_three_node_hyqmom_from_interior_statistics_matches_the_rule_from_moments()
+{
+    // The statistics computed directly from the weighted points, whose weights
+    // sum to one, give the rule that compute_three_node_hyqmom reconstructs from
+    // the moments of the same points.
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        const qmomkit::internal::ThreeNodeStatistics statistics = statistics_of(points, weights);
+        const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics(statistics, false);
+        const qmomkit::Quadrature1D reference = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {}).quadrature;
+        assert(result.ok() && reference.ok());
+        assert(result.weights.size() == 3 && reference.weights.size() == 3);
+        const double deviation = std::sqrt(statistics.variance);
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            assert_near(result.abscissas[i], reference.abscissas[i], 1.0e-12 * deviation);
+            assert_near(result.weights[i], reference.weights[i], 1.0e-12);
+        }
+    }
+}
+
 void test_coordinate_scale_moves_the_hyperbolic_boundary_decision()
 {
     // The moments have m_0 = 1, mean 0 and variance b_1 = 1e-20. As data, b_1
@@ -1817,6 +1883,12 @@ int main(const int argc, char** argv)
             {"three_node_hyqmom_reads_no_moments_beyond_m4", test_three_node_hyqmom_reads_no_moments_beyond_m4},
             {"three_node_hyqmom_returns_the_statistics_of_its_quadrature", test_three_node_hyqmom_returns_the_statistics_of_its_quadrature},
             {"three_node_hyqmom_is_exact_under_power_of_two_scaling", test_three_node_hyqmom_is_exact_under_power_of_two_scaling},
+            {"three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean",
+             test_three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean},
+            {"three_node_hyqmom_from_boundary_statistics_returns_the_two_points",
+             test_three_node_hyqmom_from_boundary_statistics_returns_the_two_points},
+            {"three_node_hyqmom_from_interior_statistics_matches_the_rule_from_moments",
+             test_three_node_hyqmom_from_interior_statistics_matches_the_rule_from_moments},
             {"coordinate_scale_moves_the_hyperbolic_boundary_decision", test_coordinate_scale_moves_the_hyperbolic_boundary_decision},
             {"coordinate_scale_moves_the_generalized_continuation_decision", test_coordinate_scale_moves_the_generalized_continuation_decision},
             {"coordinate_scale_moves_the_generalized_base_selection", test_coordinate_scale_moves_the_generalized_base_selection},

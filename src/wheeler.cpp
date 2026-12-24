@@ -1037,6 +1037,25 @@ ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const Wheele
     return result;
 }
 
+Quadrature1D three_node_hyqmom_from_statistics(const ThreeNodeStatistics& statistics, const bool on_boundary)
+{
+    // The moments m_0 = 1 and m_1 = mean give the weights of the Gauss rule
+    // their total and the failure payload of gauss_rule its node.
+    const MomentSet unit{1.0, statistics.mean};
+    if (statistics.variance == 0.0)
+    {
+        return one_node_result(unit, QuadratureStatus::success, "");
+    }
+
+    // The recurrence of the statistics, with a_1 - a_0 = C_3 / C_2,
+    // b_2 = C_2 (eta - q^2 - 1) and the closure a_2 = a_0. On the boundary, the
+    // two-node rule of a_0, a_1 and b_1 leaves b_2 unused.
+    const double a_1 = statistics.mean + (statistics.skewness * std::sqrt(statistics.variance));
+    const double b_2 = statistics.variance * (statistics.flatness - (statistics.skewness * statistics.skewness) - 1.0);
+    const Recurrence recurrence{{statistics.mean, a_1, statistics.mean}, {1.0, statistics.variance, b_2}, {}};
+    return gauss_rule(unit, recurrence, on_boundary ? 2 : 3);
+}
+
 GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,
                                                      const GeneralizedOptions& generalized, const bool exact_base_node_count,
                                                      const double coordinate_scale)

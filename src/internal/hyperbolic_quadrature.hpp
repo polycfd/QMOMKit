@@ -71,6 +71,20 @@ struct ThreeNodeHyqmom
  */
 [[nodiscard]] ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options);
 
+/**
+ * The three-node HyQMOM rule of compute_three_node_hyqmom, built from the mean,
+ * variance, skewness q and flatness eta of a distribution instead of its
+ * moments, with weights that sum to one. A zero variance gives one node at the
+ * mean, and the skewness and flatness are not read. With on_boundary, the
+ * statistics lie on eta = 1 + q^2, and the result is the two-node rule of the
+ * mean, variance and skewness, with the flatness not read. Otherwise the
+ * result is the three nodes of the 2018 closure. The function makes no
+ * rounding test and checks no input. The values read must be finite, the
+ * variance non-negative, and eta greater than 1 + q^2 unless on_boundary is
+ * set.
+ */
+[[nodiscard]] Quadrature1D three_node_hyqmom_from_statistics(const ThreeNodeStatistics& statistics, bool on_boundary);
+
 struct HyperbolicCharacteristicSpeeds
 {
     std::vector<double> speeds;

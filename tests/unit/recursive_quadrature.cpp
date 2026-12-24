@@ -13,6 +13,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -3126,6 +3127,358 @@ void test_gcqmom_diagnostics_stay_empty_below_detailed()
     assert(!result.diagnostics.conditioning_warning);
 }
 
+// Weighted points of a 2D CHyQMOM block, with short binary fractions, so that
+// their moments are exact in double.
+struct ChyqmomPoints
+{
+    std::vector<double> weights;
+    std::vector<double> u;
+    std::vector<double> v;
+};
+
+// The moments that the child statistics read: M_{0,0}, ..., M_{4,0} of the
+// first coordinate, M_{0,0}, ..., M_{0,4} of the second and M_{1,1}.
+struct ChyqmomMoments
+{
+    qmomkit::MomentSet first;
+    qmomkit::MomentSet second;
+    double cross = 0.0;
+};
+
+ChyqmomMoments chyqmom_moments(const ChyqmomPoints& points)
+{
+    std::vector<double> first(5, 0.0);
+    std::vector<double> second(5, 0.0);
+    double cross = 0.0;
+    for (std::size_t i = 0; i < points.weights.size(); ++i)
+    {
+        double power_u = 1.0;
+        double power_v = 1.0;
+        for (std::size_t k = 0; k < 5; ++k)
+        {
+            first[k] += points.weights[i] * power_u;
+            second[k] += points.weights[i] * power_v;
+            power_u *= points.u[i];
+            power_v *= points.v[i];
+        }
+        cross += points.weights[i] * points.u[i] * points.v[i];
+    }
+    return {qmomkit::MomentSet(first), qmomkit::MomentSet(second), cross};
+}
+
+double chyqmom_central_moment(const ChyqmomPoints& points, const int order_u, const int order_v)
+{
+    const double total = std::accumulate(points.weights.begin(), points.weights.end(), 0.0);
+    double mean_u = 0.0;
+    double mean_v = 0.0;
+    for (std::size_t i = 0; i < points.weights.size(); ++i)
+    {
+        mean_u += points.weights[i] * points.u[i] / total;
+        mean_v += points.weights[i] * points.v[i] / total;
+    }
+    double sum = 0.0;
+    for (std::size_t i = 0; i < points.weights.size(); ++i)
+    {
+        sum += points.weights[i] * std::pow(points.u[i] - mean_u, order_u) * std::pow(points.v[i] - mean_v, order_v);
+    }
+    return sum / total;
+}
+
+ChyqmomPoints chyqmom_points_without_branch()
+{
+    return {{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}};
+}
+
+ChyqmomPoints chyqmom_points_with_limiter()
+{
+    return {{0.125, 0.5, 0.125, 0.25}, {0.75, -2.5, -1.5, 3.0}, {-0.75, 1.5, 2.75, -2.0}};
+}
+
+ChyqmomPoints chyqmom_points_with_projection()
+{
+    // The flatness on the line toward (0, 3) differs here from 1 + q^2 by
+    // rounding, so that the test sees whether the flatness is set exactly.
+    return {{0.125, 0.125, 0.125, 0.625}, {-1.0, -1.75, 3.0, 2.25}, {2.0, 3.0, 0.25, -0.75}};
+}
+
+ChyqmomPoints chyqmom_points_with_limiter_and_projection()
+{
+    return {{0.125, 0.5, 0.25, 0.125}, {3.0, 3.0, 2.0, -0.75}, {-2.75, 1.5, 1.75, 2.5}};
+}
+
+ChyqmomPoints chyqmom_points_on_a_line()
+{
+    // v = 2 u + 1/4.
+    return {{0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}};
+}
+
+// The children of the points, from the first level that compute_three_node_hyqmom
+// gives for their first coordinate.
+struct ChyqmomChildren
+{
+    qmomkit::internal::ThreeNodeHyqmom first_level;
+    qmomkit::internal::ChyqmomChildStatistics result;
+};
+
+ChyqmomChildren chyqmom_children(const ChyqmomPoints& points)
+{
+    const ChyqmomMoments moments = chyqmom_moments(points);
+    qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments.first, {});
+    assert(first_level.quadrature.ok());
+    qmomkit::internal::ChyqmomChildStatistics result =
+        qmomkit::internal::compute_chyqmom_child_statistics(first_level, moments.second, moments.cross, {});
+    return {std::move(first_level), std::move(result)};
+}
+
+// The central moments that the first level and the children give the block's
+// weighted points through Fox, Laurent & Vie (2018, eq. 41), with the
+// conditional central moments 1, 0, sigma^2, q sigma^3 and eta sigma^4 of each
+// child: C_{1,1}, and C_{0,j} for j = 1 to highest_order. Each must equal the
+// moment of the points to 1e-12 relative to its scale. The sums follow from
+// the construction of the block, not from the formulas of the child
+// statistics.
+void assert_chyqmom_moments_of_eq_41(const ChyqmomPoints& points, const ChyqmomChildren& children, const int highest_order)
+{
+    const std::vector<std::vector<double>> binomial{{1.0}, {1.0, 1.0}, {1.0, 2.0, 1.0}, {1.0, 3.0, 3.0, 1.0}, {1.0, 4.0, 6.0, 4.0, 1.0}};
+    const double total = std::accumulate(points.weights.begin(), points.weights.end(), 0.0);
+    const double mean_u = std::inner_product(points.weights.begin(), points.weights.end(), points.u.begin(), 0.0) / total;
+    const double mean_v = std::inner_product(points.weights.begin(), points.weights.end(), points.v.begin(), 0.0) / total;
+    const double deviation_u = std::sqrt(chyqmom_central_moment(points, 2, 0));
+    const double deviation_v = std::sqrt(chyqmom_central_moment(points, 0, 2));
+
+    const qmomkit::Quadrature1D& rule = children.first_level.quadrature;
+    double covariance = 0.0;
+    std::vector<double> moments(static_cast<std::size_t>(highest_order) + 1, 0.0);
+    for (std::size_t node = 0; node < rule.weights.size(); ++node)
+    {
+        const qmomkit::internal::ThreeNodeStatistics& child = children.result.children[node];
+        const double rho = rule.weights[node] / total;
+        const double offset = child.mean - mean_v;
+        const double deviation = std::sqrt(child.variance);
+        const std::vector<double> conditional{1.0, 0.0, child.variance, child.skewness * child.variance * deviation,
+                                              child.flatness * child.variance * child.variance};
+        covariance += rho * (rule.abscissas[node] - mean_u) * offset;
+        for (int order = 1; order <= highest_order; ++order)
+        {
+            for (int inner = 0; inner <= order; ++inner)
+            {
+                moments[static_cast<std::size_t>(order)] += rho * binomial[static_cast<std::size_t>(order)][static_cast<std::size_t>(inner)] *
+                                                            std::pow(offset, order - inner) * conditional[static_cast<std::size_t>(inner)];
+            }
+        }
+    }
+    assert_near(covariance, chyqmom_central_moment(points, 1, 1), 1.0e-12 * deviation_u * deviation_v);
+    for (int order = 1; order <= highest_order; ++order)
+    {
+        assert_near(moments[static_cast<std::size_t>(order)], chyqmom_central_moment(points, 0, order), 1.0e-12 * std::pow(deviation_v, order));
+    }
+}
+
+void test_chyqmom_children_reproduce_the_central_moments_of_eq_41()
+{
+    // Points that take neither the limiter nor the projection give three
+    // children whose conditional moments give back C_{1,1} and C_{0,1}, ...,
+    // C_{0,4}.
+    const ChyqmomPoints points = chyqmom_points_without_branch();
+    const ChyqmomChildren children = chyqmom_children(points);
+    const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(result.children.size() == 3);
+    assert(!result.limited && !result.projected && !result.on_boundary);
+    for (const qmomkit::internal::ThreeNodeStatistics& child : result.children)
+    {
+        assert(child.variance > 0.0);
+    }
+    assert_chyqmom_moments_of_eq_41(points, children, 4);
+}
+
+void test_chyqmom_limiter_keeps_the_moments_and_zeroes_one_conditional_variance()
+{
+    // The limiter makes the conditional variance at one node zero by
+    // construction, and that variance is exactly zero. The limiter changes
+    // none of the block's moments (Fox, Laurent & Vie 2018, section 4.3.2).
+    const ChyqmomPoints points = chyqmom_points_with_limiter();
+    const ChyqmomChildren children = chyqmom_children(points);
+    const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(result.children.size() == 3);
+    assert(result.limited && !result.projected && !result.on_boundary);
+    const auto zero_variances = std::count_if(result.children.begin(), result.children.end(),
+                                              [](const qmomkit::internal::ThreeNodeStatistics& child) { return child.variance == 0.0; });
+    assert(zero_variances == 1);
+    assert_chyqmom_moments_of_eq_41(points, children, 4);
+}
+
+void test_chyqmom_projection_lands_on_the_realizability_curve()
+{
+    // The projection puts the shared skewness and flatness exactly on
+    // eta = 1 + q^2, which changes C_{0,3} and C_{0,4} but keeps C_{1,1},
+    // C_{0,1} and C_{0,2}.
+    const ChyqmomPoints points = chyqmom_points_with_projection();
+    const ChyqmomChildren children = chyqmom_children(points);
+    const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(result.children.size() == 3);
+    assert(result.projected && result.on_boundary && !result.limited);
+    for (const qmomkit::internal::ThreeNodeStatistics& child : result.children)
+    {
+        assert(child.flatness == 1.0 + (child.skewness * child.skewness));
+    }
+    assert_chyqmom_moments_of_eq_41(points, children, 2);
+}
+
+void test_chyqmom_constant_second_coordinate_gives_its_mean_at_every_node()
+{
+    // A second coordinate of zero variance gives every node of the first level
+    // a child at its mean with zero variance.
+    const ChyqmomChildren children = chyqmom_children({{0.25, 0.25, 0.5}, {-1.0, 0.5, 2.0}, {0.75, 0.75, 0.75}});
+    const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(children.first_level.quadrature.weights.size() == 3);
+    assert(result.children.size() == 3);
+    assert(!result.limited && !result.projected && !result.on_boundary);
+    for (const qmomkit::internal::ThreeNodeStatistics& child : result.children)
+    {
+        assert(child.mean == 0.75 && child.variance == 0.0 && child.skewness == 0.0 && child.flatness == 1.0);
+    }
+}
+
+void test_chyqmom_first_level_of_one_node_gives_the_second_marginal()
+{
+    // A first coordinate of zero variance gives one node, and its single child
+    // is the marginal of the second coordinate (Fox, Laurent & Vie 2018,
+    // eq. 43), on the boundary when the marginal consists of two weighted
+    // points.
+    for (const ChyqmomPoints& points : {ChyqmomPoints{{0.25, 0.25, 0.25, 0.25}, {0.5, 0.5, 0.5, 0.5}, {-1.0, 0.25, 1.5, 2.0}},
+                                        ChyqmomPoints{{0.375, 0.625}, {0.5, 0.5}, {-0.5, 1.25}}})
+    {
+        const ChyqmomMoments moments = chyqmom_moments(points);
+        const ChyqmomChildren children = chyqmom_children(points);
+        const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+        assert(result.status == qmomkit::QuadratureStatus::success);
+        assert(children.first_level.quadrature.weights.size() == 1);
+        assert(result.children.size() == 1);
+        const qmomkit::internal::ThreeNodeHyqmom marginal = qmomkit::internal::compute_three_node_hyqmom(moments.second, {});
+        const qmomkit::internal::ThreeNodeStatistics& child = result.children.front();
+        assert(child.mean == marginal.statistics.mean && child.variance == marginal.statistics.variance);
+        assert(child.skewness == marginal.statistics.skewness && child.flatness == marginal.statistics.flatness);
+        assert(result.on_boundary == (points.weights.size() == 2));
+        assert(!result.limited && !result.projected);
+    }
+}
+
+void test_chyqmom_perfect_correlation_gives_zero_conditional_variances()
+{
+    // Crossing jets, two weighted points, and points on the line v = 2 u + 1/4
+    // give children of zero variance on the line of the conditional mean.
+    const ChyqmomChildren jets = chyqmom_children({{0.375, 0.625}, {-1.0, 1.5}, {2.0, -0.75}});
+    assert(jets.result.status == qmomkit::QuadratureStatus::success);
+    assert(jets.first_level.quadrature.weights.size() == 2 && jets.result.children.size() == 2);
+    const std::vector<double> jet_u{-1.0, 1.5};
+    const std::vector<double> jet_v{2.0, -0.75};
+    for (std::size_t node = 0; node < 2; ++node)
+    {
+        assert_near(jets.first_level.quadrature.abscissas[node], jet_u[node], 1.0e-12);
+        assert_near(jets.result.children[node].mean, jet_v[node], 1.0e-12);
+        assert(jets.result.children[node].variance == 0.0);
+    }
+    assert(!jets.result.limited && !jets.result.projected && !jets.result.on_boundary);
+
+    const ChyqmomChildren line = chyqmom_children(chyqmom_points_on_a_line());
+    assert(line.result.status == qmomkit::QuadratureStatus::success);
+    assert(line.first_level.quadrature.weights.size() == 3 && line.result.children.size() == 3);
+    for (std::size_t node = 0; node < 3; ++node)
+    {
+        const double expected = (2.0 * line.first_level.quadrature.abscissas[node]) + 0.25;
+        assert_near(line.result.children[node].mean, expected, 1.0e-12 * (1.0 + std::abs(expected)));
+        assert(line.result.children[node].variance == 0.0);
+    }
+    assert(!line.result.limited && !line.result.projected && !line.result.on_boundary);
+}
+
+void test_chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection()
+{
+    // Lowering M_{0,4} by 2 sigma(2, 2) puts the second coordinate below the
+    // boundary. Its rule is the classical selection of two nodes, as for the
+    // first coordinate, so the single child of a first level of one node lies
+    // on eta = 1 + q^2.
+    const ChyqmomPoints points{{0.25, 0.375, 0.125, 0.25}, {0.5, 0.5, 0.5, 0.5}, {-1.25, 0.5, 1.0, 2.75}};
+    const ChyqmomMoments moments = chyqmom_moments(points);
+    std::vector<double> second(6, 0.0);
+    for (std::size_t i = 0; i < points.weights.size(); ++i)
+    {
+        double power = 1.0;
+        for (std::size_t k = 0; k < 6; ++k)
+        {
+            second[k] += points.weights[i] * power;
+            power *= points.v[i];
+        }
+    }
+    second[4] -= 2.0 * qmomkit::compute_wheeler_recurrence(qmomkit::MomentSet(second), 3).sigma[2];
+    second.resize(5);
+
+    const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments.first, {});
+    const qmomkit::internal::ChyqmomChildStatistics result =
+        qmomkit::internal::compute_chyqmom_child_statistics(first_level, qmomkit::MomentSet(second), moments.cross, {});
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(result.children.size() == 1 && result.on_boundary);
+    const qmomkit::internal::ThreeNodeStatistics& child = result.children.front();
+    assert(child.flatness == 1.0 + (child.skewness * child.skewness));
+}
+
+void test_chyqmom_child_statistics_report_failures_of_the_second_coordinate()
+{
+    // The failures of compute_three_node_hyqmom on the second coordinate come
+    // back with its status and message and no children.
+    const ChyqmomMoments moments = chyqmom_moments(chyqmom_points_without_branch());
+    const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments.first, {});
+    std::vector<double> non_finite = moments.second.values();
+    non_finite[4] = std::numeric_limits<double>::quiet_NaN();
+    std::vector<double> short_sequence = moments.second.values();
+    short_sequence.resize(4);
+    const std::vector<std::pair<std::vector<double>, std::string>> cases{
+        {non_finite, "Moment sequence contains non-finite values."},
+        {short_sequence, "Moment sequence has fewer than 2*n+1 entries."},
+    };
+    for (const auto& [second, message] : cases)
+    {
+        const qmomkit::internal::ChyqmomChildStatistics result =
+            qmomkit::internal::compute_chyqmom_child_statistics(first_level, qmomkit::MomentSet(second), moments.cross, {});
+        assert(result.status == qmomkit::QuadratureStatus::invalid_input);
+        assert(result.message == message);
+        assert(result.children.empty());
+    }
+}
+
+void test_chyqmom_child_statistics_are_exact_under_power_of_two_scaling()
+{
+    // Scaling u by 2^-3 and v by 2^5 scales the moments, both rules and every
+    // test of the child statistics exactly. The children's means scale by
+    // 2^5 and their variances by 2^10, and the skewness, flatness and flags
+    // stay the same.
+    const ChyqmomPoints both = chyqmom_points_with_limiter_and_projection();
+    const ChyqmomChildren both_children = chyqmom_children(both);
+    assert(both_children.result.limited && both_children.result.projected);
+    for (const ChyqmomPoints& points : {chyqmom_points_without_branch(), chyqmom_points_with_limiter(), both, chyqmom_points_on_a_line()})
+    {
+        ChyqmomPoints scaled = points;
+        std::transform(points.u.begin(), points.u.end(), scaled.u.begin(), [](const double u) { return std::ldexp(u, -3); });
+        std::transform(points.v.begin(), points.v.end(), scaled.v.begin(), [](const double v) { return std::ldexp(v, 5); });
+        const qmomkit::internal::ChyqmomChildStatistics reference = chyqmom_children(points).result;
+        const qmomkit::internal::ChyqmomChildStatistics result = chyqmom_children(scaled).result;
+        assert(result.status == qmomkit::QuadratureStatus::success && reference.status == qmomkit::QuadratureStatus::success);
+        assert(result.children.size() == reference.children.size());
+        assert(result.on_boundary == reference.on_boundary && result.limited == reference.limited && result.projected == reference.projected);
+        for (std::size_t node = 0; node < reference.children.size(); ++node)
+        {
+            assert(result.children[node].mean == std::ldexp(reference.children[node].mean, 5));
+            assert(result.children[node].variance == std::ldexp(reference.children[node].variance, 10));
+            assert(result.children[node].skewness == reference.children[node].skewness);
+            assert(result.children[node].flatness == reference.children[node].flatness);
+        }
+    }
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -3248,5 +3601,17 @@ int main(const int argc, char** argv)
             {"gcqmom_solve_fails_on_a_singular_system", test_gcqmom_solve_fails_on_a_singular_system},
             {"gcqmom_diagnostics_are_those_of_the_scaled_system", test_gcqmom_diagnostics_are_those_of_the_scaled_system},
             {"gcqmom_diagnostics_stay_empty_below_detailed", test_gcqmom_diagnostics_stay_empty_below_detailed},
+            {"chyqmom_children_reproduce_the_central_moments_of_eq_41", test_chyqmom_children_reproduce_the_central_moments_of_eq_41},
+            {"chyqmom_limiter_keeps_the_moments_and_zeroes_one_conditional_variance",
+             test_chyqmom_limiter_keeps_the_moments_and_zeroes_one_conditional_variance},
+            {"chyqmom_projection_lands_on_the_realizability_curve", test_chyqmom_projection_lands_on_the_realizability_curve},
+            {"chyqmom_constant_second_coordinate_gives_its_mean_at_every_node", test_chyqmom_constant_second_coordinate_gives_its_mean_at_every_node},
+            {"chyqmom_first_level_of_one_node_gives_the_second_marginal", test_chyqmom_first_level_of_one_node_gives_the_second_marginal},
+            {"chyqmom_perfect_correlation_gives_zero_conditional_variances", test_chyqmom_perfect_correlation_gives_zero_conditional_variances},
+            {"chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection",
+             test_chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection},
+            {"chyqmom_child_statistics_report_failures_of_the_second_coordinate",
+             test_chyqmom_child_statistics_report_failures_of_the_second_coordinate},
+            {"chyqmom_child_statistics_are_exact_under_power_of_two_scaling", test_chyqmom_child_statistics_are_exact_under_power_of_two_scaling},
         });
 }

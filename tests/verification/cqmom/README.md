@@ -17,13 +17,15 @@ set of points itself. The exceptions are named below:
 `recursive_1d_reduces_to_wheeler`, compared with `compute_quadrature`; the
 velocity-collapse case, which starts from non-realizable moments; the
 power-of-two case, which compares the reconstruction with itself under exact
-scaling; `failure_paths`, which expects exceptions; and the cases of
+scaling; `failure_paths`, which expects exceptions; the cases of
 `hyperbolic_coordinates.cpp` and `generalized_coordinates.cpp`, whose HyQMOM
 and GQMOM rules are not the points and are computed by the scripts
 `hyperbolic_coordinates.py` and `generalized_coordinates.py` beside the
-tests.
+tests; and the cases of `chyqmom_child_statistics.cpp`, whose references come
+from `chyqmom_child_statistics.py`.
 `recursive_quadrature.cpp` and `recursive_cqmom.cpp` call the internal
-recursion; all other cases use the public API.
+recursion, and `chyqmom_child_statistics.cpp` calls the internal CHyQMOM
+functions; all other cases use the public API.
 Failures of `compute_cqmom(...)` are covered in
 [`cqmom_compute_failures.cpp`](../../component_regression/cqmom_compute_failures.cpp).
 
@@ -224,6 +226,44 @@ child has a wide margin to the boundary of moment space.
   parent at exactly two points, in adaptive mode, holds its classical rule and
   must give the terminal nodes of a classical parent, bit for bit.
 
+### CHyQMOM child statistics
+
+`verification_cqmom_chyqmom_child_statistics_*`
+(`chyqmom_child_statistics.cpp`): the conditional statistics of the second
+coordinate $v$ at each node of the three-node rule of the first coordinate $u$
+of a 2D CHyQMOM block (Fox, Laurent & Vié 2018, section 4.3; Patel, Desjardins
+& Fox 2019, section 3.1). Each case composes the block's weighted points from
+`compute_three_node_hyqmom` of the $u$ moments, the child statistics and
+`three_node_hyqmom_from_statistics` of each child. The script
+`chyqmom_child_statistics.py` computes every input moment in exact rational
+arithmetic and rounds it to double once.
+
+- `correlated_gaussians_are_exact`: four correlated Gaussians. The children
+  must have the linear conditional mean, the conditional variance
+  $\sigma_v^2 (1 - \varrho^2)$, skewness 0 and flatness 3, and the composed
+  points must reproduce every central moment of degree at most 5, from
+  Isserlis' theorem.
+- `children_match_the_papers_form`: four sets of weighted points that take
+  neither the limiter nor the projection, the limiter only, the projection only
+  and both. The children and flags must equal the papers' form, which the
+  script evaluates at 50 digits.
+- `seeded_inputs_reproduce_the_ten_moments`: 200 seeded mixtures of two
+  Gaussians. The composed points must reproduce the ten moments of the minimal
+  set, all but $M_{0,3}$ and $M_{0,4}$ where the projection acts. At least half
+  of the inputs must take neither branch, and each branch must be taken by at
+  least one input. On at least one input the implemented flatness must differ
+  by more than 0.1 from 2018 eq. 47 as printed.
+- `degenerate_inputs_take_their_branch`: a constant $u$, a constant $v$, two
+  values of $u$, crossing jets and points on a line, at offsets from 0 to 1000
+  standard deviations, in units from $10^{-6}$ to $10^{6}$ and with $M_{0,0}$
+  from $10^{-20}$ to $10^{20}$, must give the degenerate children, and a
+  near-perfect correlation, $1 - \varrho^2 = 10^{-8}$, the general case. The
+  script asserts that the rounding of the covariance determinant stays within
+  the bound that decides a perfect correlation, with the largest ratio 0.014.
+- `order_inside_the_block_keeps_the_ten_moments`: the seeded inputs with $u$
+  and $v$ exchanged. Both orders must reproduce the ten moments where neither
+  projects, and their cross moments must differ.
+
 ### Abscissa bounds
 
 `verification_cqmom_quadrature_bounds_*` (`quadrature_bounds.cpp`): a rule
@@ -252,6 +292,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Workflows, reconstruction, bounds | $10^{-12}$ | positions, weights, moments | observed $10^{-15}$; moments below $10^2$ |
 | Hyperbolic coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight, relative moments | as for two dimensions; observed $3 \times 10^{-15}$ |
 | Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
+| CHyQMOM child statistics | $10^{-12}$ | means and variances relative to the standard deviation and variance of $v$, skewness and flatness relative to $1 + \lvert e\rvert$, central moments relative to $\sigma_u^i \sigma_v^j$, raw moments relative to $M_{0,0} (\lvert\bar u\rvert + \sigma_u)^i (\lvert\bar v\rvert + \sigma_v)^j$ | as for two dimensions; observed $4.5 \times 10^{-15}$ |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |
 | `failure_paths` | none | the expected exception | |

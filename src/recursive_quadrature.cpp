@@ -2404,6 +2404,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                     record_failure(result, RecursiveQuadratureStatus::wheeler_failed, branch.path, level + 1, block_children.message);
                     return result;
                 }
+                branch_diagnostics.chyqmom_limited = block_children.limited;
+                branch_diagnostics.chyqmom_projected = block_children.projected;
             }
             else if (level + 1 < dimensions)
             {
@@ -2423,7 +2425,10 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
             }
 
-            if (records_success_branch_diagnostics(request.diagnostic_level))
+            // The projection of the child statistics changes moments that the
+            // host transports, so its record is published at every diagnostic
+            // level.
+            if (records_success_branch_diagnostics(request.diagnostic_level) || branch_diagnostics.chyqmom_projected)
             {
                 branch_diagnostics.message = "Recursive branch level constructed.";
                 publish_branch_diagnostics(branch_diagnostics);

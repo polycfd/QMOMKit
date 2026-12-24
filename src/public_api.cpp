@@ -861,6 +861,8 @@ namespace
     converted.bounded_accepted_fallback_node_count = diagnostics.bounded_accepted_fallback_node_count;
     converted.bounded_returned_nodes = diagnostics.bounded_returned_nodes;
     converted.bounded_returned_weights = diagnostics.bounded_returned_weights;
+    converted.chyqmom_limited = diagnostics.chyqmom_limited;
+    converted.chyqmom_projected = diagnostics.chyqmom_projected;
     return converted;
 }
 

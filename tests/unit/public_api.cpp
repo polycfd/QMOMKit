@@ -726,6 +726,50 @@ void test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate()
                .ok());
 }
 
+void test_cqmom_diagnostics_carry_the_chyqmom_flags()
+{
+    // The child statistics of the first weighted points take the limiter only,
+    // and those of the second the projection only. The public record of the
+    // first level of the velocity block reports each flag. At diagnostic level
+    // none, only the record of the projection is published, since the
+    // projection changes moments that the host transports.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
+    families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    struct FlagCase
+    {
+        std::vector<double> weights;
+        std::vector<std::vector<double>> abscissas;
+        bool limited = false;
+        bool projected = false;
+    };
+    const std::vector<FlagCase> cases{
+        {{0.125, 0.5, 0.125, 0.25}, {{0.75, -2.5, -1.5, 3.0}, {-0.75, 1.5, 2.75, -2.0}}, true, false},
+        {{0.125, 0.125, 0.125, 0.625}, {{-1.0, -1.75, 3.0, 2.25}, {2.0, 3.0, 0.25, -0.75}}, false, true},
+    };
+    for (const FlagCase& flag_case : cases)
+    {
+        const qmomkit::RawMomentTensor moments{extents, raw_moments_from_terminals(extents, flag_case.weights, flag_case.abscissas)};
+        const qmomkit::CqmomResult detailed = qmomkit::compute_cqmom(
+            cqmom_case_from_tensor(hierarchy, moments, {}, qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed));
+        assert(detailed.ok() && detailed.diagnostics.size() > 1);
+        assert(detailed.diagnostics.front().conditioning_level == 0);
+        assert(detailed.diagnostics.front().chyqmom_limited == flag_case.limited);
+        assert(detailed.diagnostics.front().chyqmom_projected == flag_case.projected);
+
+        const qmomkit::CqmomResult none =
+            qmomkit::compute_cqmom(cqmom_case_from_tensor(hierarchy, moments, {}, qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::none));
+        assert(none.ok());
+        assert(none.diagnostics.size() == (flag_case.projected ? 1 : 0));
+        if (flag_case.projected)
+        {
+            assert(none.diagnostics.front().chyqmom_projected && !none.diagnostics.front().chyqmom_limited);
+        }
+    }
+}
+
 void test_cqmom_moment_layout_two_dimensional_reduced_set()
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
@@ -3454,6 +3498,7 @@ int main(const int argc, char** argv)
             {"cqmom_candidate_layouts_must_match_the_coordinate_families", test_cqmom_candidate_layouts_must_match_the_coordinate_families},
             {"cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate",
              test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate},
+            {"cqmom_diagnostics_carry_the_chyqmom_flags", test_cqmom_diagnostics_carry_the_chyqmom_flags},
             {"cqmom_case_public_api_rejects_missing_values", test_cqmom_case_public_api_rejects_missing_values},
             {"cqmom_case_public_api_rejects_non_finite_values", test_cqmom_case_public_api_rejects_non_finite_values},
             {"cqmom_case_public_api_rejects_invalid_options", test_cqmom_case_public_api_rejects_invalid_options},

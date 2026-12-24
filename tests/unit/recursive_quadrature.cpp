@@ -3640,14 +3640,16 @@ qmomkit::MomentSet chyqmom_coordinate_moments(const std::vector<double>& tensor,
 }
 
 // The reconstruction of the block of two chyqmom coordinates from the tensor,
-// in the given conditioning order, at diagnostic level detailed and with the
-// active branch counts recorded. Given active counts are those of a previous
-// reconstruction.
-qmomkit::internal::RecursiveQuadratureResult reconstruct_chyqmom_block(const std::vector<double>& tensor, const std::vector<std::size_t>& order,
-                                                                       const std::vector<qmomkit::CqmomActiveBranchCount>& active_counts = {})
+// in the given conditioning order, with the active branch counts recorded, at
+// diagnostic level detailed unless another level is given. Given active counts
+// are those of a previous reconstruction.
+qmomkit::internal::RecursiveQuadratureResult
+reconstruct_chyqmom_block(const std::vector<double>& tensor, const std::vector<std::size_t>& order,
+                          const std::vector<qmomkit::CqmomActiveBranchCount>& active_counts = {},
+                          const qmomkit::CqmomDiagnosticLevel diagnostic_level = qmomkit::CqmomDiagnosticLevel::detailed)
 {
     qmomkit::internal::RecursiveQuadratureMomentDataRequest request =
-        moment_data_request(chyqmom_hierarchy(order), {{5, 5}, tensor}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed);
+        moment_data_request(chyqmom_hierarchy(order), {{5, 5}, tensor}, {}, qmomkit::WheelerOptions{true}, diagnostic_level);
     request.active_branch_counts = active_counts;
     request.record_active_branch_counts = true;
     return qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
@@ -3786,6 +3788,67 @@ void test_chyqmom_block_levels_ignore_previous_active_counts()
     const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_block(tensor, order, line.active_branch_counts);
     assert_chyqmom_block_is_the_composition(result, tensor, order);
     assert(result.quadrature.weights().size() == 9);
+}
+
+// The points of the child statistics with the limited and projected flags that
+// they take.
+struct ChyqmomFlagCase
+{
+    ChyqmomPoints points;
+    bool limited = false;
+    bool projected = false;
+};
+
+std::vector<ChyqmomFlagCase> chyqmom_flag_cases()
+{
+    return {{chyqmom_points_without_branch(), false, false},
+            {chyqmom_points_with_limiter(), true, false},
+            {chyqmom_points_with_projection(), false, true},
+            {chyqmom_points_with_limiter_and_projection(), true, true}};
+}
+
+void test_chyqmom_flags_mark_the_limiter_and_the_projection()
+{
+    // The record of the first block level carries the limited and projected
+    // flags of its child statistics, and the records of the children carry
+    // neither.
+    const std::vector<std::size_t> order{0, 1};
+    for (const ChyqmomFlagCase& flag_case : chyqmom_flag_cases())
+    {
+        const std::vector<double> tensor = chyqmom_tensor(flag_case.points);
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_block(tensor, order);
+        assert(result.ok());
+        assert(result.diagnostics.size() > 1);
+        assert(result.diagnostics.front().conditioning_level == 0);
+        assert(result.diagnostics.front().chyqmom_limited == flag_case.limited);
+        assert(result.diagnostics.front().chyqmom_projected == flag_case.projected);
+        for (std::size_t record = 1; record < result.diagnostics.size(); ++record)
+        {
+            assert(!result.diagnostics[record].chyqmom_limited && !result.diagnostics[record].chyqmom_projected);
+        }
+    }
+}
+
+void test_chyqmom_projected_record_is_published_at_level_none()
+{
+    // At diagnostic level none, a successful reconstruction publishes the
+    // record of the first block level only when its child statistics were
+    // projected, since the projection changes moments that the host
+    // transports.
+    const std::vector<std::size_t> order{0, 1};
+    for (const ChyqmomFlagCase& flag_case : chyqmom_flag_cases())
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result =
+            reconstruct_chyqmom_block(chyqmom_tensor(flag_case.points), order, {}, qmomkit::CqmomDiagnosticLevel::none);
+        assert(result.ok());
+        assert(result.diagnostics.size() == (flag_case.projected ? 1 : 0));
+        if (flag_case.projected)
+        {
+            const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record = result.diagnostics.front();
+            assert(record.conditioning_level == 0 && record.path == qmomkit::ConditioningPath());
+            assert(record.chyqmom_projected && record.chyqmom_limited == flag_case.limited);
+        }
+    }
 }
 
 } // namespace
@@ -3933,5 +3996,7 @@ int main(const int argc, char** argv)
             {"chyqmom_degenerate_branches_hold_fewer_nodes", test_chyqmom_degenerate_branches_hold_fewer_nodes},
             {"chyqmom_first_level_failure_is_reported_in_the_first_coordinate", test_chyqmom_first_level_failure_is_reported_in_the_first_coordinate},
             {"chyqmom_block_levels_ignore_previous_active_counts", test_chyqmom_block_levels_ignore_previous_active_counts},
+            {"chyqmom_flags_mark_the_limiter_and_the_projection", test_chyqmom_flags_mark_the_limiter_and_the_projection},
+            {"chyqmom_projected_record_is_published_at_level_none", test_chyqmom_projected_record_is_published_at_level_none},
         });
 }

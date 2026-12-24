@@ -612,8 +612,9 @@ struct Recurrence
 // The closure for a_n of a HyQMOM reconstruction. mean_of_coefficients is the
 // closure of the hyperbolic family, the mean of a_0, ..., a_{n-1} (Fox &
 // Laurent 2022, eq. 4.16, eq. 4.13 in standardized moments). node_at_mean is
-// the three-node closure of Fox, Laurent & Vie (2018, section 2.4), which puts
-// the middle node at the mean a_0. With P_1(a_0) = 0 and P_2(a_0) = -b_1, a
+// the three-node closure of Fox, Laurent & Vie (2018, section 2.4), which sets
+// C_5 by eq. 17 so that the solution of eq. 13 has its middle node at the mean
+// a_0. With P_1(a_0) = 0 and P_2(a_0) = -b_1, a
 // node at a_0 needs P_3(a_0) = -b_1 (a_0 - a_2) = 0, so the closure is
 // a_2 = a_0, and it is defined for three nodes only.
 enum class HyperbolicClosure
@@ -1039,21 +1040,27 @@ ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const Wheele
 
 Quadrature1D three_node_hyqmom_from_statistics(const ThreeNodeStatistics& statistics, const bool on_boundary)
 {
-    // The moments m_0 = 1 and m_1 = mean give the weights of the Gauss rule
-    // their total and the failure payload of gauss_rule its node.
-    const MomentSet unit{1.0, statistics.mean};
     if (statistics.variance == 0.0)
     {
-        return one_node_result(unit, QuadratureStatus::success, "");
+        return one_node_result(MomentSet{1.0, statistics.mean}, QuadratureStatus::success, "");
     }
 
-    // The recurrence of the statistics, with a_1 - a_0 = C_3 / C_2,
-    // b_2 = C_2 (eta - q^2 - 1) and the closure a_2 = a_0. On the boundary, the
-    // two-node rule of a_0, a_1 and b_1 leaves b_2 unused.
-    const double a_1 = statistics.mean + (statistics.skewness * std::sqrt(statistics.variance));
+    // The Gauss rule of the centred recurrence, a_0 = 0, a_1 = C_3 / C_2,
+    // b_1 = C_2, b_2 = C_2 (eta - q^2 - 1) and the closure a_2 = a_0, with
+    // m_0 = 1, so that the weights sum to one. Its nodes are then shifted by the
+    // mean. With the mean on the diagonal instead, the rounding of a_1 relative
+    // to the mean would cost the weights accuracy in proportion to the ratio of
+    // the mean to the standard deviation. On the boundary, the two-node rule of
+    // a_0, a_1 and b_1 leaves b_2 unused.
+    const double a_1 = statistics.skewness * std::sqrt(statistics.variance);
     const double b_2 = statistics.variance * (statistics.flatness - (statistics.skewness * statistics.skewness) - 1.0);
-    const Recurrence recurrence{{statistics.mean, a_1, statistics.mean}, {1.0, statistics.variance, b_2}, {}};
-    return gauss_rule(unit, recurrence, on_boundary ? 2 : 3);
+    const Recurrence recurrence{{0.0, a_1, 0.0}, {1.0, statistics.variance, b_2}, {}};
+    Quadrature1D rule = gauss_rule(MomentSet{1.0, 0.0}, recurrence, on_boundary ? 2 : 3);
+    for (double& abscissa : rule.abscissas)
+    {
+        abscissa += statistics.mean;
+    }
+    return rule;
 }
 
 GeneralizedQuadrature compute_generalized_quadrature(const MomentSet& moments, const std::size_t node_count, const WheelerOptions& options,

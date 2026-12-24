@@ -1307,6 +1307,14 @@ double central_moment_of(const std::vector<double>& abscissas, const std::vector
     return sum / total;
 }
 
+// The mean, variance, skewness and flatness of weighted points.
+qmomkit::internal::ThreeNodeStatistics statistics_of(const std::vector<double>& abscissas, const std::vector<double>& weights)
+{
+    const double c2 = central_moment_of(abscissas, weights, 2);
+    return {mean_of(abscissas, weights), c2, central_moment_of(abscissas, weights, 3) / std::pow(c2, 1.5),
+            central_moment_of(abscissas, weights, 4) / (c2 * c2)};
+}
+
 // Skewed weighted points with short binary fractions, so that their moments
 // are exact in double.
 const std::vector<std::pair<std::vector<double>, std::vector<double>>>& skewed_point_sets()
@@ -1324,9 +1332,9 @@ void test_three_node_hyqmom_of_gaussian_moments_is_gauss_hermite()
     // The moments of a normal distribution with mean mu, standard deviation
     // sigma and total m0 give the three-point Gauss-Hermite rule, mu and
     // mu -+ sqrt(3) sigma with the weights m0/6, 2 m0/3 and m0/6 (Fox, Laurent &
-    // Vie 2018, section 2.4, with q = 0 and eta = 3). The means stay within
-    // seven standard deviations, so that the rounding of the moments stays
-    // below 1e-12 relative to sigma.
+    // Vie 2018, section 2.4, with q = 0 and eta = 3). The means lie at most
+    // seven standard deviations from zero, so that the rounding of the moments
+    // moves the nodes by less than 1e-12 sigma.
     for (const auto& [mu, sigma, m0] :
          {std::tuple{0.0, 1.0, 1.0}, std::tuple{3.5, 0.5, 2.5}, std::tuple{-1.25, 0.25, 1.0e-3}, std::tuple{8.0, 1.5, 4.0e3}})
     {
@@ -1351,8 +1359,10 @@ void test_three_node_hyqmom_puts_the_middle_node_at_the_mean()
     // Three nodes are fixed by m_0, ..., m_4 and the closure of C_5. The rule
     // reproduces the moments, its middle node lies at the mean, and its fifth
     // central moment is C_5 = (C_3 / C_2^2) (2 C_2 C_4 - C_3^2) (Fox, Laurent &
-    // Vie 2018, eq. 17), each to rounding. The tolerance 1e-11 on C_5, relative
-    // to C_2^(5/2), allows for the fifth power of node errors of 1e-12.
+    // Vie 2018, eq. 17), each to rounding. A node error delta changes C_5 by
+    // about 5 C_4 delta, which for node errors of 1e-12 standard deviations is
+    // about 5 eta 1e-12 C_2^(5/2). The tolerance 1e-11 (C_2^(5/2) + |C_5|)
+    // covers that for each of these sets, whose flatness is at most 5.14.
     for (const auto& [points, weights] : skewed_point_sets())
     {
         const qmomkit::MomentSet moments = moments_of(points, weights, 5);
@@ -1548,28 +1558,24 @@ void test_three_node_hyqmom_returns_the_statistics_of_its_quadrature()
     for (const auto& [points, weights] : skewed_point_sets())
     {
         const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {});
-        const qmomkit::Quadrature1D& rule = result.quadrature;
-        assert(rule.weights.size() == 3);
-        const double mean = mean_of(rule.abscissas, rule.weights);
-        const double c2 = central_moment_of(rule.abscissas, rule.weights, 2);
-        const double q = central_moment_of(rule.abscissas, rule.weights, 3) / std::pow(c2, 1.5);
-        const double eta = central_moment_of(rule.abscissas, rule.weights, 4) / (c2 * c2);
-        assert_near(result.statistics.mean, mean, 1.0e-12 * (std::abs(mean) + std::sqrt(c2)));
-        assert_near_relative(result.statistics.variance, c2, 1.0e-12);
-        assert_near(result.statistics.skewness, q, 1.0e-12 * (1.0 + std::abs(q)));
-        assert_near(result.statistics.flatness, eta, 1.0e-12 * eta);
+        assert(result.quadrature.weights.size() == 3);
+        const qmomkit::internal::ThreeNodeStatistics rule = statistics_of(result.quadrature.abscissas, result.quadrature.weights);
+        assert_near(result.statistics.mean, rule.mean, 1.0e-12 * (std::abs(rule.mean) + std::sqrt(rule.variance)));
+        assert_near_relative(result.statistics.variance, rule.variance, 1.0e-12);
+        assert_near(result.statistics.skewness, rule.skewness, 1.0e-12 * (1.0 + std::abs(rule.skewness)));
+        assert_near(result.statistics.flatness, rule.flatness, 1.0e-12 * rule.flatness);
     }
 
     const std::vector<double> points{-0.75, 1.25};
     const std::vector<double> weights{0.25, 0.75};
     const qmomkit::internal::ThreeNodeHyqmom two = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {});
     assert(two.quadrature.weights.size() == 2);
-    const double c2 = central_moment_of(points, weights, 2);
-    const double q = central_moment_of(points, weights, 3) / std::pow(c2, 1.5);
-    assert_near(two.statistics.mean, mean_of(points, weights), 1.0e-12);
-    assert_near_relative(two.statistics.variance, c2, 1.0e-12);
-    assert_near(two.statistics.skewness, q, 1.0e-12 * (1.0 + std::abs(q)));
-    assert_near(two.statistics.flatness, 1.0 + (q * q), 1.0e-12 * (1.0 + (q * q)));
+    const qmomkit::internal::ThreeNodeStatistics expected = statistics_of(points, weights);
+    const double boundary = 1.0 + (expected.skewness * expected.skewness);
+    assert_near(two.statistics.mean, expected.mean, 1.0e-12);
+    assert_near_relative(two.statistics.variance, expected.variance, 1.0e-12);
+    assert_near(two.statistics.skewness, expected.skewness, 1.0e-12 * (1.0 + std::abs(expected.skewness)));
+    assert_near(two.statistics.flatness, boundary, 1.0e-12 * boundary);
 
     const qmomkit::internal::ThreeNodeHyqmom one = qmomkit::internal::compute_three_node_hyqmom(moments_of({0.375}, {2.0}, 5), {});
     assert(one.quadrature.weights.size() == 1);
@@ -1601,14 +1607,6 @@ void test_three_node_hyqmom_is_exact_under_power_of_two_scaling()
     }
 }
 
-// The mean, variance, skewness and flatness of weighted points.
-qmomkit::internal::ThreeNodeStatistics statistics_of(const std::vector<double>& abscissas, const std::vector<double>& weights)
-{
-    const double c2 = central_moment_of(abscissas, weights, 2);
-    return {mean_of(abscissas, weights), c2, central_moment_of(abscissas, weights, 3) / std::pow(c2, 1.5),
-            central_moment_of(abscissas, weights, 4) / (c2 * c2)};
-}
-
 void test_three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean()
 {
     // With a zero variance, the skewness and flatness are not read.
@@ -1625,11 +1623,14 @@ void test_three_node_hyqmom_from_boundary_statistics_returns_the_two_points()
 {
     // The statistics of two weighted points lie on eta = 1 + q^2, and the
     // two-node rule of their mean, variance and skewness is the two points
-    // with their weights, which sum to one.
+    // with their weights, which sum to one. With on_boundary, the flatness is
+    // not read, so a flatness off the curve gives the same rule.
     const std::vector<double> points{-0.75, 1.25};
     const std::vector<double> weights{0.25, 0.75};
     const qmomkit::internal::ThreeNodeStatistics statistics = statistics_of(points, weights);
-    const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics(statistics, true);
+    qmomkit::internal::ThreeNodeStatistics off_curve = statistics;
+    off_curve.flatness = 10.0;
+    const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics(off_curve, true);
     assert(result.ok());
     assert(result.weights.size() == 2);
     const double deviation = std::sqrt(statistics.variance);
@@ -1663,6 +1664,34 @@ void test_three_node_hyqmom_from_interior_statistics_matches_the_rule_from_momen
         {
             assert_near(result.abscissas[i], reference.abscissas[i], 1.0e-12 * deviation);
             assert_near(result.weights[i], reference.weights[i], 1.0e-12);
+        }
+    }
+}
+
+void test_three_node_hyqmom_from_statistics_is_the_closed_form_for_any_mean()
+{
+    // The closed form of Fox, Laurent & Vie (2018, eqs. 16 and 19) gives the
+    // nodes mean + u_i and the weights rho_i, with u_i and rho_i independent of
+    // the mean. The rule built from the statistics has these weights to
+    // rounding also for a mean of a million standard deviations, and its nodes
+    // equal mean + u_i to the rounding of that sum.
+    const double sigma = 0.5;
+    for (const auto& [q, eta] : {std::pair{0.9, 3.2}, std::pair{-0.3, 1.5}})
+    {
+        const double root = std::sqrt((4.0 * eta) - (3.0 * q * q));
+        const std::vector<double> u{0.5 * sigma * (q - root), 0.0, 0.5 * sigma * (q + root)};
+        const double outer = 1.0 / (2.0 * (eta - (q * q)));
+        const std::vector<double> rho{outer * (1.0 + (q / root)), 1.0 - (1.0 / (eta - (q * q))), outer * (1.0 - (q / root))};
+        for (const double mean : {0.0, -2.5 * sigma, 1.0e6 * sigma})
+        {
+            const qmomkit::Quadrature1D result = qmomkit::internal::three_node_hyqmom_from_statistics({mean, sigma * sigma, q, eta}, false);
+            assert(result.ok());
+            assert(result.weights.size() == 3);
+            for (std::size_t i = 0; i < 3; ++i)
+            {
+                assert_near(result.abscissas[i], mean + u[i], (1.0e-14 * sigma) + (std::numeric_limits<double>::epsilon() * std::abs(mean)));
+                assert_near(result.weights[i], rho[i], 1.0e-14);
+            }
         }
     }
 }
@@ -1889,6 +1918,8 @@ int main(const int argc, char** argv)
              test_three_node_hyqmom_from_boundary_statistics_returns_the_two_points},
             {"three_node_hyqmom_from_interior_statistics_matches_the_rule_from_moments",
              test_three_node_hyqmom_from_interior_statistics_matches_the_rule_from_moments},
+            {"three_node_hyqmom_from_statistics_is_the_closed_form_for_any_mean",
+             test_three_node_hyqmom_from_statistics_is_the_closed_form_for_any_mean},
             {"coordinate_scale_moves_the_hyperbolic_boundary_decision", test_coordinate_scale_moves_the_hyperbolic_boundary_decision},
             {"coordinate_scale_moves_the_generalized_continuation_decision", test_coordinate_scale_moves_the_generalized_continuation_decision},
             {"coordinate_scale_moves_the_generalized_base_selection", test_coordinate_scale_moves_the_generalized_base_selection},

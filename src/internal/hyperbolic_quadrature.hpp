@@ -34,8 +34,10 @@ namespace qmomkit::internal
 
 /**
  * The mean, the variance C_2, the skewness q = C_3 / C_2^(3/2) and the flatness
- * eta = C_4 / C_2^2 of a quadrature of at most three nodes. For one node, the
- * variance is zero, and the skewness 0 and flatness 1 carry no information.
+ * eta = C_4 / C_2^2 of a distribution. compute_three_node_hyqmom returns the
+ * statistics of its quadrature, and three_node_hyqmom_from_statistics builds
+ * the three-node rule from given statistics. With a zero variance, the
+ * skewness and flatness carry no information.
  */
 struct ThreeNodeStatistics
 {
@@ -57,7 +59,8 @@ struct ThreeNodeHyqmom
 
 /**
  * Three-node HyQMOM of Fox, Laurent & Vie (2018, section 2.4, eqs. 16-19) from
- * m_0, ..., m_4, the rule of the CHyQMOM velocity block. It is not the
+ * m_0, ..., m_4, the rule that CHyQMOM (2018, section 4) applies to each
+ * coordinate. It is not the
  * hyperbolic family, the HyQMOM of Fox & Laurent (2022). Its closure
  * C_5 = (C_3 / C_2^2) (2 C_2 C_4 - C_3^2) (2018, eq. 17) puts the middle node
  * at the mean, and the two closures agree only for symmetric moments. The rule

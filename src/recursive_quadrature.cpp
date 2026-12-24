@@ -915,12 +915,23 @@ using internal::BranchMomentSlice;
 using internal::DenseMatrix;
 using internal::LinearSolveResult;
 
+// What a branch of a later level of a velocity block receives from its parent
+// instead of a moment slice: the statistics from which
+// three_node_hyqmom_from_statistics builds its rule, and whether they lie on
+// eta = 1 + q^2.
+struct BlockChild
+{
+    internal::ThreeNodeStatistics statistics;
+    bool on_boundary = false;
+};
+
 struct BranchState
 {
     ConditioningPath path;
     double accumulated_weight = 0.0;
     std::vector<double> abscissas_by_dimension;
     BranchMomentSlice moment_slice;
+    BlockChild block_child;
 };
 
 struct ConditionalSliceResult
@@ -2037,6 +2048,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
     // 2. run Wheeler on the leading axis of each branch;
     // 3. reconstruct child conditional moments for the remaining axes;
     // 4. multiply local weights along each path to assemble terminal nodes.
+    // In a velocity block, steps 2 and 3 are the three-node HyQMOM of each
+    // block coordinate and the statistics of the children of a block level.
     RecursiveQuadratureResult result = create_recursive_result(request.hierarchy, wheeler_options.adaptive);
     const std::size_t dimensions = request.hierarchy.number_of_dimensions();
 
@@ -2113,7 +2126,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
         wheeler_options.adaptive ? cqmom_coordinate_scales(request.moments) : std::vector<double>(dimensions, 0.0);
 
     std::vector<BranchState> current_branches;
-    current_branches.push_back(BranchState{{}, 1.0, std::vector<double>(dimensions, 0.0), std::move(root_slice)});
+    current_branches.push_back(BranchState{{}, 1.0, std::vector<double>(dimensions, 0.0), std::move(root_slice), {}});
 
     std::vector<double> terminal_weights;
     std::vector<std::vector<double>> terminal_abscissas(dimensions);
@@ -2127,6 +2140,17 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
         const QmomFamily family = coordinate_family(request.hierarchy, phase_space_dimension);
         const std::size_t node_count = request.hierarchy.node_counts()[phase_space_dimension];
         const double coordinate_scale = level == 0 ? 0.0 : coordinate_scales[phase_space_dimension];
+        // The levels of chyqmom coordinates are block levels. The first block
+        // level reconstructs its coordinate from moments, and every later one
+        // from the statistics that its parent passed. A block level whose next
+        // coordinate is in the block computes the statistics of its children
+        // instead of their conditional moments.
+        const bool block_level = family == QmomFamily::chyqmom;
+        const bool first_block_level =
+            block_level &&
+            (level == 0 || coordinate_family(request.hierarchy, request.hierarchy.conditioning_order()[level - 1]) != QmomFamily::chyqmom);
+        const bool block_parent = block_level && level + 1 < dimensions &&
+                                  coordinate_family(request.hierarchy, request.hierarchy.conditioning_order()[level + 1]) == QmomFamily::chyqmom;
         std::vector<BranchState> next_branches;
         if (level + 1 < dimensions)
         {
@@ -2138,8 +2162,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             BranchNodeCountLimit node_count_limit{maximum_node_count, std::nullopt, std::nullopt};
             try
             {
-                node_count_limit =
-                    recursive_branch_node_count_limit(active_counts, branch.path, maximum_node_count, invalidated_active_count_prefixes);
+                // A block level takes as many nodes as its moments or
+                // statistics give, up to its maximum node count, whatever the
+                // active counts of a previous reconstruction.
+                node_count_limit = recursive_branch_node_count_limit(block_level ? nullptr : active_counts, branch.path, maximum_node_count,
+                                                                     invalidated_active_count_prefixes);
             }
             catch (const std::exception& ex)
             {
@@ -2166,7 +2193,11 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             std::vector<double> moment_sequence;
             try
             {
-                moment_sequence = one_dimensional_moments(branch.moment_slice);
+                // A later block level reads statistics instead of moments.
+                if (!block_level || first_block_level)
+                {
+                    moment_sequence = one_dimensional_moments(branch.moment_slice);
+                }
             }
             catch (const std::exception& ex)
             {
@@ -2187,8 +2218,23 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             std::size_t requested_base_node_count = 0;
             std::size_t generalized_base_node_count = 0;
             std::vector<double> classical_abscissas;
+            // Set for the first block level only: the three-node HyQMOM of its
+            // coordinate, from which the statistics of its children start.
+            internal::ThreeNodeHyqmom block_rule;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
-            if (family == QmomFamily::generalized)
+            if (block_level)
+            {
+                if (first_block_level)
+                {
+                    block_rule = internal::compute_three_node_hyqmom(MomentSet(std::move(moment_sequence)), wheeler_options);
+                    quadrature = block_rule.quadrature;
+                }
+                else
+                {
+                    quadrature = internal::three_node_hyqmom_from_statistics(branch.block_child.statistics, branch.block_child.on_boundary);
+                }
+            }
+            else if (family == QmomFamily::generalized)
             {
                 // As for QMOM, the gamma, lognormal and beta continuations take
                 // the abscissa bounds of the coordinate, or the default support
@@ -2319,7 +2365,47 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             }
 
             ConditionalSliceResult conditional_slices;
-            if (level + 1 < dimensions)
+            internal::ChyqmomChildStatistics block_children;
+            if (block_parent)
+            {
+                // In a block of two coordinates, the block parent is the first
+                // block level. Its slice holds, in conditioning order, the
+                // moments M_{0,0}, ..., M_{0,4} of the second coordinate and the
+                // cross moment M_{1,1}, from which CHyQMOM computes the
+                // statistics of the children.
+                const BranchMomentLayout& layout = *branch.moment_slice.layout;
+                MultiIndex index(layout.extents.size(), 0);
+                std::vector<double> second_moments(layout.extents[1]);
+                for (std::size_t order = 0; order < second_moments.size(); ++order)
+                {
+                    index[1] = order;
+                    second_moments[order] = branch.moment_slice.values[local_branch_offset(layout, index)];
+                }
+                index[0] = 1;
+                index[1] = 1;
+                const double cross_moment = branch.moment_slice.values[local_branch_offset(layout, index)];
+                block_children =
+                    internal::compute_chyqmom_child_statistics(block_rule, MomentSet(std::move(second_moments)), cross_moment, wheeler_options);
+                if (block_children.status != QuadratureStatus::success)
+                {
+                    // The statistics fail only when the rule of the second
+                    // coordinate's marginal fails. That marginal is conditioned
+                    // on no node of this branch, so its record has the level of
+                    // the second coordinate and the path of this branch as its
+                    // parent path.
+                    RecursiveQuadratureBranchDiagnostics marginal_diagnostics{};
+                    marginal_diagnostics.conditioning_level = level + 1;
+                    marginal_diagnostics.phase_space_dimension = request.hierarchy.conditioning_order()[level + 1];
+                    marginal_diagnostics.requested_node_count = request.hierarchy.maximum_node_counts()[marginal_diagnostics.phase_space_dimension];
+                    marginal_diagnostics.adaptive_branch_counts_enabled = wheeler_options.adaptive;
+                    marginal_diagnostics.wheeler_status = block_children.status;
+                    marginal_diagnostics.message = block_children.message;
+                    publish_branch_diagnostics(marginal_diagnostics);
+                    record_failure(result, RecursiveQuadratureStatus::wheeler_failed, branch.path, level + 1, block_children.message);
+                    return result;
+                }
+            }
+            else if (level + 1 < dimensions)
             {
                 conditional_slices =
                     reconstruct_child_slices(branch.moment_slice, quadrature.abscissas, quadrature.weights, classical_abscissas,
@@ -2384,7 +2470,14 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
                 else
                 {
-                    child.moment_slice = std::move(conditional_slices.child_slices[node]);
+                    if (block_parent)
+                    {
+                        child.block_child = BlockChild{block_children.children[node], block_children.on_boundary};
+                    }
+                    else
+                    {
+                        child.moment_slice = std::move(conditional_slices.child_slices[node]);
+                    }
                     next_branches.push_back(std::move(child));
                 }
             }

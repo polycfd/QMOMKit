@@ -289,12 +289,14 @@ and the child statistics of the papers' form from
 - `two_weighted_points_are_recovered`: two weighted points, in both
   conditioning orders, must give the same two points to rounding, with one
   node at each child.
-- `order_inside_the_block_keeps_the_ten_moments`: the seeded inputs that the
-  papers' form projects in neither conditioning order. The states of both
-  orders must store the ten moments. $M_{2,1}$ and $M_{1,2}$ of the two
-  quadratures must agree where the papers' form limits in neither order, since
-  both orders close them alike, and each of $M_{2,2}$, $M_{3,1}$ and $M_{1,3}$
-  must differ for more than half of the inputs.
+- `order_inside_the_block_keeps_the_ten_moments`: the 200 seeded mixtures with
+  $v$ first. At diagnostic level `none` a reconstruction must publish the record
+  of the first level exactly where the papers' form projects. For the inputs
+  that it projects in neither order, the states of both orders must store the
+  ten moments. $M_{2,1}$ and $M_{1,2}$ of the two quadratures must agree where
+  the papers' form limits in neither order, since both orders close them alike,
+  and each of $M_{2,2}$, $M_{3,1}$ and $M_{1,3}$ must differ for more than half
+  of the inputs.
 
 ### Abscissa bounds
 

@@ -27,15 +27,18 @@
 //     conditioning orders, give a terminal quadrature of the same two points
 //     to rounding, with two nodes at the root and one node at each child in
 //     the active counts of the state, which stores the input moments;
-//   - order_inside_the_block_keeps_the_ten_moments: for the seeded inputs that
-//     the papers' form projects in neither conditioning order, the states of
-//     both orders store the ten moments. Where it limits in neither order, the
-//     cross moments M_{2,1} and M_{1,2} of the two quadratures agree, since
-//     both orders close them as C_{2,1} = C_{1,1} C_{3,0} / C_{2,0} and
+//   - order_inside_the_block_keeps_the_ten_moments: with v first, as
+//     states_store_the_ten_moments with u first, a reconstruction at diagnostic
+//     level none publishes the record of the first level exactly for the seeded
+//     inputs that the papers' form projects. For the seeded inputs that the
+//     papers' form projects in neither conditioning order, the states of both
+//     orders store the ten moments. Where it limits in neither order, the cross
+//     moments M_{2,1} and M_{1,2} of the two quadratures agree, since both
+//     orders close them as C_{2,1} = C_{1,1} C_{3,0} / C_{2,0} and
 //     C_{1,2} = C_{1,1} C_{0,3} / C_{0,2} (2018, sections 4.3.1 and 4.3.2),
-//     which the limiter breaks. The moments of fourth order M_{2,2}, M_{3,1}
-//     and M_{1,3} close differently in the two orders (2018, section 4.4), and
-//     each differs for more than half of the inputs.
+//     which the limiter breaks. The moments of fourth order M_{2,2}, M_{3,1} and M_{1,3}
+//     close differently in the two orders (2018, section 4.4), and each differs
+//     for more than half of the inputs.
 //
 // How the reference is constructed
 //   The script chyqmom_velocity_block.py, beside this file, generated
@@ -363,13 +366,16 @@ void verify_order_inside_the_block_keeps_the_ten_moments()
     std::vector<std::size_t> differ(fourth_order.size(), 0);
     for (const SeededCase& seeded : seeded_cases)
     {
+        const qmomkit::CqmomPreparedCase v_case{block_case(v_first, seeded.first, seeded.second, seeded.cross)};
+        const qmomkit::CqmomResult v_result = qmomkit::compute_cqmom(v_case);
+        QMOMKIT_VERIFY_CHECK(v_result.ok());
+        QMOMKIT_VERIFY_CHECK(v_result.diagnostics.size() == (seeded.projected_v_first ? 1 : 0));
         if (seeded.projected_u_first || seeded.projected_v_first)
         {
             continue;
         }
         ++compared;
         const qmomkit::CqmomPreparedCase u_case{block_case(u_first, seeded.first, seeded.second, seeded.cross)};
-        const qmomkit::CqmomPreparedCase v_case{block_case(v_first, seeded.first, seeded.second, seeded.cross)};
         const qmomkit::CqmomState u_state = u_case.initial_state();
         const qmomkit::CqmomState v_state = v_case.initial_state();
         verify_stored_moments(u_state, seeded.first, seeded.second, seeded.cross);

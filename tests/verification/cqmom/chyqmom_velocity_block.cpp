@@ -9,30 +9,33 @@
 //   section 3.1) and stores the moments that this quadrature reproduces:
 //   - correlated_gaussians_reproduce_the_central_moments: for four correlated
 //     Gaussians, in both conditioning orders, the terminal quadrature
-//     reproduces every central moment of degree at most 5, and a case and a
-//     prepared case give the same quadrature;
+//     reproduces every central moment of degree at most 5;
 //   - terminal_nodes_match_the_papers_form: for four sets of weighted points
 //     that take neither the limiter nor the projection, the limiter only, the
 //     projection only and both, the terminal weights and abscissas equal those
 //     of the papers' form, and the record of the first level reports the
 //     papers' flags;
-//   - states_store_the_ten_moments: for 200 seeded mixtures of two Gaussians,
-//     the moments that a state stores equal the ten moments of the minimal set
-//     where the papers' form does not project, and all but M_{0,3} and
-//     M_{0,4}, at least one of which changes, where it does. At diagnostic
-//     level none, a reconstruction publishes the record of the first level
-//     exactly for the inputs that the papers' form projects. At most half of
-//     the inputs project and at least one does, so the case cannot pass
-//     vacuously;
+//   - states_store_the_ten_moments: for 200 seeded mixtures of two Gaussians
+//     with u first, the moments that a state stores equal those of its
+//     quadrature. They equal the ten moments of the minimal set where the
+//     papers' form does not project, and all but M_{0,3} and M_{0,4}, at least
+//     one of which changes, where it does. At diagnostic level none, a
+//     reconstruction publishes the record of the first level exactly for the
+//     inputs that the papers' form projects. At most half of the inputs
+//     project and at least one does, so the case cannot pass vacuously;
 //   - two_weighted_points_are_recovered: two weighted points, in both
 //     conditioning orders, give a terminal quadrature of the same two points
 //     to rounding, with two nodes at the root and one node at each child in
 //     the active counts of the state, which stores the input moments;
 //   - order_inside_the_block_keeps_the_ten_moments: for the seeded inputs that
-//     neither conditioning order projects, the states of both orders store the
-//     ten moments, and the cross moments M_{2,1}, M_{1,2}, M_{2,2}, M_{3,1}
-//     and M_{1,3} of their quadratures differ, as 2018 section 4.4 states for
-//     the order of the coordinates.
+//     the papers' form projects in neither conditioning order, the states of
+//     both orders store the ten moments. Where it limits in neither order, the
+//     cross moments M_{2,1} and M_{1,2} of the two quadratures agree, since
+//     both orders close them as C_{2,1} = C_{1,1} C_{3,0} / C_{2,0} and
+//     C_{1,2} = C_{1,1} C_{0,3} / C_{0,2} (2018, sections 4.3.1 and 4.3.2),
+//     which the limiter breaks. The moments of fourth order M_{2,2}, M_{3,1}
+//     and M_{1,3} close differently in the two orders (2018, section 4.4), and
+//     each differs for more than half of the inputs.
 //
 // How the reference is constructed
 //   The script chyqmom_velocity_block.py, beside this file, generated
@@ -42,9 +45,10 @@
 //   moments follow from Isserlis' theorem. The terminal nodes of the papers'
 //   form are evaluated at 50 digits with mpmath, from the three-node rule of
 //   2018 eqs. 16 and 19 for the first coordinate and for each child of the
-//   child statistics of chyqmom_child_statistics.py. The two weighted points
-//   have binary weights and abscissas, so their moments are exact in double
-//   precision.
+//   child statistics of chyqmom_child_statistics.py. The script gives the
+//   seeded mixtures the limited and projected flags of the papers' form with u
+//   first and with v first. The two weighted points have binary weights and
+//   abscissas, so their moments are exact in double precision.
 //
 // Error metric and pass criteria
 //   A central moment C_{i,j} relative to sigma_u^i sigma_v^j, a raw moment
@@ -53,15 +57,17 @@
 //   standard deviation of its coordinate, each with the tolerance 1e-12 of the
 //   two-dimensional cases of README.md. The largest errors observed are
 //   5.8e-15 for the Gaussians, 2.1e-15 for the papers' form, 3.8e-15 for the
-//   stored moments and 9.2e-16 for the two points. A change of M_{0,3} or
-//   M_{0,4} by the projection counts when it exceeds the tolerance, and the
-//   cross moments of the two orders differ when they differ by more than 1e-3
-//   of their scale. Five of the 200 seeded inputs project, and 180 project in
-//   neither order.
+//   stored moments, 9.2e-16 for the two points and 8.6e-16 for M_{2,1} and
+//   M_{1,2} of the two orders. A change of M_{0,3} or M_{0,4} by the
+//   projection counts when it exceeds the tolerance, and a moment of fourth
+//   order differs between the orders when the difference exceeds 1e-3 of its
+//   scale. Five of the 200 seeded inputs project with u first, 180 project in
+//   neither order, and 165 of these are limited in neither order. M_{2,2},
+//   M_{3,1} and M_{1,3} differ for 131, 149 and 146 of the 180.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_chyqmom_velocity_block_"
-//   The references: python3 chyqmom_velocity_block.py, with mpmath, writes
+//   The references: python3 -B chyqmom_velocity_block.py, with mpmath, writes
 //   chyqmom_velocity_block.inc.
 //
 // Build modes
@@ -118,8 +124,12 @@ struct SeededCase
     std::vector<double> first;
     std::vector<double> second;
     double cross = 0.0;
-    // Whether the papers' form projects the child statistics.
-    bool projected = false;
+    // Whether the papers' form limits and whether it projects the child
+    // statistics, with u first and with v first.
+    bool limited_u_first = false;
+    bool projected_u_first = false;
+    bool limited_v_first = false;
+    bool projected_v_first = false;
 };
 
 #include "chyqmom_velocity_block.inc"
@@ -226,13 +236,9 @@ void verify_correlated_gaussians_reproduce_the_central_moments()
     {
         for (const std::vector<std::size_t>& order : {u_first, v_first})
         {
-            const qmomkit::CqmomCase open_case = block_case(order, gaussian.first, gaussian.second, gaussian.cross);
-            const qmomkit::CqmomResult result = qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{open_case});
+            const qmomkit::CqmomResult result =
+                qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{block_case(order, gaussian.first, gaussian.second, gaussian.cross)});
             QMOMKIT_VERIFY_CHECK(result.ok() && result.quadrature.weights().size() == 9);
-            const qmomkit::CqmomResult open_result = qmomkit::compute_cqmom(open_case);
-            QMOMKIT_VERIFY_CHECK(open_result.ok());
-            QMOMKIT_VERIFY_CHECK(open_result.quadrature.weights() == result.quadrature.weights());
-            QMOMKIT_VERIFY_CHECK(open_result.quadrature.abscissas() == result.quadrature.abscissas());
             for (int order_u = 0; order_u <= 5; ++order_u)
             {
                 for (int order_v = 0; order_u + order_v <= 5; ++order_v)
@@ -277,8 +283,8 @@ void verify_states_store_the_ten_moments()
         const qmomkit::CqmomPreparedCase prepared{block_case(u_first, seeded.first, seeded.second, seeded.cross)};
         const qmomkit::CqmomResult result = qmomkit::compute_cqmom(prepared);
         QMOMKIT_VERIFY_CHECK(result.ok());
-        QMOMKIT_VERIFY_CHECK(result.diagnostics.size() == (seeded.projected ? 1 : 0));
-        projected += seeded.projected ? 1 : 0;
+        QMOMKIT_VERIFY_CHECK(result.diagnostics.size() == (seeded.projected_u_first ? 1 : 0));
+        projected += seeded.projected_u_first ? 1 : 0;
 
         const qmomkit::CqmomState state = prepared.initial_state();
         bool projection_changed_a_moment = false;
@@ -287,17 +293,18 @@ void verify_states_store_the_ten_moments()
             const std::optional<double> stored =
                 state.moment(qmomkit::MultiIndex{static_cast<std::size_t>(order_u), static_cast<std::size_t>(order_v)});
             QMOMKIT_VERIFY_CHECK(stored.has_value());
-            const double input = input_moment(seeded.first, seeded.second, seeded.cross, order_u, order_v);
             const double bound = tolerance * moment_scale(seeded.first, seeded.second, order_u, order_v);
+            QMOMKIT_VERIFY_NEAR(*stored, raw_moment(state.quadrature(), order_u, order_v), bound);
+            const double input = input_moment(seeded.first, seeded.second, seeded.cross, order_u, order_v);
             // The projection changes M_{0,3} and M_{0,4} only.
-            if (seeded.projected && order_u == 0 && order_v >= 3)
+            if (seeded.projected_u_first && order_u == 0 && order_v >= 3)
             {
                 projection_changed_a_moment = projection_changed_a_moment || std::abs(*stored - input) > bound;
                 continue;
             }
             QMOMKIT_VERIFY_NEAR(*stored, input, bound);
         }
-        QMOMKIT_VERIFY_CHECK(projection_changed_a_moment == seeded.projected);
+        QMOMKIT_VERIFY_CHECK(projection_changed_a_moment == seeded.projected_u_first);
     }
     QMOMKIT_VERIFY_CHECK(projected > 0 && 2 * projected <= seeded_cases.size());
 }
@@ -349,33 +356,45 @@ void verify_two_weighted_points_are_recovered()
 
 void verify_order_inside_the_block_keeps_the_ten_moments()
 {
-    const std::vector<std::pair<int, int>> cross_moments{{2, 1}, {1, 2}, {2, 2}, {3, 1}, {1, 3}};
+    const std::vector<std::pair<int, int>> third_order{{2, 1}, {1, 2}};
+    const std::vector<std::pair<int, int>> fourth_order{{2, 2}, {3, 1}, {1, 3}};
     std::size_t compared = 0;
-    bool cross_moments_differ = false;
+    std::size_t without_limiter = 0;
+    std::vector<std::size_t> differ(fourth_order.size(), 0);
     for (const SeededCase& seeded : seeded_cases)
     {
-        const qmomkit::CqmomPreparedCase u_case{block_case(u_first, seeded.first, seeded.second, seeded.cross)};
-        const qmomkit::CqmomPreparedCase v_case{block_case(v_first, seeded.first, seeded.second, seeded.cross)};
-        const qmomkit::CqmomResult u_result = qmomkit::compute_cqmom(u_case);
-        const qmomkit::CqmomResult v_result = qmomkit::compute_cqmom(v_case);
-        QMOMKIT_VERIFY_CHECK(u_result.ok() && v_result.ok());
-        // At diagnostic level none, a successful reconstruction publishes a
-        // record only when its child statistics were projected.
-        if (!u_result.diagnostics.empty() || !v_result.diagnostics.empty())
+        if (seeded.projected_u_first || seeded.projected_v_first)
         {
             continue;
         }
         ++compared;
-        verify_stored_moments(u_case.initial_state(), seeded.first, seeded.second, seeded.cross);
-        verify_stored_moments(v_case.initial_state(), seeded.first, seeded.second, seeded.cross);
-        for (const auto& [order_u, order_v] : cross_moments)
+        const qmomkit::CqmomPreparedCase u_case{block_case(u_first, seeded.first, seeded.second, seeded.cross)};
+        const qmomkit::CqmomPreparedCase v_case{block_case(v_first, seeded.first, seeded.second, seeded.cross)};
+        const qmomkit::CqmomState u_state = u_case.initial_state();
+        const qmomkit::CqmomState v_state = v_case.initial_state();
+        verify_stored_moments(u_state, seeded.first, seeded.second, seeded.cross);
+        verify_stored_moments(v_state, seeded.first, seeded.second, seeded.cross);
+        const auto difference = [&](const int order_u, const int order_v)
+        { return std::abs(raw_moment(u_state.quadrature(), order_u, order_v) - raw_moment(v_state.quadrature(), order_u, order_v)); };
+        if (!seeded.limited_u_first && !seeded.limited_v_first)
         {
-            const double difference = std::abs(raw_moment(u_result.quadrature, order_u, order_v) - raw_moment(v_result.quadrature, order_u, order_v));
-            cross_moments_differ = cross_moments_differ || difference > 1.0e-3 * moment_scale(seeded.first, seeded.second, order_u, order_v);
+            ++without_limiter;
+            for (const auto& [order_u, order_v] : third_order)
+            {
+                QMOMKIT_VERIFY_NEAR(difference(order_u, order_v), 0.0, tolerance * moment_scale(seeded.first, seeded.second, order_u, order_v));
+            }
+        }
+        for (std::size_t k = 0; k < fourth_order.size(); ++k)
+        {
+            const auto [order_u, order_v] = fourth_order[k];
+            differ[k] += difference(order_u, order_v) > 1.0e-3 * moment_scale(seeded.first, seeded.second, order_u, order_v) ? 1 : 0;
         }
     }
-    QMOMKIT_VERIFY_CHECK(2 * compared >= seeded_cases.size());
-    QMOMKIT_VERIFY_CHECK(cross_moments_differ);
+    QMOMKIT_VERIFY_CHECK(2 * compared >= seeded_cases.size() && 2 * without_limiter >= compared);
+    for (const std::size_t count : differ)
+    {
+        QMOMKIT_VERIFY_CHECK(2 * count > compared);
+    }
 }
 
 } // namespace

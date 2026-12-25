@@ -28,7 +28,8 @@ enum class QmomStatus
  * `QmomCase::generalized_options`. `chyqmom` marks the coordinates of a CQMOM
  * velocity block, which CHyQMOM (Fox, Laurent & Vie 2018) reconstructs
  * together, each with up to N + 1 = 3 nodes from moments to order 2N = 4. It
- * is not a QMOM family and a QMOM case refuses it with `invalid_input`.
+ * is not a QMOM family, and the reconstruction of a QMOM case refuses it with
+ * `invalid_input`.
  */
 enum class QmomFamily
 {

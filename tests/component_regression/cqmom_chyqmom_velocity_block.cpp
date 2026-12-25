@@ -336,8 +336,10 @@ void test_strang_step_matches_the_split_step_built_by_hand()
             const qmomkit::CqmomCase post_source_case = case_of_moments(order, diffused_moments(indices, advected, diffusivity, time_step));
             const qmomkit::CqmomResult post_source = qmomkit::compute_cqmom(post_source_case);
             QMOMKIT_VERIFY_CHECK(post_source.ok());
-            QMOMKIT_VERIFY_CHECK(result.diagnostics.post_source_cqmom_diagnostics.size() == post_source.diagnostics.size());
-            QMOMKIT_VERIFY_CHECK(post_source.diagnostics.empty() == (points == &neither_branch));
+            const std::vector<qmomkit::CqmomDiagnostics>& records = result.diagnostics.post_source_cqmom_diagnostics;
+            QMOMKIT_VERIFY_CHECK(records.size() == post_source.diagnostics.size());
+            QMOMKIT_VERIFY_CHECK(records.empty() == (points == &neither_branch));
+            QMOMKIT_VERIFY_CHECK(records.empty() || records.front().chyqmom_projected);
 
             // The second half of the drag.
             const qmomkit::CqmomQuadrature& actual = result.state.quadrature();
@@ -368,10 +370,11 @@ void test_block_node_counts_are_not_limited_by_growth()
     // A state of two weighted points holds two nodes at the root and one at
     // each child. Within one source step, diffusion with D t = 1 makes the
     // moments interior and keeps the child statistics off eta = 1 + q^2, which
-    // they still reach for D t up to 0.2. The block then holds three nodes at
-    // the root and at each child, as the reconstruction of the post-source
-    // moments does, so each child grows from one node to three. A classical
-    // branch would grow by at most one node per source step.
+    // the projection still puts them on for D t up to about 0.46 with u first
+    // and 0.40 with v first. The block then holds three nodes at the root and
+    // at each child, as the reconstruction of the post-source moments does, so
+    // each child grows from one node to three. A classical branch would grow by
+    // at most one node per source step.
     const WeightedPoints two_points{{0.375, 0.625}, {-1.0, 1.5}, {2.0, -0.75}};
     const double diffusivity = 1.0;
     const double time_step = 1.0;

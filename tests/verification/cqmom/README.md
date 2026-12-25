@@ -275,23 +275,26 @@ and the child statistics of the papers' form from
 
 - `correlated_gaussians_reproduce_the_central_moments`: the four correlated
   Gaussians, in both conditioning orders. The terminal quadrature must
-  reproduce every central moment of degree at most 5, and a case and a
-  prepared case must give the same quadrature.
+  reproduce every central moment of degree at most 5.
 - `terminal_nodes_match_the_papers_form`: the four sets of weighted points. The
   terminal weights and abscissas must equal those of the papers' form, which
   the script evaluates at 50 digits with the three-node rule of 2018 eqs. 16
   and 19 for the first coordinate and for each child, and the record of the
   first level must report the papers' flags.
 - `states_store_the_ten_moments`: the 200 seeded mixtures. A state must store
-  the ten moments, all but $M_{0,3}$ and $M_{0,4}$ where the papers' form
-  projects, and at diagnostic level `none` a reconstruction must publish the
-  record of the first level exactly for those inputs.
+  the moments of its quadrature, which are the ten moments, all but $M_{0,3}$
+  and $M_{0,4}$ where the papers' form projects, and at diagnostic level `none`
+  a reconstruction must publish the record of the first level exactly for
+  those inputs.
 - `two_weighted_points_are_recovered`: two weighted points, in both
   conditioning orders, must give the same two points to rounding, with one
   node at each child.
-- `order_inside_the_block_keeps_the_ten_moments`: the seeded inputs that
-  neither conditioning order projects. The states of both orders must store
-  the ten moments, and the cross moments of their quadratures must differ.
+- `order_inside_the_block_keeps_the_ten_moments`: the seeded inputs that the
+  papers' form projects in neither conditioning order. The states of both
+  orders must store the ten moments. $M_{2,1}$ and $M_{1,2}$ of the two
+  quadratures must agree where the papers' form limits in neither order, since
+  both orders close them alike, and each of $M_{2,2}$, $M_{3,1}$ and $M_{1,3}$
+  must differ for more than half of the inputs.
 
 ### Abscissa bounds
 

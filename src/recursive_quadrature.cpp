@@ -1298,10 +1298,13 @@ void validate_active_branch_counts(const PhaseSpaceHierarchy& hierarchy, const s
 
 // The base node count of the quadrature of a branch with returned_node_count
 // nodes, as QmomState::base_node_count() defines it: n for the n + 1 nodes of a
-// hyperbolic coordinate with node count n, and the number of nodes otherwise.
+// hyperbolic or chyqmom coordinate with node count n, and the number of nodes
+// otherwise. The three nodes of a chyqmom coordinate rest on the recurrence of
+// its two-node classical quadrature, as the n + 1 nodes of HyQMOM do.
 [[nodiscard]] std::size_t branch_base_node_count(const QmomFamily family, const std::size_t node_count, const std::size_t returned_node_count)
 {
-    return family == QmomFamily::hyperbolic && returned_node_count == node_count + 1 ? node_count : returned_node_count;
+    const bool node_beyond_the_node_count = family == QmomFamily::hyperbolic || family == QmomFamily::chyqmom;
+    return node_beyond_the_node_count && returned_node_count == node_count + 1 ? node_count : returned_node_count;
 }
 
 // Checks the abscissa bounds of the coordinates. A hyperbolic coordinate, and a

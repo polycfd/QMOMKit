@@ -64,14 +64,14 @@ All names start with `component_regression_`.
 - `cqmom_chyqmom_velocity_block_*` (5): a velocity block of two `chyqmom`
   coordinates. A first level that fails on $M_{0,0} < 0$ reaches
   `compute_cqmom(...)`, `state_candidate(...)` and the post-source
-  reconstruction as `qmom_failed` in the first coordinate, and fixed node
-  counts are `invalid_input` there and make `initial_state()` throw. A Strang
-  step with linear drag and velocity diffusion agrees to $10^{-10}$ with the
-  step built from the exact drag of the nodes, the exact change of the ten
-  moments and the block's reconstruction, with and without the projection.
-  After one source step that makes the moments interior, each child of a state
-  of two weighted points grows from one node to three. `CqmomCase` and
-  `CqmomPreparedCase` agree bit for bit.
+  reconstruction as `qmom_failed` in the first coordinate. Fixed node counts are
+  `invalid_input` for `compute_cqmom(...)` and `state_candidate(...)` and make
+  `initial_state()` throw. A Strang step with linear drag and velocity diffusion
+  agrees to $10^{-10}$ with the step built from the exact drag of the nodes, the
+  exact change of the ten moments and the block's reconstruction, with and
+  without the projection. After one source step that makes the moments interior,
+  each child of a state of two weighted points grows from one node to three.
+  `CqmomCase` and `CqmomPreparedCase` agree bit for bit.
 - `qmom_absorbing_lower_boundary_*` (2): QMOM states with `absorbing_lower`
   under constant shrinkage. In a Strang step with constant nucleation above the
   bound, $m_0$ changes by the source's $J\,\Delta t$ and the reported

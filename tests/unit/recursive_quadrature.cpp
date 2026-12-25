@@ -3717,8 +3717,9 @@ void test_chyqmom_degenerate_branches_hold_fewer_nodes()
     // gives a first level of one node, whose child is the marginal of the
     // second coordinate, with three nodes for four values and with two nodes,
     // on the boundary, for two values. The record of a branch with fewer than
-    // three nodes marks it as reduced, and the active count of every branch has
-    // its node count as its base node count.
+    // three nodes marks it as reduced. The base node count of a branch is 2,
+    // the node count, when it holds three nodes, which rest on the recurrence of
+    // the two-node classical quadrature, and its number of nodes otherwise.
     struct DegenerateCase
     {
         ChyqmomPoints points;
@@ -3742,12 +3743,13 @@ void test_chyqmom_degenerate_branches_hold_fewer_nodes()
         assert(result.active_branch_counts.size() == degenerate.node_counts.size());
         for (std::size_t branch = 0; branch < degenerate.node_counts.size(); ++branch)
         {
-            const std::size_t node_count = degenerate.node_counts[branch];
+            const std::size_t held = degenerate.node_counts[branch];
             const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record = result.diagnostics[branch];
-            assert(record.requested_node_count == 3 && record.actual_node_count == node_count);
-            assert(record.adaptive_node_count_reduced == (node_count < 3));
+            assert(record.requested_node_count == 3 && record.actual_node_count == held);
+            assert(record.adaptive_node_count_reduced == (held < 3));
             const qmomkit::CqmomActiveBranchCount& count = result.active_branch_counts[branch];
-            assert(count.configured_node_count == 3 && count.active_node_count == node_count && count.base_node_count == node_count);
+            assert(count.configured_node_count == 3 && count.active_node_count == held);
+            assert(count.base_node_count == (held == 3 ? 2 : held));
         }
     }
 }

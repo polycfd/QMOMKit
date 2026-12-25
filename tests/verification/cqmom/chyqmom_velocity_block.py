@@ -9,12 +9,15 @@ moment in exact rational arithmetic and rounds it to double once:
   form at 50 digits: the three-node rule of Fox, Laurent & Vie (2018, eqs. 16
   and 19) for the first coordinate, the child statistics of
   chyqmom_child_statistics.py, and the same rule for each child, with one node
-  for a child of zero variance and two nodes for a child on eta = 1 + q^2;
-- the seeded mixtures of two Gaussians, with whether the papers' form
-  projects the child statistics.
-Writes chyqmom_velocity_block.inc. Requires mpmath.
+  for a child of zero variance and two nodes for children whose statistics
+  the projection put on eta = 1 + q^2;
+- the seeded mixtures of two Gaussians, with whether the papers' form limits
+  and whether it projects the child statistics, with u first and with v
+  first.
+Writes chyqmom_velocity_block.inc. Requires mpmath. Run it with -B, so that
+importing chyqmom_child_statistics.py leaves no __pycache__ beside it.
 
-    python3 chyqmom_velocity_block.py
+    python3 -B chyqmom_velocity_block.py
 """
 
 from pathlib import Path
@@ -25,19 +28,21 @@ from chyqmom_child_statistics import (POINT_SETS, block_moments, central_moments
                                       points_raw, seeded_mixtures, to_mp)
 
 
-def three_node_rule(mean, variance, skewness, flatness):
+def three_node_rule(mean, variance, skewness, flatness, on_boundary=False):
     """The three-node rule of Fox, Laurent & Vie (2018, eqs. 16 and 19) of the
     given statistics, as (abscissas, weights) with weights that sum to one. A
-    zero variance gives one node at the mean, and a zero weight, which the
-    rule gives on eta = 1 + q^2, removes its node."""
+    zero variance gives one node at the mean. With on_boundary, the statistics
+    lie on eta = 1 + q^2, where the middle weight 1 - 1 / (eta - q^2) is zero,
+    so the rule keeps the two outer nodes with eta - q^2 = 1, rather than
+    relying on the rounding of eta - q^2 at 50 digits."""
     if variance == 0:
         return [mean], [mp.mpf(1)]
-    root = mp.sqrt(4 * flatness - 3 * skewness**2)
     sigma = mp.sqrt(variance)
-    spread = flatness - skewness**2
+    spread = mp.mpf(1) if on_boundary else flatness - skewness**2
+    root = mp.sqrt(4 * spread + skewness**2)
     abscissas = [mean + sigma * (skewness - root) / 2, mean, mean + sigma * (skewness + root) / 2]
     weights = [(1 + skewness / root) / (2 * spread), 1 - 1 / spread, (1 - skewness / root) / (2 * spread)]
-    kept = [k for k in range(3) if weights[k] != 0]
+    kept = [0, 2] if on_boundary else [0, 1, 2]
     return [abscissas[k] for k in kept], [weights[k] for k in kept]
 
 
@@ -51,8 +56,10 @@ def papers_terminal_nodes(raw):
     first_u, first_w = three_node_rule(to_mp(raw(1, 0) / m00), c20, to_mp(c(3, 0)) / c20**1.5, to_mp(c(4, 0)) / c20**2)
     children, limited, projected = papers_form(raw)
     weights, u, v = [], [], []
+    # The children of the point sets lie on eta = 1 + q^2 exactly when the
+    # projection acts.
     for node_u, node_w, child in zip(first_u, first_w, children):
-        child_v, child_w = three_node_rule(*child)
+        child_v, child_w = three_node_rule(*child, on_boundary=projected)
         for abscissa, weight in zip(child_v, child_w):
             weights.append(to_mp(m00) * node_w * weight)
             u.append(node_u)
@@ -76,8 +83,11 @@ def point_set_lines():
 def seeded_lines():
     lines = ["const std::vector<SeededCase> seeded_cases{"]
     for raw in seeded_mixtures(200):
-        _, _, projected = papers_form(raw)
-        lines.append(f"    {{{moment_initializer(block_moments(raw))}, {str(projected).lower()}}},")
+        flags = []
+        for moments in (raw, lambda i, j, raw=raw: raw(j, i)):
+            _, limited, projected = papers_form(moments)
+            flags += [str(limited).lower(), str(projected).lower()]
+        lines.append(f"    {{{moment_initializer(block_moments(raw))}, {', '.join(flags)}}},")
     lines.append("};")
     return lines
 

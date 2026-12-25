@@ -896,7 +896,11 @@ void test_cqmom_file_declares_a_velocity_block()
         assert(from_file.quadrature.weights() == in_code.quadrature.weights());
         assert(from_file.quadrature.abscissas() == in_code.quadrature.abscissas());
         assert(from_file.quadrature.terminal_paths() == in_code.quadrature.terminal_paths());
-        assert(configured.value().initial_state().moment_values() == prepared.initial_state().moment_values());
+        const qmomkit::CqmomState state_from_file = configured.value().initial_state();
+        const qmomkit::CqmomState state_in_code = prepared.initial_state();
+        assert(state_from_file.moment_values() == state_in_code.moment_values());
+        assert(state_from_file.quadrature().weights() == state_in_code.quadrature().weights());
+        assert(state_from_file.quadrature().abscissas() == state_in_code.quadrature().abscissas());
         assert(qmomkit::config::parse_cqmom(text).value().moments.values == built.moments.values);
     }
 }

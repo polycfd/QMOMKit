@@ -2415,10 +2415,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
             }
 
-            // The projection of the child statistics changes moments that the
-            // host transports, so its record is published at every diagnostic
-            // level.
-            if (records_success_branch_diagnostics(request.diagnostic_level) || branch_diagnostics.chyqmom_projected)
+            if (records_success_branch_diagnostics(request.diagnostic_level))
             {
                 branch_diagnostics.message = "Recursive branch level constructed.";
                 publish_branch_diagnostics(branch_diagnostics);

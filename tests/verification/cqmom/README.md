@@ -283,20 +283,18 @@ and the child statistics of the papers' form from
   first level must report the papers' flags.
 - `states_store_the_ten_moments`: the 200 seeded mixtures. A state must store
   the moments of its quadrature, which are the ten moments, all but $M_{0,3}$
-  and $M_{0,4}$ where the papers' form projects, and at diagnostic level `none`
-  a reconstruction must publish the record of the first level exactly for
-  those inputs.
+  and $M_{0,4}$ where the papers' form projects, and the record of the first
+  level must report the projection exactly for those inputs.
 - `two_weighted_points_are_recovered`: two weighted points, in both
   conditioning orders, must give the same two points to rounding, with one
   node at each child.
 - `order_inside_the_block_keeps_the_ten_moments`: the 200 seeded mixtures with
-  $v$ first. At diagnostic level `none` a reconstruction must publish the record
-  of the first level exactly where the papers' form projects. For the inputs
-  that it projects in neither order, the states of both orders must store the
-  ten moments. $M_{2,1}$ and $M_{1,2}$ of the two quadratures must agree where
-  the papers' form limits in neither order, since both orders close them alike,
-  and each of $M_{2,2}$, $M_{3,1}$ and $M_{1,3}$ must differ for more than half
-  of the inputs.
+  $v$ first. The record of the first level must report the projection exactly
+  where the papers' form projects. For the inputs that it projects in neither
+  order, the states of both orders must store the ten moments. $M_{2,1}$ and
+  $M_{1,2}$ of the two quadratures must agree where the papers' form limits in
+  neither order, since both orders close them alike, and each of $M_{2,2}$,
+  $M_{3,1}$ and $M_{1,3}$ must differ for more than half of the inputs.
 
 ### Abscissa bounds
 

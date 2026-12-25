@@ -283,9 +283,10 @@ void test_strang_step_matches_the_split_step_built_by_hand()
     // change of the moments must agree to 1e-10, which covers the relative
     // tolerance 1e-12 of the node integrator after the reconstruction, with
     // the largest error observed 9e-13. SSP-RK3 integrates the source exactly,
-    // since the moments are at most quadratic in time. For the projection
-    // points, the projection acts in the post-source reconstruction, whose
-    // record the step reports.
+    // since the moments are at most quadratic in time. The case records at
+    // diagnostic level basic, so that the record of the first level of the
+    // post-source reconstruction reports whether the projection acted, as it
+    // does for the projection points.
     const double carrier_u = 0.25;
     const double carrier_v = -0.5;
     const double relaxation_time = 0.5;
@@ -311,7 +312,9 @@ void test_strang_step_matches_the_split_step_built_by_hand()
     {
         for (const std::vector<std::size_t>& order : {u_first, v_first})
         {
-            const qmomkit::CqmomPreparedCase prepared_case{case_of(order, moments_of(*points))};
+            qmomkit::CqmomCase cqmom_case = case_of(order, moments_of(*points));
+            cqmom_case.diagnostic_level = qmomkit::CqmomDiagnosticLevel::basic;
+            const qmomkit::CqmomPreparedCase prepared_case{cqmom_case};
             const qmomkit::CqmomState state = prepared_case.initial_state();
             const qmomkit::CqmomPhaseSpaceEvolutionResult result =
                 qmomkit::advance_cqmom_phase_space(state, 0.0, time_step, velocity, velocity_diffusion(diffusivity), options);
@@ -337,9 +340,8 @@ void test_strang_step_matches_the_split_step_built_by_hand()
             const qmomkit::CqmomResult post_source = qmomkit::compute_cqmom(post_source_case);
             QMOMKIT_VERIFY_CHECK(post_source.ok());
             const std::vector<qmomkit::CqmomDiagnostics>& records = result.diagnostics.post_source_cqmom_diagnostics;
-            QMOMKIT_VERIFY_CHECK(records.size() == post_source.diagnostics.size());
-            QMOMKIT_VERIFY_CHECK(records.empty() == (points == &neither_branch));
-            QMOMKIT_VERIFY_CHECK(records.empty() || records.front().chyqmom_projected);
+            QMOMKIT_VERIFY_CHECK(!records.empty() && records.front().conditioning_level == 0);
+            QMOMKIT_VERIFY_CHECK(records.front().chyqmom_projected == (points == &projection));
 
             // The second half of the drag.
             const qmomkit::CqmomQuadrature& actual = result.state.quadrature();

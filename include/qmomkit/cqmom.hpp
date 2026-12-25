@@ -152,9 +152,7 @@ struct CqmomDiagnostics
     // of the children acted, which changes none of the moments of the block.
     // `chyqmom_projected` is true when the shared skewness and flatness of the
     // children were projected onto eta = 1 + q^2, which changes the third and
-    // fourth moments of the second coordinate in conditioning order. A record
-    // with `chyqmom_projected` is published at every diagnostic level, `none`
-    // included.
+    // fourth moments of the second coordinate in conditioning order.
     bool chyqmom_limited = false;
     bool chyqmom_projected = false;
 };

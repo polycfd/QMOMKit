@@ -730,9 +730,7 @@ void test_cqmom_diagnostics_carry_the_chyqmom_flags()
 {
     // The child statistics of the first weighted points take the limiter only,
     // and those of the second the projection only. The public record of the
-    // first level of the velocity block reports each flag. At diagnostic level
-    // none, only the record of the projection is published, since the
-    // projection changes moments that the host transports.
+    // first level of the velocity block reports each flag.
     qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
     families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
     families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;
@@ -758,15 +756,6 @@ void test_cqmom_diagnostics_carry_the_chyqmom_flags()
         assert(detailed.diagnostics.front().conditioning_level == 0);
         assert(detailed.diagnostics.front().chyqmom_limited == flag_case.limited);
         assert(detailed.diagnostics.front().chyqmom_projected == flag_case.projected);
-
-        const qmomkit::CqmomResult none =
-            qmomkit::compute_cqmom(cqmom_case_from_tensor(hierarchy, moments, {}, qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::none));
-        assert(none.ok());
-        assert(none.diagnostics.size() == (flag_case.projected ? 1 : 0));
-        if (flag_case.projected)
-        {
-            assert(none.diagnostics.front().chyqmom_projected && !none.diagnostics.front().chyqmom_limited);
-        }
     }
 }
 

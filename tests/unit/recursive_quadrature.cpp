@@ -3831,28 +3831,6 @@ void test_chyqmom_flags_mark_the_limiter_and_the_projection()
     }
 }
 
-void test_chyqmom_projected_record_is_published_at_level_none()
-{
-    // At diagnostic level none, a successful reconstruction publishes the
-    // record of the first block level only when its child statistics were
-    // projected, since the projection changes moments that the host
-    // transports.
-    const std::vector<std::size_t> order{0, 1};
-    for (const ChyqmomFlagCase& flag_case : chyqmom_flag_cases())
-    {
-        const qmomkit::internal::RecursiveQuadratureResult result =
-            reconstruct_chyqmom_block(chyqmom_tensor(flag_case.points), order, {}, qmomkit::CqmomDiagnosticLevel::none);
-        assert(result.ok());
-        assert(result.diagnostics.size() == (flag_case.projected ? 1 : 0));
-        if (flag_case.projected)
-        {
-            const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record = result.diagnostics.front();
-            assert(record.conditioning_level == 0 && record.path == qmomkit::ConditioningPath());
-            assert(record.chyqmom_projected && record.chyqmom_limited == flag_case.limited);
-        }
-    }
-}
-
 } // namespace
 
 int main(const int argc, char** argv)
@@ -3999,6 +3977,5 @@ int main(const int argc, char** argv)
             {"chyqmom_first_level_failure_is_reported_in_the_first_coordinate", test_chyqmom_first_level_failure_is_reported_in_the_first_coordinate},
             {"chyqmom_block_levels_ignore_previous_active_counts", test_chyqmom_block_levels_ignore_previous_active_counts},
             {"chyqmom_flags_mark_the_limiter_and_the_projection", test_chyqmom_flags_mark_the_limiter_and_the_projection},
-            {"chyqmom_projected_record_is_published_at_level_none", test_chyqmom_projected_record_is_published_at_level_none},
         });
 }

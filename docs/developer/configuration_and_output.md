@@ -142,8 +142,8 @@ its family reads, $2N$ for `classical` or $2N + 1$ for `hyperbolic` and
 that, the parser refuses abscissa bounds that the family does not take, at the
 line of `support_lower` ([QMOM families](qmom_families.md)). A CQMOM explicit
 tensor must be complete within its `extents` and hold every moment of the
-layout, up to order $2N$ on the axis of a `hyperbolic` or `generalized`
-coordinate, and the case
+layout, up to order $2N$ on the axis of a `hyperbolic`, `generalized`, or
+`chyqmom` coordinate, and the case
 keeps only the moments its layout requires ([CQMOM](cqmom.md)). Options
 without a key, such as `QmomOptions::cutoff` or the source-step retries, keep
 their C++ defaults.
@@ -156,9 +156,11 @@ default `initial.maximum_order` from it, one less than the family's count. It is
 a `[phase_space]` key because it describes the coordinate, including how many
 moments it needs; `[qmom]` keeps the options that apply to every coordinate
 alike, which `parse_qmom_options_from_parsed` reads for the case, the CQMOM case
-settings and the evolution options. In a CQMOM file, the key is a list in
-phase-space order with one entry per coordinate, each `classical`,
-`hyperbolic` or `generalized`, which `parse_cqmom_families` reads and passes to
+settings and the evolution options. `parse_qmom_family` refuses `chyqmom`,
+which declares CQMOM coordinates, at the line of the key with the message of a
+QMOM case of that family. In a CQMOM file, the key is a list in phase-space
+order with one entry per coordinate, each `classical`, `hyperbolic`,
+`generalized` or `chyqmom`, which `parse_cqmom_families` reads and passes to
 the hierarchy, whose families are empty when every coordinate is `classical`
 ([CQMOM](cqmom.md#counts-of-a-coordinate)). Without the key, every coordinate
 is `classical`. A list of
@@ -173,10 +175,15 @@ and `none` exactly where the coordinate does not read the key. Every
 continuation, which is `normal` without the key. A coordinate with the
 `normal` continuation also reads $\nu$, which is 1 without the key.
 `parse_cqmom_case_settings`
-then refuses abscissa bounds on a `hyperbolic` coordinate, and on a
-`generalized` coordinate with the `normal` continuation, at the line of
+then refuses abscissa bounds on a `hyperbolic` or `chyqmom` coordinate, and on
+a `generalized` coordinate with the `normal` continuation, at the line of
 `support_lower`, as for QMOM, where `compute_cqmom` would refuse them for a
-case built in code.
+case built in code. It reports `chyqmom` coordinates that break the rules of
+`internal::chyqmom_block_error` at the line of `qmom_family`, and
+`adaptive = false` with `chyqmom` coordinates, which `internal::chyqmom_error`
+refuses, at the line of `[qmom] adaptive`. A case built in code meets the first
+refusal in the hierarchy constructor and the second in its reconstruction
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 `parse_generalized_options` reads the `[phase_space]` keys of the generalized
 family, `generalized_node_counts`, required and above `node_counts`,
 `generalized_continuation` and `generalized_nu`, for `parse_qmom`. With another

@@ -13,7 +13,7 @@ order is a separate permutation that only sets the traversal; see
 coordinate at conditioning level $l$, $N_l$ its node count and $K_l$ its
 maximum node count.
 
-Each coordinate is `classical`, `hyperbolic` or `generalized`
+Each coordinate is `classical`, `hyperbolic`, `generalized` or `chyqmom`
 ([Counts of a coordinate](#counts-of-a-coordinate)). A branch of a `classical`
 coordinate is inverted by the Wheeler inversion of [QMOM](qmom.md), a
 branch of a `hyperbolic` coordinate by HyQMOM or by a classical quadrature of at
@@ -23,6 +23,9 @@ branch of a `generalized` coordinate by GQMOM
 ([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). The
 children of a branch that holds a continued GQMOM quadrature are conditioned by
 GCQMOM ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
+Two `chyqmom` coordinates, which are every coordinate of the hierarchy, are
+reconstructed together by CHyQMOM
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 A `CqmomCase` holds `QmomOptions`, which carry no family.
 
 ## The recursion
@@ -70,7 +73,9 @@ needs, indexed in conditioning order with $c_l$ first.
    classical nodes, from the parent orders $p<k$. Each child receives an
    interpolation between at most two of these rows
    ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
-   These children are normalized conditional moments as well.
+   These children are normalized conditional moments as well. The children of
+   a `chyqmom` coordinate receive the child statistics of CHyQMOM instead of
+   conditional moments ([QMOM families](qmom_families.md#child-statistics)).
 3. **Next level.** The leading sequence of every child slice is inverted as
    at the root, by the family of its coordinate.
    Conditional moments carry the rounding of the solve that produced them,
@@ -90,11 +95,13 @@ conditional step is the file-local `reconstruct_child_slices`.
 ## Counts of a coordinate
 
 The hierarchy holds the family of each coordinate, a `CoordinateFamily` in
-`HierarchyFamilies`, which `families()` returns. The constructor accepts every
-family at every level of the conditioning order. It throws
-`std::invalid_argument` for a `generalized` coordinate whose generalized node
-count $N_G$ does not exceed its node count. The reconstruction checks the
-continuation and $\nu$, as for QMOM. When
+`HierarchyFamilies`, which `families()` returns. The constructor accepts
+`classical`, `hyperbolic`, and `generalized` at every level of the conditioning
+order. It throws `std::invalid_argument` for a `generalized` coordinate whose
+generalized node count $N_G$ does not exceed its node count and for `chyqmom`
+coordinates that are not two, every coordinate of the hierarchy, each with
+node count 2 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)). The
+reconstruction checks the continuation and $\nu$, as for QMOM. When
 every coordinate is `classical`, the families are empty, also for a hierarchy
 built with `classical` entries, and otherwise they hold one entry per
 phase-space dimension. A hierarchy is copied into every layout, quadrature and
@@ -108,11 +115,13 @@ Each coordinate has two counts. Its node count $N_l$, `node_counts()` and
 moments the coordinate requires. Its maximum node count $K_l$,
 `maximum_node_counts()`, is the largest number of nodes its quadrature holds:
 it fixes the node structure. $K_l=N_l$ for a `classical` coordinate,
-$K_l=N_l+1$ for a `hyperbolic` one and $K_l=N_G$ for a `generalized` one. The
-mixed moments of the children of a coordinate have the parent orders
-$0,\ldots,P_l-1$, with $P_l=K_l$ for a `classical` or `hyperbolic` coordinate
-and $P_l=N_l$ for a `generalized` one, whose continued branches condition their
-children through their classical quadrature of at most $N_l$ nodes. The code
+$K_l=N_l+1$ for a `hyperbolic` or `chyqmom` one and $K_l=N_G$ for a
+`generalized` one. The mixed moments of the children of a coordinate have the
+parent orders $0,\ldots,P_l-1$, with $P_l=K_l$ for a `classical` or
+`hyperbolic` coordinate and $P_l=N_l$ for a `generalized` one, whose continued
+branches condition their children through their classical quadrature of at
+most $N_l$ nodes. $P_l=0$ for a `chyqmom` coordinate, whose children receive
+statistics instead of conditional moments. The code
 reads each count for its own purpose:
 
 | Use | Count | Read through |
@@ -120,7 +129,7 @@ reads each count for its own purpose:
 | Node structure: storage, flat node indices, path bounds, the enumeration of nodes, active branch counts and their ceilings | $K_l$ | `maximum_node_counts()`, `total_nodes()` |
 | The number of nodes a branch may return | at most $K_l$ | a branch's ceiling: the maximum node count, or the count recorded for the branch |
 | The node count passed to HyQMOM, and to GQMOM without a record | $N_l$ | `node_counts()` |
-| The moments of the coordinate while it is the active axis | $S_l$: $2N_l$, or $2N_l+1$ for `hyperbolic` and `generalized` | `moment_extents()` |
+| The moments of the coordinate while it is the active axis | $S_l$: $2N_l$, or $2N_l+1$ for `hyperbolic`, `generalized` and `chyqmom` | `moment_extents()` |
 | The parent orders of the mixed moments of its children | $0,\ldots,P_l-1$ | `mixed_parent_order_count` |
 
 A branch's ceiling is a count of nodes of the quadrature. For a `classical`
@@ -158,7 +167,9 @@ phase-space order in `CqmomMomentLayout::required_indices`. Each level adds the
 indices whose order in $c_l$ is positive, so the layout holds
 $S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}P_j\bigr)(S_l-1)$ moments; both the set
 and its size depend on the conditioning order. The layout is the same in
-adaptive mode, where a reduced branch reads only part of it.
+adaptive mode, where a reduced branch reads only part of it. A hierarchy of
+`chyqmom` coordinates requires the ten moments of CHyQMOM instead
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 
 `CqmomMomentData` aligns one value with each required index. It is built with
 `extract_cqmom_moments` from a full tensor, which throws `std::out_of_range`
@@ -196,6 +207,8 @@ branch that returns any other count than its maximum node count fails with
 its moments lie on the boundary of moment space, GQMOM returns the classical
 $N_l$ nodes, and the branch fails with the Wheeler status `not_realizable` and
 a message that says so, unlike fixed GQMOM in QMOM, which returns those nodes.
+A hierarchy of `chyqmom` coordinates requires adaptive mode, and fixed mode is
+`invalid_input` for it.
 In adaptive mode, each branch accepts at most its ceiling, and
 the children of a reduced branch use the child case of the number of parent
 orders they are conditioned through ([Branch layouts](#branch-layouts)). The
@@ -221,7 +234,10 @@ their base node count, which must lie between one and $N_l$. Such a record
 must hold $N_G$ nodes or as many nodes as its base node count. For the other
 families the
 accepted count determines the base node count, so their records may leave it
-at zero. A fixed reconstruction ignores the records.
+at zero. A fixed reconstruction ignores the records, and so do the levels of
+`chyqmom` coordinates, whose branches hold as many nodes as their moments or
+statistics give and make no growth trial
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 `recursive_branch_node_count_limit` makes each branch's recorded count its
 ceiling. If growth is allowed, which only the post-source reconstruction does, a
 branch that returns exactly its recorded count, below its maximum node count,
@@ -246,9 +262,9 @@ allow growth, is in
 `CqmomAbscissaBounds` holds one optional `AbscissaBounds` per phase-space
 dimension, or nothing at all. A non-empty vector of the wrong length, an
 interval that is not finite with lower below upper, or bounds on a `hyperbolic`
-coordinate or on a `generalized` coordinate with the `normal` continuation,
-which take none, are `invalid_input`. Every branch of a bounded `classical`
-coordinate goes through the same `select_bounded_quadrature` as QMOM, with that
+or `chyqmom` coordinate or on a `generalized` coordinate with the `normal`
+continuation, which take none, are `invalid_input`. Every branch of a bounded
+`classical` coordinate goes through the same `select_bounded_quadrature` as QMOM, with that
 branch's ceiling, recorded count and growth permission
 ([QMOM](qmom.md#abscissa-bounds)). A branch of a `generalized` coordinate with
 the `gamma`, `lognormal` or `beta` continuation passes the bounds of its
@@ -316,17 +332,20 @@ for, because it holds a classical quadrature or one continued from fewer base
 nodes. Of the bounded fields, such a branch sets only those of the interval,
 and only for bounds given to its coordinate. The selected solver is the one
 `automatic` resolves to, and `pivoted_qr` for a branch whose children come from
-the GCQMOM system, whichever solver was requested. Records of the last level
-have no conditional solve, so
-their solver fields keep their defaults, `automatic` and `dense`, which mean
-nothing there.
+the GCQMOM system, whichever solver was requested. Records of the last level,
+and the records of `chyqmom` coordinates, have no conditional solve, so their
+solver fields keep their defaults, `automatic` and `dense`, which mean nothing
+there. The record of the root branch of a hierarchy of `chyqmom` coordinates
+carries `chyqmom_limited` and `chyqmom_projected`, which tell whether the
+limiter or the projection of its child statistics acted
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 
 ## Statuses
 
 | `CqmomStatus` | Cause |
 | --- | --- |
-| `invalid_input` | Invalid conditional options or diagnostic level, a layout or values that do not fit the hierarchy, non-finite moments, invalid bounds or active counts, node counts whose $2N$ overflows. |
-| `qmom_failed` | A branch's inversion failed, or a fixed branch returned another count. |
+| `invalid_input` | Invalid conditional options or diagnostic level, a layout or values that do not fit the hierarchy, non-finite moments, invalid bounds or active counts, node counts whose $2N$ overflows, fixed mode with `chyqmom` coordinates. |
+| `qmom_failed` | A branch's inversion failed, a fixed branch returned another count, or the rule of the marginal of the second `chyqmom` coordinate failed. |
 | `conditional_moment_failed` | A branch's conditional system could not be solved or had non-finite inputs. |
 
 `failed_phase_space_dimension` is the coordinate of the failing level and has
@@ -371,5 +390,6 @@ output writers use the public functions.
 | `compute_recursive_quadrature_from_moment_data`, `..._from_trusted_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Checked and trusted entries into the recursion. |
 | `validate_active_branch_counts`, `recursive_branch_node_count_limit` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Active counts and ceilings. |
 | `reconstruct_child_slices`, `solve_gcqmom_system` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The conditional step of a branch, and the GCQMOM system of a branch that holds a continued GQMOM quadrature. |
+| `compute_chyqmom_child_statistics`, `chyqmom_moment_indices` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The child statistics and the ten moments of CHyQMOM ([QMOM families](qmom_families.md#chyqmom)). |
 | `solve_conditional_vandermonde_system` | [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) | Conditional Vandermonde systems. |
 | `reconstruct_raw_moments`, `reconstruct_cqmom_moments`, `evaluate_generalized_moment` | [`src/moment_reconstruction.cpp`](../../src/moment_reconstruction.cpp) | Moments from a quadrature. |

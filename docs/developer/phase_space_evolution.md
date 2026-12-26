@@ -32,8 +32,12 @@ $n$ is below `maximum_node_count()` when an adaptive reconstruction dropped
 nodes. At the maximum count of a family that reads more moments, the stored
 moments reproduce those it reads, and every higher one is that of the
 quadrature. For CQMOM, an adaptive reduction likewise replaces the given
-required moments by those of the reduced quadrature. Stored moments that
-overflow a double make the candidate `reconstruction_failed`.
+required moments by those of the reduced quadrature, and the projection of
+CHyQMOM replaces the third and fourth moments of the second `chyqmom`
+coordinate by those of the projected quadrature. A projected state is not a
+fixed point of reconstruction, so a source step with zero rates can change its
+quadrature ([QMOM families](qmom_families.md#chyqmom-in-cqmom)). Stored moments
+that overflow a double make the candidate `reconstruction_failed`.
 
 `initial_state()` runs the same construction as `state_candidate(...)` and
 differs only in how it reports failure. It is called once, at setup, where a
@@ -350,7 +354,9 @@ Active node counts follow one policy:
   most its base node count, but continues to $N_G$ nodes wherever the stage
   moments are interior and, for the gamma, lognormal and beta continuations,
   the continued nodes lie within the interval of the continuation, also when
-  the state or branch holds a classical quadrature.
+  the state or branch holds a classical quadrature. A branch of a `chyqmom`
+  coordinate ignores the counts and holds in every stage the nodes that its
+  moments or statistics give.
 - **QMOM post-source reconstruction**, `select_post_source_qmom`: a fixed case
   must return base node count $N$: its family's full quadrature or, for
   `generalized` with moments on the boundary, the classical $N$ nodes.
@@ -383,14 +389,18 @@ Active node counts follow one policy:
   its classical quadrature is the base node count, and a `generalized` branch
   decides on the base node count of its record. The mechanism,
   including the reset below a branch whose count changed, is in
-  [CQMOM](cqmom.md#active-branch-counts).
+  [CQMOM](cqmom.md#active-branch-counts). A branch of a `chyqmom` coordinate
+  follows no such rule. It holds as many nodes as the post-source moments or
+  statistics give, so it can grow by more than one node in one step
+  ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 - **Created states** start from the maximum node count ([States](#states)).
 
 Counts therefore shrink readily and grow by at most one node per branch and
-source step. `diagnostics.cqmom_node_count_transitions` records each branch
-that was reduced, grew, was created, or was removed; a branch below a changed
-ancestor is reported as removed and created even when its path and count are
-unchanged (`record_cqmom_node_count_transitions`). The transitions describe
+source step, except on the branches of `chyqmom` coordinates.
+`diagnostics.cqmom_node_count_transitions` records each branch that was
+reduced, grew, was created, or was removed; a branch below a changed ancestor
+is reported as removed and created even when its path and count are unchanged
+(`record_cqmom_node_count_transitions`). The transitions describe
 numbers of nodes, so a `generalized` branch that keeps its $N_G$ nodes while
 its base node count changes has none, and the change shows only in the active
 branch counts. The children of such a branch keep their records

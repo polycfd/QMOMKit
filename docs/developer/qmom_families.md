@@ -830,8 +830,7 @@ q^*=\frac{q_2-\rho^3q_1-3\rho\,\kappa\,b_1}{\sum_\alpha \bar w_\alpha v_\alpha^{
 \eta^*=\frac{\eta_2-\rho^4\eta_1-6\rho^2\left(b_0+\kappa\,b_1q_1\right)-4\rho\,q^*\sum_\alpha \bar w_\alpha s_\alpha v_\alpha^{3/2}}{\sum_\alpha \bar w_\alpha v_\alpha^2},
 ```
 
-with $\bar w_\alpha=w_\alpha/M_{0,0}$. This flatness follows from 2018, eq. 41,
-which the same paper misprints in eq. 47.
+with $\bar w_\alpha=w_\alpha/M_{0,0}$. This flatness follows from 2018, eq. 41.
 
 Where $\eta^*<1+q^{*2}$, the children cannot hold three nodes. The projection
 then moves $(q^*,\eta^*)$ along the line toward the Gaussian values $(0,3)$

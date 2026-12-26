@@ -147,6 +147,14 @@ struct CqmomDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
+    // Set on the record of the first `chyqmom` coordinate in conditioning
+    // order. `chyqmom_limited` is true when the limiter of the conditional
+    // variances of the children acted, which changes none of the moments.
+    // `chyqmom_projected` is true when the shared skewness and flatness of the
+    // children were projected onto eta = 1 + q^2, which changes the third and
+    // fourth moments of the second coordinate in conditioning order.
+    bool chyqmom_limited = false;
+    bool chyqmom_projected = false;
 };
 
 /**
@@ -159,10 +167,10 @@ struct CqmomDiagnostics
  * and has length `conditioning_level`. `base_node_count` is the base node
  * count of the branch's quadrature, as `QmomState::base_node_count()` defines
  * it. For a `classical` coordinate, it is the active node count. For a
- * `hyperbolic` coordinate with node count n, it is n while the branch holds
- * its n + 1 nodes, and the active node count otherwise. For a `generalized`
- * coordinate, it is k while the branch holds N_G nodes continued from k, and
- * the active node count otherwise.
+ * `hyperbolic` or `chyqmom` coordinate with node count n, it is n while the
+ * branch holds its n + 1 nodes, and the active node count otherwise. For a
+ * `generalized` coordinate, it is k while the branch holds N_G nodes continued
+ * from k, and the active node count otherwise.
  */
 struct CqmomActiveBranchCount
 {

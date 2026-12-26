@@ -407,6 +407,34 @@ void test_cqmom_moment_data_reconstructs_adaptive_quadrature()
     assert_vector_near(reconstructed.values, expected.values, 1.0e-10);
 }
 
+void test_cqmom_moment_data_reconstructs_the_chyqmom_moments()
+{
+    // The ten moments of two chyqmom coordinates reach order 4 in each
+    // coordinate, so the reconstruction raises the abscissas to the fourth
+    // power. The quadrature holds three nodes of phase-space dimension 1, the
+    // first in conditioning order, each with three nodes of dimension 0. The
+    // reference is the moments of these nine weighted points. Every weight and
+    // abscissa is a short binary fraction, so every power, product and sum is
+    // exact in double precision and the comparison is exact.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
+    families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {1, 0}, families);
+    const std::vector<double> weights{0.0625, 0.125, 0.0625, 0.125, 0.25, 0.125, 0.0625, 0.125, 0.0625};
+    const std::vector<std::vector<double>> abscissas{{-1.5, 0.25, 1.0, -0.5, 0.75, 2.5, -2.0, -0.25, 1.5},
+                                                     {-1.0, -1.0, -1.0, 0.5, 0.5, 0.5, 2.0, 2.0, 2.0}};
+    const qmomkit::CqmomQuadrature quadrature = qmomkit::internal::CqmomConstructionAccess::create_quadrature(
+        hierarchy, weights, abscissas, true, false, qmomkit::ConditioningPathTable(2, {0, 0, 0, 1, 0, 2, 1, 0, 1, 1, 1, 2, 2, 0, 2, 1, 2, 2}));
+
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(hierarchy);
+    const qmomkit::CqmomMomentData reconstructed = qmomkit::reconstruct_cqmom_moments(quadrature, layout);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    const qmomkit::CqmomMomentData expected =
+        qmomkit::extract_cqmom_moments({extents, manufactured_terminal_moments(extents, weights, abscissas)}, layout);
+    assert(reconstructed.layout.required_indices == layout.required_indices);
+    assert(reconstructed.values == expected.values);
+}
+
 void test_cqmom_moment_data_rejects_mismatched_layout()
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
@@ -541,6 +569,7 @@ int main(const int argc, char** argv)
             {"cqmom_moment_data_reconstructs_unequal_node_counts", test_cqmom_moment_data_reconstructs_unequal_node_counts},
             {"cqmom_reconstructs_adaptive_terminal_moments", test_cqmom_reconstructs_adaptive_terminal_moments},
             {"cqmom_moment_data_reconstructs_adaptive_quadrature", test_cqmom_moment_data_reconstructs_adaptive_quadrature},
+            {"cqmom_moment_data_reconstructs_the_chyqmom_moments", test_cqmom_moment_data_reconstructs_the_chyqmom_moments},
             {"cqmom_moment_data_rejects_mismatched_layout", test_cqmom_moment_data_rejects_mismatched_layout},
             {"cqmom_moment_data_rejects_noncanonical_fixed_layout", test_cqmom_moment_data_rejects_noncanonical_fixed_layout},
             {"cqmom_moment_data_reports_nonfinite_output", test_cqmom_moment_data_reports_nonfinite_output},

@@ -726,6 +726,39 @@ void test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate()
                .ok());
 }
 
+void test_cqmom_diagnostics_carry_the_chyqmom_flags()
+{
+    // The child statistics of the first weighted points take the limiter only,
+    // and those of the second the projection only. The public record of the
+    // first chyqmom coordinate in conditioning order reports each flag.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
+    families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
+    families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;
+    const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+    const std::vector<std::size_t> extents = hierarchy.moment_extents();
+    struct FlagCase
+    {
+        std::vector<double> weights;
+        std::vector<std::vector<double>> abscissas;
+        bool limited = false;
+        bool projected = false;
+    };
+    const std::vector<FlagCase> cases{
+        {{0.125, 0.5, 0.125, 0.25}, {{0.75, -2.5, -1.5, 3.0}, {-0.75, 1.5, 2.75, -2.0}}, true, false},
+        {{0.125, 0.125, 0.125, 0.625}, {{-1.0, -1.75, 3.0, 2.25}, {2.0, 3.0, 0.25, -0.75}}, false, true},
+    };
+    for (const FlagCase& flag_case : cases)
+    {
+        const qmomkit::RawMomentTensor moments{extents, raw_moments_from_terminals(extents, flag_case.weights, flag_case.abscissas)};
+        const qmomkit::CqmomResult detailed = qmomkit::compute_cqmom(
+            cqmom_case_from_tensor(hierarchy, moments, {}, qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed));
+        assert(detailed.ok() && detailed.diagnostics.size() > 1);
+        assert(detailed.diagnostics.front().conditioning_level == 0);
+        assert(detailed.diagnostics.front().chyqmom_limited == flag_case.limited);
+        assert(detailed.diagnostics.front().chyqmom_projected == flag_case.projected);
+    }
+}
+
 void test_cqmom_moment_layout_two_dimensional_reduced_set()
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
@@ -2010,6 +2043,29 @@ void test_qmom_generalized_refuses_an_unsupported_continuation()
         assert(result.message == "Unsupported generalized continuation.");
         assert(result.base_node_count == 0);
     }
+}
+
+void test_qmom_case_of_the_chyqmom_family_is_refused()
+{
+    // The family chyqmom declares CQMOM coordinates that CHyQMOM reconstructs
+    // together, so a QMOM case refuses it as invalid input: compute_qmom
+    // returns the status and message, a state candidate reports them, and
+    // initial_state throws with the message.
+    const std::string message = "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.";
+    const qmomkit::MomentSet moments(raw_moments_1d({-1.25, 0.5, 2.75}, {0.25, 0.375, 0.375}, 5));
+    const qmomkit::QmomCase chyqmom_case = family_case(moments, 2, FamilySettings{qmomkit::QmomFamily::chyqmom});
+    const qmomkit::QmomResult result = qmomkit::compute_qmom(chyqmom_case);
+    assert(result.status == qmomkit::QmomStatus::invalid_input);
+    assert(result.message == message);
+    assert(result.abscissas.empty() && result.weights.empty());
+
+    const qmomkit::QmomStateCandidate candidate = chyqmom_case.state_candidate(moments);
+    assert(candidate.status == qmomkit::StateCandidateStatus::invalid_input);
+    assert(candidate.reconstruction_status == qmomkit::QmomStatus::invalid_input);
+    assert(candidate.message == message);
+    assert(!candidate.state.has_value());
+
+    assert(initial_state_error(chyqmom_case) == "QMOM initial state reconstruction failed: " + message);
 }
 
 void test_qmom_generalized_strongly_negative_nu_reproduces_the_moments()
@@ -3431,6 +3487,7 @@ int main(const int argc, char** argv)
             {"cqmom_candidate_layouts_must_match_the_coordinate_families", test_cqmom_candidate_layouts_must_match_the_coordinate_families},
             {"cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate",
              test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate},
+            {"cqmom_diagnostics_carry_the_chyqmom_flags", test_cqmom_diagnostics_carry_the_chyqmom_flags},
             {"cqmom_case_public_api_rejects_missing_values", test_cqmom_case_public_api_rejects_missing_values},
             {"cqmom_case_public_api_rejects_non_finite_values", test_cqmom_case_public_api_rejects_non_finite_values},
             {"cqmom_case_public_api_rejects_invalid_options", test_cqmom_case_public_api_rejects_invalid_options},
@@ -3462,6 +3519,7 @@ int main(const int argc, char** argv)
              test_qmom_generalized_continues_a_reduced_quadrature_to_the_generalized_node_count},
             {"qmom_generalized_non_finite_sigma_is_refused_in_fixed_mode", test_qmom_generalized_non_finite_sigma_is_refused_in_fixed_mode},
             {"qmom_generalized_refuses_an_unsupported_continuation", test_qmom_generalized_refuses_an_unsupported_continuation},
+            {"qmom_case_of_the_chyqmom_family_is_refused", test_qmom_case_of_the_chyqmom_family_is_refused},
             {"qmom_generalized_fixed_mode_refuses_moments_below_the_boundary", test_qmom_generalized_fixed_mode_refuses_moments_below_the_boundary},
             {"qmom_generalized_strongly_negative_nu_reproduces_the_moments", test_qmom_generalized_strongly_negative_nu_reproduces_the_moments},
             {"qmom_generalized_overflow_is_not_realizable", test_qmom_generalized_overflow_is_not_realizable},

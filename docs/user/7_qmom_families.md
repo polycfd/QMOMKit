@@ -18,6 +18,7 @@ or in a file with `[phase_space] qmom_family = hyperbolic`.
 | `classical` | the default, any coordinate | $m_0, \ldots, m_{2N-1}$ | up to $N$ | yes | QMOM, CQMOM |
 | `hyperbolic` | a velocity coordinate whose moments your code transports in physical space | $m_0, \ldots, m_{2N}$ | up to $N + 1$ | no | QMOM, CQMOM |
 | `generalized` | source terms that $N$ nodes evaluate poorly | $m_0, \ldots, m_{2N}$ | up to $N_G > N$ | with `gamma`, `lognormal` or `beta` | QMOM, CQMOM |
+| `chyqmom` | two velocity components whose moments your code transports in physical space | $M_{0,0}$, the moments up to order 4 of each coordinate, and $M_{1,1}$, with $N = 2$ | up to 3 per coordinate | no | CQMOM, as its only two coordinates |
 
 How each family reconstructs its quadrature is described in the developer
 docs' [QMOM families](../developer/qmom_families.md).
@@ -251,3 +252,45 @@ Monte Carlo reference. The
 [`cqmom_3d_catalyst_deactivation_drag_with-mc`](../../examples/cqmom_3d_catalyst_deactivation_drag_with-mc/README.md)
 example adds the particle velocity to that example as a `hyperbolic`
 coordinate, so that one hierarchy uses all three families.
+
+## CHyQMOM
+
+The conditional hyperbolic version of QMOM is CHyQMOM
+[[Fox, Laurent & Vié, 2018](https://doi.org/10.1016/j.jcp.2018.03.025);
+[Patel, Desjardins & Fox, 2019](https://doi.org/10.1016/j.jcpx.2019.100006)].
+It reconstructs the two coordinates of a two-dimensional CQMOM hierarchy
+together, typically two velocity components whose moments your code transports
+in physical space. It reads ten moments: $M_{0,0}$, the moments up to order 4
+of each coordinate, and $M_{1,1}$. Each coordinate has node count 2 and holds
+up to three nodes in each branch, so the quadrature holds up to nine nodes.
+Both coordinates take the family:
+
+```cpp
+qmomkit::HierarchyFamilies families;
+families.coordinates = {{qmomkit::QmomFamily::chyqmom}, {qmomkit::QmomFamily::chyqmom}};
+const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2}, {0, 1}, families);
+```
+
+or in a file with `node_counts = 2, 2` and `qmom_family = chyqmom, chyqmom`.
+The two `chyqmom` coordinates must be the only coordinates of the hierarchy.
+CHyQMOM requires adaptive node counts and takes no bounds.
+
+The first coordinate in the conditioning order takes the three-node HyQMOM of
+its moments. At each of its nodes, the second coordinate takes a rule of up to
+three nodes, built from its conditional mean, variance, skewness and flatness.
+Where the skewness and flatness do not allow three nodes, CHyQMOM moves them to
+values that allow two. This projection changes the third and fourth moments of
+the second coordinate, and a state stores the changed moments. The record of
+the first coordinate in `CqmomResult::diagnostics` reports it in
+`chyqmom_projected` at `[cqmom] diagnostic_level = basic` or `detailed`. Where
+neither conditioning order projects, the two orders reproduce the same ten
+moments but give different moments of fourth order, such as $M_{2,2}$.
+
+Unlike a branch of the other families, a branch of CHyQMOM holds as many nodes
+as its moments allow in every step, so it can grow from one node to three in
+one step.
+
+The
+[`chyqmom_2d_quadratic_drag_with-mc`](../../examples/chyqmom_2d_quadratic_drag_with-mc/README.md)
+example evolves sand grains under quadratic drag, gravity and turbulent
+dispersion in both conditioning orders, beside a Monte Carlo reference.

@@ -113,6 +113,11 @@ namespace
         return hyperbolic_qmom(moments, node_count, options, abscissa_bounds);
     case QmomFamily::generalized:
         return generalized_qmom(moments, node_count, options, abscissa_bounds, generalized, exact_base_node_count);
+    case QmomFamily::chyqmom:
+        return QmomResult{{},
+                          {},
+                          QmomStatus::invalid_input,
+                          "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family."};
     }
     return QmomResult{{}, {}, QmomStatus::invalid_input, "Unsupported QMOM family."};
 }
@@ -248,6 +253,7 @@ HyqmomCharacteristicSpeeds compute_hyqmom_characteristic_speeds(const QmomState&
     {
     case QmomFamily::classical:
     case QmomFamily::generalized:
+    case QmomFamily::chyqmom:
         return HyqmomCharacteristicSpeeds{{}, {}, 0.0, QmomStatus::invalid_input, "Characteristic speeds require the hyperbolic QMOM family."};
     case QmomFamily::hyperbolic:
     {
@@ -857,6 +863,8 @@ namespace
     converted.bounded_accepted_fallback_node_count = diagnostics.bounded_accepted_fallback_node_count;
     converted.bounded_returned_nodes = diagnostics.bounded_returned_nodes;
     converted.bounded_returned_weights = diagnostics.bounded_returned_weights;
+    converted.chyqmom_limited = diagnostics.chyqmom_limited;
+    converted.chyqmom_projected = diagnostics.chyqmom_projected;
     return converted;
 }
 

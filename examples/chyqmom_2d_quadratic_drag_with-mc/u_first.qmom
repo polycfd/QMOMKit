@@ -1,0 +1,48 @@
+# Two-dimensional CHyQMOM case in (u, v), the horizontal and the vertical
+# velocity of a sand grain in m/s. v_first.qmom is the same case with the
+# other conditioning order.
+
+# The number of coordinates decides the method: one uses QMOM, several CQMOM.
+# Coordinate names are labels only; QMOMKit reads no physics from them.
+[phase_space]
+names = u, v
+# The node count of each coordinate.
+node_counts = 2, 2
+# CHyQMOM reconstructs both coordinates together from the ten moments M[0,0],
+# the moments of u and of v up to order 4, and M[1,1], with up to three nodes
+# per coordinate. It uses node count 2 for each coordinate.
+qmom_family = chyqmom, chyqmom
+# The horizontal velocity first: CHyQMOM reconstructs u, then the conditional
+# statistics of v at each node of u. v_first.qmom takes v first.
+conditioning_order = 0, 1
+
+[initial]
+# The marginals are normalized individually, then combined and scaled once by
+# the number density below, in grains per cubic meter. The grains do not
+# interact, so the number density only scales the moments.
+type = independent_product
+number_density = 1.0
+# The raw moments the sample provides, up to these orders per coordinate.
+# CHyQMOM reads the moments of each coordinate up to order 4.
+maximum_orders = 4, 4
+
+# Grains thrown forward at 8 m/s on average.
+[initial.dimension.0]
+family = normal
+mean = 8.0
+standard_deviation = 2.0
+
+# And upward at 8 m/s on average, independently of their forward velocity.
+[initial.dimension.1]
+family = normal
+mean = 8.0
+standard_deviation = 2.0
+
+# The output interval in seconds. The QMOMKit run names its moment and
+# quadrature files after this file, and the Monte Carlo run writes
+# moment_history_mc.txt.
+[output]
+directory = output
+write_moments = true
+write_quadrature = true
+interval = 0.1

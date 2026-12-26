@@ -25,13 +25,17 @@ enum class QmomStatus
  * HyQMOM (Fox & Laurent 2022): up to N + 1 nodes from m_0, ..., m_{2N}, on
  * the real line only. `generalized` is GQMOM (Fox, Laurent & Passalacqua
  * 2023): up to N_G nodes from m_0, ..., m_{2N}, with N_G > N set in
- * `QmomCase::generalized_options`.
+ * `QmomCase::generalized_options`. `chyqmom` marks two CQMOM coordinates that
+ * CHyQMOM (Fox, Laurent & Vie 2018) reconstructs together, each with up to
+ * N + 1 = 3 nodes from moments to order 2N = 4. It is not a QMOM family, and
+ * the reconstruction of a QMOM case refuses it with `invalid_input`.
  */
 enum class QmomFamily
 {
     classical,
     hyperbolic,
-    generalized
+    generalized,
+    chyqmom
 };
 
 /**
@@ -176,6 +180,7 @@ public:
         case QmomFamily::classical:
             return node_count_;
         case QmomFamily::hyperbolic:
+        case QmomFamily::chyqmom:
             return node_count_ + 1;
         case QmomFamily::generalized:
             return generalized_options_.node_count;

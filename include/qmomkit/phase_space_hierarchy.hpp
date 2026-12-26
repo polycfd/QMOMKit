@@ -44,7 +44,11 @@ struct HierarchyFamilies
  * `enumerate_quadrature_node_multi_indices`. For a `classical` coordinate, the
  * two counts are equal. A `hyperbolic` coordinate with node count n holds up
  * to n + 1 nodes, and a `generalized` coordinate up to the N_G nodes of its
- * `GeneralizedOptions::node_count`. Flat node-index conversion uses
+ * `GeneralizedOptions::node_count`. The `chyqmom` coordinates, which CHyQMOM
+ * reconstructs together, are two, every coordinate of the hierarchy, each with
+ * node count 2 and so up to three nodes from moments to fourth order. A
+ * hierarchy with `chyqmom` coordinates requires adaptive reconstruction and
+ * takes no abscissa bounds on its coordinates. Flat node-index conversion uses
  * phase-space dimension order. The conditioning order is a separate
  * permutation of phase-space dimension indices and controls deterministic
  * recursive traversal order.
@@ -58,8 +62,10 @@ public:
     /**
      * A hierarchy whose coordinates have the given families. Throws
      * `std::invalid_argument` when `families.coordinates` is neither empty nor
-     * of one entry per phase-space dimension, and when the N_G of a
-     * `generalized` coordinate does not exceed its node count.
+     * of one entry per phase-space dimension, when the N_G of a `generalized`
+     * coordinate does not exceed its node count, and when the `chyqmom`
+     * coordinates are not two, every coordinate of the hierarchy, each with
+     * node count 2.
      */
     PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, std::vector<std::size_t> conditioning_order, HierarchyFamilies families);
 
@@ -100,7 +106,7 @@ public:
      * Extents for the raw moment tensor needed by recursive CQMOM: per
      * phase-space dimension, the number of moments the family of the
      * coordinate reads, 2 * node_count for `classical` and
-     * 2 * node_count + 1 for `hyperbolic` and `generalized`.
+     * 2 * node_count + 1 for `hyperbolic`, `generalized` and `chyqmom`.
      */
     [[nodiscard]] std::vector<std::size_t> moment_extents() const;
 

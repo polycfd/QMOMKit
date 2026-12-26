@@ -213,7 +213,8 @@ inline void verify_distribution_properties(const QmomAnalyticalCase& test_case, 
 }
 
 // The most nodes a case's reconstruction returns: N, N + 1 for the
-// hyperbolic family, or N_G for the generalized one.
+// hyperbolic family, or N_G for the generalized one. A QMOM case refuses the
+// chyqmom family, whose coordinates hold up to N + 1 nodes in CQMOM.
 inline std::size_t maximum_node_count(const QmomCase& qmom_case)
 {
     switch (qmom_case.family)
@@ -221,6 +222,7 @@ inline std::size_t maximum_node_count(const QmomCase& qmom_case)
     case QmomFamily::classical:
         return qmom_case.node_count;
     case QmomFamily::hyperbolic:
+    case QmomFamily::chyqmom:
         return qmom_case.node_count + 1;
     case QmomFamily::generalized:
         return qmom_case.generalized_options.node_count;

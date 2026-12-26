@@ -1,19 +1,22 @@
 #pragma once
 
 #include "checked_size.hpp"
+#include "qmomkit/phase_space_hierarchy.hpp"
 #include "qmomkit/qmom.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace qmomkit::internal
 {
 
 // The moments m_0, ..., m_{M-1} a reconstruction with node count N reads:
-// M = 2N for the classical family, 2N + 1 for the hyperbolic and generalized
-// ones; empty when M does not fit in std::size_t. 2N is even, so 2N + 1 fits
-// once 2N does.
+// M = 2N for the classical family and 2N + 1 for the hyperbolic, generalized
+// and chyqmom ones. The count is empty when M does not fit in std::size_t.
+// 2N is even, so 2N + 1 fits once 2N does.
 [[nodiscard]] inline std::optional<std::size_t> qmom_required_moment_count(const std::size_t node_count, const QmomFamily family)
 {
     const std::optional<std::size_t> even_moment_count = checked_size_multiply(2, node_count);
@@ -27,6 +30,7 @@ namespace qmomkit::internal
         return even_moment_count;
     case QmomFamily::hyperbolic:
     case QmomFamily::generalized:
+    case QmomFamily::chyqmom:
         return *even_moment_count + 1;
     }
     return even_moment_count;
@@ -67,6 +71,55 @@ namespace qmomkit::internal
     if (!options.adaptive)
     {
         return "An absorbing lower boundary requires adaptive node counts.";
+    }
+    return nullptr;
+}
+
+// Why the chyqmom coordinates of a CQMOM hierarchy with the given families and
+// node counts break the rules of CHyQMOM, or nullptr when they follow them or
+// when there are none. The families hold one entry per node count, or none.
+// The chyqmom coordinates, which CHyQMOM reconstructs together (Fox, Laurent &
+// Vie 2018, section 4), are two, every coordinate of the hierarchy, each with
+// node count 2, that is moments to fourth order and three nodes per direction.
+// The parser checks a file with it before the hierarchy exists.
+[[nodiscard]] inline const char* chyqmom_block_error(const HierarchyFamilies& families, const std::vector<std::size_t>& node_counts)
+{
+    std::size_t block_size = 0;
+    for (std::size_t dimension = 0; dimension < families.coordinates.size(); ++dimension)
+    {
+        if (families.coordinates[dimension].family != QmomFamily::chyqmom)
+        {
+            continue;
+        }
+        if (node_counts[dimension] != 2)
+        {
+            return "The node count of a chyqmom coordinate must be 2.";
+        }
+        ++block_size;
+    }
+    if (block_size != 0 && block_size != 2)
+    {
+        return "A CQMOM hierarchy must have two chyqmom coordinates or none.";
+    }
+    if (block_size != 0 && block_size != node_counts.size())
+    {
+        return "The chyqmom coordinates must be every coordinate of the hierarchy.";
+    }
+    return nullptr;
+}
+
+// Why a CQMOM hierarchy with the given families cannot be reconstructed with
+// the given adaptivity, or nullptr when it can. A branch of a chyqmom
+// coordinate holds one to three nodes, as its moments or statistics allow, and
+// only adaptive node counts let the branches of a hierarchy hold different
+// numbers of nodes. The parser checks a file with it before the case exists.
+[[nodiscard]] inline const char* chyqmom_error(const HierarchyFamilies& families, const bool adaptive)
+{
+    const bool has_chyqmom_coordinates = std::any_of(families.coordinates.begin(), families.coordinates.end(),
+                                                     [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; });
+    if (has_chyqmom_coordinates && !adaptive)
+    {
+        return "The chyqmom family requires adaptive node counts.";
     }
     return nullptr;
 }

@@ -170,6 +170,12 @@ int main(const int argc, char** argv)
         // abscissa bounds, reported at the line of support_lower.
         {"qmom_hyperbolic_abscissa_bounds.qmom", Loader::qmom, "The hyperbolic QMOM family takes no abscissa bounds.", 4},
 
+        // The chyqmom family declares CQMOM coordinates that CHyQMOM
+        // reconstructs together, so a QMOM file refuses it at the line of
+        // qmom_family.
+        {"qmom_chyqmom_family.qmom", Loader::qmom,
+         "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.", 3},
+
         // Vandermonde solver selection is a user-facing CQMOM option. Unknown
         // names should not silently fall back to the default policy.
         {"cqmom_invalid_vandermonde_solver.qmom", Loader::cqmom, "vandermonde.solver must be", 9},
@@ -186,9 +192,10 @@ int main(const int argc, char** argv)
         // entries are rejected before the CQMOM case is exposed to the caller.
         {"cqmom_incomplete_tensor.qmom", Loader::cqmom, "The full tensor of raw moments is incomplete; it is missing 1 of its 4 entries."},
 
-        // A CQMOM coordinate is classical, hyperbolic or generalized. An unknown
-        // family name must not fall back to the classical family.
-        {"cqmom_invalid_family.qmom", Loader::cqmom, "phase_space.qmom_family must contain classical, hyperbolic or generalized entries.", 3},
+        // A CQMOM coordinate is classical, hyperbolic, generalized or chyqmom.
+        // An unknown family name must not fall back to the classical family.
+        {"cqmom_invalid_family.qmom", Loader::cqmom, "phase_space.qmom_family must contain classical, hyperbolic, generalized or chyqmom entries.",
+         3},
 
         // HyQMOM is defined on the real line, so a hyperbolic coordinate takes
         // no abscissa bounds, reported at the line of support_lower as in a
@@ -198,6 +205,19 @@ int main(const int argc, char** argv)
         // A hyperbolic coordinate with node count 2 reads its moment of order
         // 4, which a tensor with extent 4 on that axis does not hold.
         {"cqmom_hyperbolic_insufficient_moments.qmom", Loader::cqmom, "The full tensor of raw moments does not contain a required CQMOM moment."},
+
+        // A CQMOM hierarchy has two chyqmom coordinates or none, reported at
+        // the line of qmom_family when a file declares one.
+        {"cqmom_chyqmom_one_coordinate.qmom", Loader::cqmom, "A CQMOM hierarchy must have two chyqmom coordinates or none.", 3},
+
+        // CHyQMOM is defined on the real line, so a chyqmom coordinate takes
+        // no abscissa bounds, reported at the line of support_lower.
+        {"cqmom_chyqmom_abscissa_bounds.qmom", Loader::cqmom, "The chyqmom family takes no abscissa bounds.", 4},
+
+        // A branch of a chyqmom coordinate holds one to three nodes, so the
+        // chyqmom family requires adaptive node counts, reported at the line of
+        // adaptive.
+        {"cqmom_chyqmom_fixed.qmom", Loader::cqmom, "The chyqmom family requires adaptive node counts.", 6},
     };
 
     bool matched = false;

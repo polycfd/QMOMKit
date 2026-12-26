@@ -19,6 +19,22 @@ and this project adheres to
   `removed_number_density`. The Monte Carlo companion removes samples at such a
   boundary with `remove_samples_at_or_below`. A new example evolves evaporating
   spray droplets with GQMOM and classical QMOM beside a Monte Carlo reference.
+- Two-dimensional CHyQMOM (Fox, Laurent & Vié, 2018) for a CQMOM hierarchy of
+  two coordinates, selected with the new `QmomFamily::chyqmom` for both
+  coordinates in `HierarchyFamilies` or with `qmom_family = chyqmom, chyqmom`.
+  The hierarchy can have no other coordinates. Each coordinate has node count
+  2 and holds up to three nodes in each branch, reconstructed from ten
+  moments. `CqmomDiagnostics::chyqmom_limited` and `chyqmom_projected` report
+  whether the limiter or the projection of CHyQMOM acted. A new example
+  evolves sand grains under quadratic drag, gravity and turbulent dispersion
+  beside a Monte Carlo reference.
+
+### Changed
+
+- `CqmomDiagnostics` has the new last members `chyqmom_limited` and
+  `chyqmom_projected`. Code that unpacks the struct with a structured binding
+  must add names for them. `QmomFamily` has the new value `chyqmom`, which an
+  exhaustive `switch` over it without a `default` must handle.
 
 ## [1.3.0] - 2026-12-22
 

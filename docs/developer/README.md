@@ -26,7 +26,8 @@ Reconstruction, from moments to a quadrature:
   branches and prepared cases.
 - [QMOM families](qmom_families.md): where a family enters the code, HyQMOM with
   its closure, boundary fallback and characteristic speeds, GQMOM with its
-  continuations and GCQMOM for its children in CQMOM, and how to add a family.
+  continuations and GCQMOM for its children in CQMOM, CHyQMOM for two
+  coordinates of CQMOM, and how to add a family.
 - [Linear algebra](linear_algebra.md): the internal dense kernels and the
   conditional Vandermonde and GCQMOM solves.
 

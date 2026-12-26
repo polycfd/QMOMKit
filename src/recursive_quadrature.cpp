@@ -47,7 +47,7 @@ namespace
 // classical quadrature on which its GQMOM quadrature rests, of at most n
 // nodes, so it uses the joint moments of classical CQMOM, and a branch with
 // base node count k < n uses the parent orders below k. CHyQMOM computes the
-// statistics of the next coordinate of a velocity block from the moments of the
+// statistics of the next chyqmom coordinate from the moments of the CHyQMOM
 // block, so the children of a chyqmom coordinate need no parent orders.
 [[nodiscard]] std::size_t mixed_parent_order_count(const PhaseSpaceHierarchy& hierarchy, const std::size_t dimension)
 {
@@ -287,9 +287,9 @@ std::shared_ptr<const BranchMomentLayout> create_branch_moment_layout(std::vecto
 
     // The children are conditioned through at most the parent order count of
     // the leading coordinate. A chyqmom leading coordinate has no parent
-    // orders, because CHyQMOM computes the statistics of the next coordinate of
-    // the velocity block from the moments of the block. Its layout therefore has
-    // no child cases, in adaptive and in fixed mode.
+    // orders, because CHyQMOM computes the statistics of the next chyqmom
+    // coordinate from the moments of the CHyQMOM block. Its layout therefore
+    // has no child cases, in adaptive and in fixed mode.
     const std::size_t parent_order_count = parent_order_counts.front();
     if (parent_order_count == 0)
     {
@@ -788,8 +788,7 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
 // as given, which a classical, hyperbolic or chyqmom coordinate ignores. The
 // node count N_G of a generalized coordinate, which fixes its node structure,
 // must exceed its node count. The reconstruction checks nu, as for QMOM. The
-// chyqmom coordinates must form a velocity block, as chyqmom_block_error
-// states.
+// chyqmom coordinates must follow the rules that chyqmom_block_error states.
 [[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts)
 {
     if (families.coordinates.empty())
@@ -838,11 +837,11 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
     return result;
 }
 
-// The moments from which CHyQMOM reconstructs a velocity block, the ten of Fox,
-// Laurent & Vie (2018, eq. 35) for two chyqmom coordinates and the sixteen of
-// Patel, Desjardins & Fox (2019, eq. 26) for three. The set holds M0, then the
-// moments of orders 1 to 2N = 4 of each chyqmom coordinate, taken in
-// conditioning order, then the second-order cross moment of every pair of
+// The moments from which CHyQMOM reconstructs the chyqmom coordinates, the ten
+// of Fox, Laurent & Vie (2018, eq. 35) for two chyqmom coordinates and the
+// sixteen of Patel, Desjardins & Fox (2019, eq. 26) for three. The set holds
+// M0, then the moments of orders 1 to 2N = 4 of each chyqmom coordinate, taken
+// in conditioning order, then the second-order cross moment of every pair of
 // chyqmom coordinates, with the pairs in conditioning order. Every index is in
 // phase-space order.
 [[nodiscard]] std::vector<MultiIndex> chyqmom_moment_indices(const PhaseSpaceHierarchy& hierarchy)
@@ -902,7 +901,7 @@ using internal::BranchMomentSlice;
 using internal::DenseMatrix;
 using internal::LinearSolveResult;
 
-// What a branch of a later level of a velocity block receives from its parent
+// What a branch of a later level of a CHyQMOM block receives from its parent
 // instead of a moment slice: the statistics from which
 // three_node_hyqmom_from_statistics builds its rule, and whether they lie on
 // eta = 1 + q^2.
@@ -1682,8 +1681,8 @@ MultiIndex PhaseSpaceHierarchy::unflatten_node_index(const std::size_t flat_inde
 CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarchy)
 {
     internal::performance::record_moment_layout_build();
-    // CHyQMOM reconstructs a velocity block from a set of moments of its own
-    // rather than from conditional moments.
+    // CHyQMOM reconstructs the chyqmom coordinates from a set of moments of its
+    // own rather than from conditional moments.
     const std::vector<CoordinateFamily>& coordinates = hierarchy.families().coordinates;
     if (std::any_of(coordinates.begin(), coordinates.end(),
                     [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; }))
@@ -2038,8 +2037,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
     // 2. run Wheeler on the leading axis of each branch;
     // 3. reconstruct child conditional moments for the remaining axes;
     // 4. multiply local weights along each path to assemble terminal nodes.
-    // In a velocity block, steps 2 and 3 are the three-node HyQMOM of each
-    // block coordinate and the statistics of the children of a block level.
+    // In a CHyQMOM block, steps 2 and 3 are the three-node HyQMOM of each
+    // chyqmom coordinate and the statistics of the children of a block level.
     RecursiveQuadratureResult result = create_recursive_result(request.hierarchy, wheeler_options.adaptive);
     const std::size_t dimensions = request.hierarchy.number_of_dimensions();
 

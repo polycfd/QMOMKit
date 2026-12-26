@@ -76,12 +76,12 @@ namespace qmomkit::internal
 }
 
 // Why the chyqmom coordinates of a CQMOM hierarchy with the given families and
-// node counts do not form a velocity block, or nullptr when they do or when
-// there are none. The families hold one entry per node count, or none. The
-// chyqmom coordinates of a block, which CHyQMOM reconstructs together (Fox,
-// Laurent & Vie 2018, section 4), are two, every coordinate of the hierarchy,
-// each with node count 2, that is moments to fourth order and three nodes per
-// direction. The parser checks a file with it before the hierarchy exists.
+// node counts break the rules of CHyQMOM, or nullptr when they follow them or
+// when there are none. The families hold one entry per node count, or none.
+// The chyqmom coordinates, which CHyQMOM reconstructs together (Fox, Laurent &
+// Vie 2018, section 4), are two, every coordinate of the hierarchy, each with
+// node count 2, that is moments to fourth order and three nodes per direction.
+// The parser checks a file with it before the hierarchy exists.
 [[nodiscard]] inline const char* chyqmom_block_error(const HierarchyFamilies& families, const std::vector<std::size_t>& node_counts)
 {
     std::size_t block_size = 0;
@@ -99,20 +99,20 @@ namespace qmomkit::internal
     }
     if (block_size != 0 && block_size != 2)
     {
-        return "A velocity block must have two chyqmom coordinates.";
+        return "A CQMOM hierarchy must have two chyqmom coordinates or none.";
     }
     if (block_size != 0 && block_size != node_counts.size())
     {
-        return "The chyqmom coordinates of a velocity block must be every coordinate of the hierarchy.";
+        return "The chyqmom coordinates must be every coordinate of the hierarchy.";
     }
     return nullptr;
 }
 
 // Why a CQMOM hierarchy with the given families cannot be reconstructed with
-// the given adaptivity, or nullptr when it can. A branch of a velocity block
-// holds one to three nodes, as its moments or statistics allow, and only
-// adaptive node counts let the branches of a hierarchy hold different numbers
-// of nodes. The parser checks a file with it before the case exists.
+// the given adaptivity, or nullptr when it can. A branch of a chyqmom
+// coordinate holds one to three nodes, as its moments or statistics allow, and
+// only adaptive node counts let the branches of a hierarchy hold different
+// numbers of nodes. The parser checks a file with it before the case exists.
 [[nodiscard]] inline const char* chyqmom_error(const HierarchyFamilies& families, const bool adaptive)
 {
     const bool has_chyqmom_coordinates = std::any_of(families.coordinates.begin(), families.coordinates.end(),

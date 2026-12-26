@@ -13,8 +13,8 @@ static_assert(std::is_same_v<decltype(qmomkit::QmomCase::generalized_options), q
 static_assert(std::is_same_v<decltype(std::declval<const qmomkit::QmomState&>().family()), qmomkit::QmomFamily>);
 static_assert(std::is_same_v<decltype(std::declval<const qmomkit::QmomState&>().generalized_options()), const qmomkit::GeneralizedOptions&>);
 
-// The family chyqmom of the coordinates of a CQMOM velocity block follows the
-// three QMOM families, which keep their values.
+// The family chyqmom of CQMOM coordinates that CHyQMOM reconstructs together
+// follows the three QMOM families, which keep their values.
 static_assert(static_cast<int>(qmomkit::QmomFamily::classical) == 0);
 static_assert(static_cast<int>(qmomkit::QmomFamily::hyperbolic) == 1);
 static_assert(static_cast<int>(qmomkit::QmomFamily::generalized) == 2);

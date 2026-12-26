@@ -19,8 +19,7 @@ using qmomkit::QmomFamily;
 const std::vector<std::size_t> u_first{0, 1};
 const std::vector<std::size_t> v_first{1, 0};
 
-// A velocity block of the coordinates u, phase-space dimension 0, and v,
-// dimension 1.
+// The chyqmom coordinates u, phase-space dimension 0, and v, dimension 1.
 qmomkit::PhaseSpaceHierarchy block_hierarchy(const std::vector<std::size_t>& order)
 {
     qmomkit::HierarchyFamilies families;
@@ -238,7 +237,7 @@ void test_first_level_failure_propagates_as_qmom_failed()
 
 void test_fixed_mode_is_refused_by_every_workflow()
 {
-    // A branch of a velocity block holds one to three nodes, so fixed node
+    // A branch of a chyqmom coordinate holds one to three nodes, so fixed node
     // counts are invalid input for compute_cqmom and state_candidate, and
     // initial_state throws with the same message.
     const std::string message = "The chyqmom family requires adaptive node counts.";
@@ -403,7 +402,7 @@ void test_block_node_counts_are_not_limited_by_growth()
     }
 }
 
-void test_open_and_prepared_cases_agree_for_a_velocity_block()
+void test_open_and_prepared_cases_agree_for_chyqmom_coordinates()
 {
     for (const std::vector<std::size_t>& order : {u_first, v_first})
     {
@@ -427,6 +426,6 @@ int main(const int argc, char** argv)
             {"fixed_mode_is_refused_by_every_workflow", test_fixed_mode_is_refused_by_every_workflow},
             {"strang_step_matches_the_split_step_built_by_hand", test_strang_step_matches_the_split_step_built_by_hand},
             {"block_node_counts_are_not_limited_by_growth", test_block_node_counts_are_not_limited_by_growth},
-            {"open_and_prepared_cases_agree_for_a_velocity_block", test_open_and_prepared_cases_agree_for_a_velocity_block},
+            {"open_and_prepared_cases_agree_for_chyqmom_coordinates", test_open_and_prepared_cases_agree_for_chyqmom_coordinates},
         });
 }

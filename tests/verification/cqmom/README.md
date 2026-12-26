@@ -22,8 +22,8 @@ scaling; `failure_paths`, which expects exceptions; the cases of
 and GQMOM rules are not the points and are computed by the scripts
 `hyperbolic_coordinates.py` and `generalized_coordinates.py` beside the
 tests; and the cases of `chyqmom_child_statistics.cpp` and
-`chyqmom_velocity_block.cpp`, whose references come from
-`chyqmom_child_statistics.py` and `chyqmom_velocity_block.py`.
+`chyqmom_coordinates.cpp`, whose references come from
+`chyqmom_child_statistics.py` and `chyqmom_coordinates.py`.
 `recursive_quadrature.cpp` and `recursive_cqmom.cpp` call the internal
 recursion, and `chyqmom_child_statistics.cpp` calls the internal CHyQMOM
 functions; all other cases use the public API.
@@ -265,11 +265,11 @@ arithmetic and rounds it to double once.
   and $v$ exchanged. Both orders must reproduce the ten moments where neither
   projects, and their cross moments must differ.
 
-### CHyQMOM velocity block
+### CHyQMOM coordinates
 
-`verification_cqmom_chyqmom_velocity_block_*` (`chyqmom_velocity_block.cpp`):
+`verification_cqmom_chyqmom_coordinates_*` (`chyqmom_coordinates.cpp`):
 a hierarchy of two `chyqmom` coordinates through `compute_cqmom`, a prepared
-case and its states. The script `chyqmom_velocity_block.py` takes the inputs
+case and its states. The script `chyqmom_coordinates.py` takes the inputs
 and the child statistics of the papers' form from
 `chyqmom_child_statistics.py`.
 
@@ -325,7 +325,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Hyperbolic coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight, relative moments | as for two dimensions; observed $3 \times 10^{-15}$ |
 | Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
 | CHyQMOM child statistics | $10^{-12}$ | means and variances relative to the standard deviation and variance of $v$, skewness and flatness relative to $1 + \lvert e\rvert$, central moments relative to $\sigma_u^i \sigma_v^j$, raw moments relative to $M_{0,0} (\lvert\bar u\rvert + \sigma_u)^i (\lvert\bar v\rvert + \sigma_v)^j$ | as for two dimensions; observed $4.5 \times 10^{-15}$ |
-| CHyQMOM velocity block | $10^{-12}$ | weights relative to $M_{0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics | as for two dimensions; observed $5.8 \times 10^{-15}$ |
+| CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics | as for two dimensions; observed $5.8 \times 10^{-15}$ |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |
 | `failure_paths` | none | the expected exception | |

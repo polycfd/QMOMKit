@@ -409,13 +409,13 @@ void test_cqmom_moment_data_reconstructs_adaptive_quadrature()
 
 void test_cqmom_moment_data_reconstructs_the_chyqmom_moments()
 {
-    // The ten moments of a velocity block reach order 4 in each coordinate, so
-    // the reconstruction raises the abscissas to the fourth power. The
-    // quadrature holds three nodes of phase-space dimension 1, the first in
-    // conditioning order, each with three nodes of dimension 0. The reference
-    // is the moments of these nine weighted points. Every weight and abscissa
-    // is a short binary fraction, so every power, product and sum is exact in
-    // double precision and the comparison is exact.
+    // The ten moments of two chyqmom coordinates reach order 4 in each
+    // coordinate, so the reconstruction raises the abscissas to the fourth
+    // power. The quadrature holds three nodes of phase-space dimension 1, the
+    // first in conditioning order, each with three nodes of dimension 0. The
+    // reference is the moments of these nine weighted points. Every weight and
+    // abscissa is a short binary fraction, so every power, product and sum is
+    // exact in double precision and the comparison is exact.
     qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
     families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
     families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;

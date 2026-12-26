@@ -22,8 +22,8 @@ deliberate fault:
   family with node count two, which reads five;
 - `qmom_hyperbolic_abscissa_bounds`\*: `support_lower` and `support_upper` with
   the hyperbolic family, reported at the line of `support_lower`;
-- `qmom_chyqmom_family`\*: `qmom_family = chyqmom`, which declares the
-  coordinates of a CQMOM velocity block;
+- `qmom_chyqmom_family`\*: `qmom_family = chyqmom`, which declares CQMOM
+  coordinates that CHyQMOM reconstructs together;
 - `cqmom_invalid_vandermonde_solver`\*: `solver = structured`;
 - `cqmom_missing_phase_space`: no `[phase_space]` section;
 - `cqmom_invalid_conditioning_order`\*: `conditioning_order = 0, 0`;
@@ -34,12 +34,12 @@ deliberate fault:
   reported at the line of `support_lower`;
 - `cqmom_hyperbolic_insufficient_moments`: extent 4 on a hyperbolic axis with
   node count two, whose moment of order 4 is missing;
-- `cqmom_chyqmom_incomplete_block`\*: `qmom_family = classical, chyqmom`, a
-  velocity block of one coordinate;
+- `cqmom_chyqmom_one_coordinate`\*: `qmom_family = classical, chyqmom`, one
+  chyqmom coordinate instead of two;
 - `cqmom_chyqmom_abscissa_bounds`\*: bounds on a chyqmom coordinate, reported
   at the line of `support_lower`;
-- `cqmom_chyqmom_fixed`\*: `adaptive = false` with a velocity block, reported at
-  the line of `adaptive`.
+- `cqmom_chyqmom_fixed`\*: `adaptive = false` with two chyqmom coordinates,
+  reported at the line of `adaptive`.
 
 Each case checks that loading fails, that no value is returned, and that the
 error contains the file path and a fragment of the expected message; checking

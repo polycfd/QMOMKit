@@ -1619,9 +1619,9 @@ void test_same_hierarchy_compares_the_generalized_settings()
 
 void test_hierarchy_accepts_two_chyqmom_coordinates()
 {
-    // Two chyqmom coordinates with node count 2 form a velocity block in either
-    // conditioning order. Each holds up to three nodes and reads moments to
-    // fourth order.
+    // Two chyqmom coordinates with node count 2 form a valid hierarchy in
+    // either conditioning order. Each holds up to three nodes and reads moments
+    // to fourth order.
     const qmomkit::HierarchyFamilies families = families_of({qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom});
     for (const std::vector<std::size_t>& order : {std::vector<std::size_t>{0, 1}, std::vector<std::size_t>{1, 0}})
     {
@@ -1638,11 +1638,11 @@ void test_hierarchy_accepts_two_chyqmom_coordinates()
 
 void test_hierarchy_rejects_invalid_chyqmom_coordinates()
 {
-    // The chyqmom coordinates of a velocity block are two, every coordinate of
-    // the hierarchy, each with node count 2.
+    // The chyqmom coordinates are two, every coordinate of the hierarchy, each
+    // with node count 2.
     using qmomkit::QmomFamily;
-    const char* const size_message = "A velocity block must have two chyqmom coordinates.";
-    const char* const every_message = "The chyqmom coordinates of a velocity block must be every coordinate of the hierarchy.";
+    const char* const size_message = "A CQMOM hierarchy must have two chyqmom coordinates or none.";
+    const char* const every_message = "The chyqmom coordinates must be every coordinate of the hierarchy.";
     const char* const node_count_message = "The node count of a chyqmom coordinate must be 2.";
     assert_throws_invalid_argument_with_message(
         [] { (void)qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families_of({QmomFamily::classical, QmomFamily::chyqmom})); }, size_message);
@@ -1740,10 +1740,10 @@ void test_branch_layouts_below_a_hyperbolic_coordinate()
 
 void test_chyqmom_layout_holds_the_ten_moments_of_the_block()
 {
-    // CHyQMOM reconstructs a velocity block from ten moments (Fox, Laurent &
-    // Vie 2018, eq. 35). The layout holds M0, the moments of orders 1 to 4 of
-    // the first coordinate in conditioning order, then those of the second,
-    // then the cross moment M11. Every index is in phase-space order.
+    // CHyQMOM reconstructs two chyqmom coordinates from ten moments (Fox,
+    // Laurent & Vie 2018, eq. 35). The layout holds M0, the moments of orders 1
+    // to 4 of the first coordinate in conditioning order, then those of the
+    // second, then the cross moment M11. Every index is in phase-space order.
     using qmomkit::MultiIndex;
     using qmomkit::QmomFamily;
     const qmomkit::HierarchyFamilies families = families_of({QmomFamily::chyqmom, QmomFamily::chyqmom});
@@ -1792,8 +1792,8 @@ std::vector<double> chyqmom_block_moments(const std::vector<std::size_t>& extent
 
 void test_chyqmom_block_requires_adaptive_node_counts()
 {
-    // A branch of a velocity block holds one to three nodes, which fixed node
-    // counts cannot store, so fixed mode is invalid input before any
+    // A branch of a chyqmom coordinate holds one to three nodes, which fixed
+    // node counts cannot store, so fixed mode is invalid input before any
     // reconstruction.
     const qmomkit::PhaseSpaceHierarchy hierarchy = chyqmom_hierarchy();
     const std::vector<std::size_t> extents = hierarchy.moment_extents();

@@ -533,10 +533,10 @@ void test_three_node_hyqmom_records_one_wheeler_call_when_enabled()
 
 void test_chyqmom_block_records_two_wheeler_calls_when_enabled()
 {
-    // The reconstruction of a velocity block inverts the moments of its first
-    // coordinate and those of the second coordinate's marginal, one Wheeler
-    // call each. The rules of the children are built from statistics, which
-    // inverts no moments, and no conditional system is solved.
+    // The reconstruction of two chyqmom coordinates inverts the moments of the
+    // first coordinate and those of the second coordinate's marginal, one
+    // Wheeler call each. The rules of the children are built from statistics,
+    // which inverts no moments, and no conditional system is solved.
     qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
     families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
     families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;

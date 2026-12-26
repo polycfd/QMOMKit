@@ -730,7 +730,7 @@ void test_cqmom_diagnostics_carry_the_chyqmom_flags()
 {
     // The child statistics of the first weighted points take the limiter only,
     // and those of the second the projection only. The public record of the
-    // first level of the velocity block reports each flag.
+    // first chyqmom coordinate in conditioning order reports each flag.
     qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(2)};
     families.coordinates[0].family = qmomkit::QmomFamily::chyqmom;
     families.coordinates[1].family = qmomkit::QmomFamily::chyqmom;
@@ -2047,11 +2047,11 @@ void test_qmom_generalized_refuses_an_unsupported_continuation()
 
 void test_qmom_case_of_the_chyqmom_family_is_refused()
 {
-    // The family chyqmom declares the coordinates of a CQMOM velocity block, so
-    // a QMOM case refuses it as invalid input: compute_qmom returns the status
-    // and message, a state candidate reports them, and initial_state throws
-    // with the message.
-    const std::string message = "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family.";
+    // The family chyqmom declares CQMOM coordinates that CHyQMOM reconstructs
+    // together, so a QMOM case refuses it as invalid input: compute_qmom
+    // returns the status and message, a state candidate reports them, and
+    // initial_state throws with the message.
+    const std::string message = "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.";
     const qmomkit::MomentSet moments(raw_moments_1d({-1.25, 0.5, 2.75}, {0.25, 0.375, 0.375}, 5));
     const qmomkit::QmomCase chyqmom_case = family_case(moments, 2, FamilySettings{qmomkit::QmomFamily::chyqmom});
     const qmomkit::QmomResult result = qmomkit::compute_qmom(chyqmom_case);

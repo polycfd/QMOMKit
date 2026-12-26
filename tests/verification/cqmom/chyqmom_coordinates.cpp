@@ -1,4 +1,4 @@
-// The 2D CHyQMOM velocity block through the public CQMOM workflow, against
+// Two-dimensional CHyQMOM through the public CQMOM workflow, against
 // analytical moments of correlated Gaussians and references computed from the
 // papers' formulas at 50 digits.
 //
@@ -41,8 +41,8 @@
 //     each differs for more than half of the inputs.
 //
 // How the reference is constructed
-//   The script chyqmom_velocity_block.py, beside this file, generated
-//   chyqmom_velocity_block.inc from the inputs and the papers' form of
+//   The script chyqmom_coordinates.py, beside this file, generated
+//   chyqmom_coordinates.inc from the inputs and the papers' form of
 //   chyqmom_child_statistics.py. Every input moment is computed in exact
 //   rational arithmetic and rounded to double once. The Gaussian central
 //   moments follow from Isserlis' theorem. The terminal nodes of the papers'
@@ -69,9 +69,9 @@
 //   M_{3,1} and M_{1,3} differ for 131, 149 and 146 of the 180.
 //
 // Reproduce
-//   ctest -R "^verification_cqmom_chyqmom_velocity_block_"
-//   The references: python3 -B chyqmom_velocity_block.py, with mpmath, writes
-//   chyqmom_velocity_block.inc.
+//   ctest -R "^verification_cqmom_chyqmom_coordinates_"
+//   The references: python3 -B chyqmom_coordinates.py, with mpmath, writes
+//   chyqmom_coordinates.inc.
 //
 // Build modes
 //   Both. QMOMKIT_VERIFY_CHECK and QMOMKIT_VERIFY_NEAR report and exit rather
@@ -135,7 +135,7 @@ struct SeededCase
     bool projected_v_first = false;
 };
 
-#include "chyqmom_velocity_block.inc"
+#include "chyqmom_coordinates.inc"
 
 // The conditioning orders with u, phase-space dimension 0, first and with v,
 // dimension 1, first.
@@ -169,8 +169,9 @@ double input_moment(const std::vector<double>& first, const std::vector<double>&
     return cross;
 }
 
-// The layout of a velocity block holds exactly the ten moments, each written
-// in phase-space order, so the moment data of a case are the input moments.
+// The layout of two chyqmom coordinates holds exactly the ten moments, each
+// written in phase-space order, so the moment data of a case are the input
+// moments.
 qmomkit::CqmomCase block_case(const std::vector<std::size_t>& order, const std::vector<double>& first, const std::vector<double>& second,
                               const double cross, const qmomkit::CqmomDiagnosticLevel diagnostic_level = qmomkit::CqmomDiagnosticLevel::none)
 {

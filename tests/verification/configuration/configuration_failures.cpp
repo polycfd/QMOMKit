@@ -170,10 +170,11 @@ int main(const int argc, char** argv)
         // abscissa bounds, reported at the line of support_lower.
         {"qmom_hyperbolic_abscissa_bounds.qmom", Loader::qmom, "The hyperbolic QMOM family takes no abscissa bounds.", 4},
 
-        // The chyqmom family declares the coordinates of a CQMOM velocity
-        // block, so a QMOM file refuses it at the line of qmom_family.
-        {"qmom_chyqmom_family.qmom", Loader::qmom, "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family.",
-         3},
+        // The chyqmom family declares CQMOM coordinates that CHyQMOM
+        // reconstructs together, so a QMOM file refuses it at the line of
+        // qmom_family.
+        {"qmom_chyqmom_family.qmom", Loader::qmom,
+         "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.", 3},
 
         // Vandermonde solver selection is a user-facing CQMOM option. Unknown
         // names should not silently fall back to the default policy.
@@ -205,16 +206,17 @@ int main(const int argc, char** argv)
         // 4, which a tensor with extent 4 on that axis does not hold.
         {"cqmom_hyperbolic_insufficient_moments.qmom", Loader::cqmom, "The full tensor of raw moments does not contain a required CQMOM moment."},
 
-        // A velocity block has two chyqmom coordinates, reported at the line
-        // of qmom_family when a file declares one.
-        {"cqmom_chyqmom_incomplete_block.qmom", Loader::cqmom, "A velocity block must have two chyqmom coordinates.", 3},
+        // A CQMOM hierarchy has two chyqmom coordinates or none, reported at
+        // the line of qmom_family when a file declares one.
+        {"cqmom_chyqmom_one_coordinate.qmom", Loader::cqmom, "A CQMOM hierarchy must have two chyqmom coordinates or none.", 3},
 
         // CHyQMOM is defined on the real line, so a chyqmom coordinate takes
         // no abscissa bounds, reported at the line of support_lower.
         {"cqmom_chyqmom_abscissa_bounds.qmom", Loader::cqmom, "The chyqmom family takes no abscissa bounds.", 4},
 
-        // A branch of a velocity block holds one to three nodes, so a block
-        // requires adaptive node counts, reported at the line of adaptive.
+        // A branch of a chyqmom coordinate holds one to three nodes, so the
+        // chyqmom family requires adaptive node counts, reported at the line of
+        // adaptive.
         {"cqmom_chyqmom_fixed.qmom", Loader::cqmom, "The chyqmom family requires adaptive node counts.", 6},
     };
 

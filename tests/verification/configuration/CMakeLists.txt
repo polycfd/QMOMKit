@@ -16,7 +16,7 @@ set(configuration_failure_cases
     cqmom_invalid_family.qmom
     cqmom_hyperbolic_abscissa_bounds.qmom
     cqmom_hyperbolic_insufficient_moments.qmom
-    cqmom_chyqmom_incomplete_block.qmom
+    cqmom_chyqmom_one_coordinate.qmom
     cqmom_chyqmom_abscissa_bounds.qmom
     cqmom_chyqmom_fixed.qmom
 )

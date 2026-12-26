@@ -114,8 +114,10 @@ namespace
     case QmomFamily::generalized:
         return generalized_qmom(moments, node_count, options, abscissa_bounds, generalized, exact_base_node_count);
     case QmomFamily::chyqmom:
-        return QmomResult{
-            {}, {}, QmomStatus::invalid_input, "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family."};
+        return QmomResult{{},
+                          {},
+                          QmomStatus::invalid_input,
+                          "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family."};
     }
     return QmomResult{{}, {}, QmomStatus::invalid_input, "Unsupported QMOM family."};
 }

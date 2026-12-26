@@ -147,9 +147,9 @@ struct CqmomDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
-    // Set on the record of the first level of a `chyqmom` velocity block.
-    // `chyqmom_limited` is true when the limiter of the conditional variances
-    // of the children acted, which changes none of the moments of the block.
+    // Set on the record of the first `chyqmom` coordinate in conditioning
+    // order. `chyqmom_limited` is true when the limiter of the conditional
+    // variances of the children acted, which changes none of the moments.
     // `chyqmom_projected` is true when the shared skewness and flatness of the
     // children were projected onto eta = 1 + q^2, which changes the third and
     // fourth moments of the second coordinate in conditioning order.

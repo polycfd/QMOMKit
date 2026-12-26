@@ -1543,8 +1543,8 @@ std::optional<QmomOptions> parse_qmom_options_from_parsed(ParsedFile& parsed, co
 
 // The QMOM family of [phase_space] qmom_family, classical when the key is
 // absent. It belongs to the phase space rather than to [qmom], whose options
-// apply to every coordinate alike. The chyqmom family declares the coordinates
-// of a CQMOM velocity block, so a QMOM file refuses it.
+// apply to every coordinate alike. The chyqmom family declares CQMOM
+// coordinates that CHyQMOM reconstructs together, so a QMOM file refuses it.
 std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::string& source_name)
 {
     const Entry* entry = find_entry(parsed, "phase_space.qmom_family");
@@ -1563,7 +1563,7 @@ std::optional<QmomFamily> parse_qmom_family(ParsedFile& parsed, const std::strin
     if (entry->value == "chyqmom")
     {
         add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, entry->line,
-                  "The chyqmom family declares the coordinates of a CQMOM velocity block and is not a QMOM family.");
+                  "The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.");
         return std::nullopt;
     }
     add_error(parsed, ConfigurationErrorCode::invalid_value, source_name, entry->line,
@@ -2512,11 +2512,11 @@ ConfigurationResult<ParsedCqmomCaseSettings> parse_cqmom_case_settings(ParsedFil
     if (families.has_value())
     {
         parse_cqmom_generalized_options(parsed, source_name, *families);
-        // The chyqmom coordinates must form a velocity block with adaptive node
-        // counts. A file reports a block that breaks a rule at the line of
-        // qmom_family and fixed node counts at the line of [qmom] adaptive. For
-        // a case built in code, the hierarchy refuses the first and the
-        // reconstruction the second.
+        // The chyqmom coordinates must follow the rules of CHyQMOM and have
+        // adaptive node counts. A file reports coordinates that break a rule at
+        // the line of qmom_family and fixed node counts at the line of [qmom]
+        // adaptive. For a case built in code, the hierarchy refuses the first
+        // and the reconstruction the second.
         if (const char* error = internal::chyqmom_block_error(*families, node_counts); error != nullptr)
         {
             add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.qmom_family")->line, error);

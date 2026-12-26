@@ -38,12 +38,12 @@ string.
 
 | Key | Default | Meaning | C++ |
 | --- | --- | --- | --- |
-| `node_counts` | required | Node count $N$ per coordinate, the maximum number of nodes, which the hyperbolic and generalized families exceed ([QMOM families](7_qmom_families.md)); one coordinate selects QMOM, several CQMOM. | `QmomCase::node_count`, `PhaseSpaceHierarchy` |
+| `node_counts` | required | Node count $N$ per coordinate, the maximum number of nodes, which the hyperbolic, generalized and chyqmom families exceed ([QMOM families](7_qmom_families.md)); one coordinate selects QMOM, several CQMOM. | `QmomCase::node_count`, `PhaseSpaceHierarchy` |
 | `names` | none | One label per coordinate, for the reader; QMOMKit does not use them. | — |
 | `conditioning_order` | `0, 1, …` | CQMOM conditioning order. | `PhaseSpaceHierarchy` |
 | `support_lower`, `support_upper` | none | Interval the nodes must lie in, per coordinate; `none` for no bound. Both or neither, finite, `lower < upper`. | `abscissa_bounds` |
 | `absorbing_lower` | `false` | QMOM: `true` makes `support_lower` an absorbing boundary, at which the nodes leave the state after each node advection. Needs the bounds and adaptive node counts ([Evolving in time](5_evolving_in_time.md#absorbing-lower-boundary)). | `QmomCase::absorbing_lower` |
-| `qmom_family` | `classical` | QMOM: `classical`, `hyperbolic` or `generalized`. CQMOM: one entry per coordinate in phase-space order ([QMOM families](7_qmom_families.md)). | `QmomCase::family`, `PhaseSpaceHierarchy` |
+| `qmom_family` | `classical` | QMOM: `classical`, `hyperbolic` or `generalized`. CQMOM: one entry per coordinate in phase-space order, and `chyqmom` for both coordinates of a two-dimensional hierarchy ([QMOM families](7_qmom_families.md)). | `QmomCase::family`, `PhaseSpaceHierarchy` |
 | `generalized_node_counts` | required with `generalized` | Number of nodes $N_G$ of the GQMOM quadrature, greater than `node_counts`. | `QmomCase::generalized_options.node_count` |
 | `generalized_continuation` | `normal` | GQMOM continuation of the recurrence, `normal`, `gamma`, `lognormal` or `beta`. | `QmomCase::generalized_options.continuation` |
 | `generalized_nu` | `1` | Tail parameter $\nu$ of the `normal` GQMOM continuation, any finite number. Not allowed with `gamma`, `lognormal` or `beta`. | `QmomCase::generalized_options.nu` |
@@ -57,7 +57,7 @@ In a CQMOM file, the `generalized_*` keys hold one entry per coordinate, with
 | Key | Meaning |
 | --- | --- |
 | `values` | QMOM: raw moments $m_0, m_1, \ldots$, at least as many as the family needs, $2N$ for `classical` and $2N + 1$ for `hyperbolic` and `generalized`. |
-| `extents`, `M[i,j,…]` | CQMOM: tensor extents, at least twice each coordinate's node count, plus one for a `hyperbolic` or `generalized` coordinate, then one `M[i,j,…] = value` line for every entry within them. |
+| `extents`, `M[i,j,…]` | CQMOM: tensor extents, at least twice each coordinate's node count, plus one for a `hyperbolic`, `generalized` or `chyqmom` coordinate, then one `M[i,j,…] = value` line for every entry within them. |
 
 ### `[initial]`
 
@@ -98,8 +98,8 @@ and `chisquared` for `chi-squared`. All parameters must be finite.
 | Key | Default | Meaning | C++ |
 | --- | --- | --- | --- |
 | `[qmom] adaptive` | `true` | Use fewer nodes where the moments support no more. | `QmomOptions::adaptive` |
-| — | `1e-10` | Adaptive: smallest accepted ratio of the smallest to the largest weight; not applied to the $N + 1$ nodes of `hyperbolic` or the continued nodes of `generalized`. | `QmomOptions::rmin` |
-| — | `1e-10` | Adaptive: smallest accepted relative node separation; not applied to the $N + 1$ nodes of `hyperbolic` or the continued nodes of `generalized`. | `QmomOptions::eabs` |
+| — | `1e-10` | Adaptive: smallest accepted ratio of the smallest to the largest weight; not applied to the $N + 1$ nodes of `hyperbolic` and `chyqmom` or the continued nodes of `generalized`. | `QmomOptions::rmin` |
+| — | `1e-10` | Adaptive: smallest accepted relative node separation; not applied to the $N + 1$ nodes of `hyperbolic` and `chyqmom` or the continued nodes of `generalized`. | `QmomOptions::eabs` |
 | — | `1e-30` | Smallest $m_0$ that is reconstructed. | `QmomOptions::cutoff` |
 
 ### `[cqmom]` and `[vandermonde]`
@@ -256,13 +256,17 @@ These throw instead of returning a status:
 | `Moment sequence has fewer than 2*n+1 entries.` | The `hyperbolic` and `generalized` families with node count $N$ need $2N + 1$ moments. |
 | `The hyperbolic QMOM family takes no abscissa bounds.` | HyQMOM is defined on the real line. Remove the bounds, or `support_lower` and `support_upper` from the file, set the entries of a hyperbolic CQMOM coordinate to `none`, or use the classical family. |
 | `The normal continuation of the generalized QMOM family takes no abscissa bounds.` | GQMOM with the `normal` continuation is defined on the real line. Remove the bounds, or `support_lower` and `support_upper` from the file, or use the `gamma`, `lognormal` or `beta` continuation or the classical family. |
+| `The chyqmom family takes no abscissa bounds.` | CHyQMOM is defined on the real line. Remove the bounds, or `support_lower` and `support_upper` from the file. |
 | `The generalized node count must exceed node_count.` | Set `generalized_options.node_count` of the case, which has no default, above the node count $N$. |
 | `The generalized parameter nu must be finite.` | With the `normal` continuation, set `generalized_options.nu` of the case to a finite number. |
 | `Unsupported generalized continuation.` | Set `generalized_options.continuation` of the case to a value of `GeneralizedContinuation`, `normal`, `gamma`, `lognormal` or `beta`. |
 | `phase_space.generalized_node_counts must exceed phase_space.node_counts.` | Set $N_G > N$. |
 | `phase_space.qmom_family must be classical, hyperbolic or generalized.` | Set one of the three families; in a QMOM file, `[phase_space] qmom_family` takes a single value. |
 | `phase_space.qmom_family must contain one entry per phase-space dimension.` | In a CQMOM file, give one family per coordinate. |
-| `phase_space.qmom_family must contain classical, hyperbolic or generalized entries.` | A CQMOM coordinate is `classical`, `hyperbolic` or `generalized`. |
+| `phase_space.qmom_family must contain classical, hyperbolic, generalized or chyqmom entries.` | A CQMOM coordinate is `classical`, `hyperbolic`, `generalized` or `chyqmom`. |
+| `The chyqmom family declares CQMOM coordinates that CHyQMOM reconstructs together and is not a QMOM family.` | CHyQMOM reconstructs two coordinates. Use it in a CQMOM hierarchy ([QMOM families](7_qmom_families.md#chyqmom)), or `hyperbolic` for one coordinate. |
+| `A CQMOM hierarchy must have two chyqmom coordinates or none.`, `The chyqmom coordinates must be every coordinate of the hierarchy.`, `The node count of a chyqmom coordinate must be 2.` | CHyQMOM reconstructs a two-dimensional hierarchy whose coordinates are both `chyqmom`, each with node count 2. |
+| `The chyqmom family requires adaptive node counts.` | A branch of CHyQMOM holds one to three nodes. Leave `[qmom] adaptive` at `true`. |
 | `The generalized node count of a coordinate must exceed its node count.` | Set `generalized_options.node_count` of the `generalized` CQMOM coordinate, or its entry of `generalized_node_counts` in a file, above its node count $N$. |
 | `QMOM requires at least 2 * node_count moments.` | Give $2N$ moments, or leave `[initial] maximum_order` out so that it defaults to $2N - 1$. |
 | `QMOM requires at least 2 * node_count + 1 moments for the hyperbolic family.` | Give $2N + 1$ moments, or leave `[initial] maximum_order` out so that it defaults to $2N$. |

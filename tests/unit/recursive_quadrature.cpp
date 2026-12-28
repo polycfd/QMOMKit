@@ -3660,6 +3660,183 @@ void test_chyqmom_child_statistics_are_exact_under_power_of_two_scaling()
     }
 }
 
+// The overload of the child statistics for statistics, called with the values
+// that the overload for raw moments computes from the moments of the points:
+// the statistics of the rule of the second coordinate, M_{0,0}, the
+// covariance, the determinant and its rounding test, with the same
+// expressions.
+qmomkit::internal::ChyqmomChildStatistics chyqmom_children_through_statistics(const ChyqmomPoints& points)
+{
+    const ChyqmomMoments moments = chyqmom_moments(points);
+    const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments.first, {});
+    const qmomkit::internal::ThreeNodeHyqmom second = qmomkit::internal::compute_three_node_hyqmom(moments.second, {});
+    assert(first_level.quadrature.ok() && second.quadrature.ok());
+    const qmomkit::internal::ThreeNodeStatistics& first = first_level.statistics;
+    const qmomkit::internal::ThreeNodeStatistics& marginal = second.statistics;
+    const double zeroth = moments.second[0];
+    const double covariance = (moments.cross / zeroth) - (first.mean * marginal.mean);
+    const double variance_product = first.variance * marginal.variance;
+    const double determinant = variance_product - (covariance * covariance);
+    const double first_bound = first.variance + (2.0 * first.mean * first.mean);
+    const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
+    const double cross_bound = std::abs(moments.cross / zeroth) + std::abs(first.mean * marginal.mean);
+    const bool perfectly_correlated =
+        determinant <= 100.0 * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound));
+    return qmomkit::internal::compute_chyqmom_child_statistics(first_level, zeroth, marginal, second.quadrature.weights.size() == 2, covariance,
+                                                               determinant, perfectly_correlated);
+}
+
+// Checks that two child statistics are the same, bit for bit.
+void assert_same_chyqmom_child_statistics(const qmomkit::internal::ChyqmomChildStatistics& actual,
+                                          const qmomkit::internal::ChyqmomChildStatistics& expected)
+{
+    assert(actual.status == expected.status && actual.message == expected.message);
+    assert(actual.on_boundary == expected.on_boundary && actual.limited == expected.limited && actual.projected == expected.projected);
+    assert(actual.children.size() == expected.children.size());
+    for (std::size_t node = 0; node < expected.children.size(); ++node)
+    {
+        const qmomkit::internal::ThreeNodeStatistics& child = actual.children[node];
+        const qmomkit::internal::ThreeNodeStatistics& reference = expected.children[node];
+        assert(child.mean == reference.mean && child.variance == reference.variance);
+        assert(child.skewness == reference.skewness && child.flatness == reference.flatness);
+    }
+}
+
+void test_chyqmom_child_statistics_from_statistics_match_those_from_moments()
+{
+    // The overload for raw moments gives, bit for bit, the child statistics of
+    // the overload for statistics called with the values that it computes, in
+    // every case: a constant second coordinate, a first level of one node with
+    // a second rule of three and of two nodes, crossing jets, points on a
+    // line, the general case, also with M_{0,0} = 3, the limiter, the
+    // projection, and both.
+    const std::vector<ChyqmomPoints> inputs{
+        {{0.25, 0.25, 0.5}, {-1.0, 0.5, 2.0}, {0.75, 0.75, 0.75}},
+        {{0.25, 0.25, 0.25, 0.25}, {0.5, 0.5, 0.5, 0.5}, {-1.0, 0.25, 1.5, 2.0}},
+        {{0.375, 0.625}, {0.5, 0.5}, {-0.5, 1.25}},
+        {{0.375, 0.625}, {-1.0, 1.5}, {2.0, -0.75}},
+        chyqmom_points_on_a_line(),
+        chyqmom_points_without_branch(),
+        {{1.875, 0.375, 0.375, 0.375}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}},
+        chyqmom_points_with_limiter(),
+        chyqmom_points_with_projection(),
+        chyqmom_points_with_limiter_and_projection(),
+    };
+    for (const ChyqmomPoints& points : inputs)
+    {
+        assert_same_chyqmom_child_statistics(chyqmom_children_through_statistics(points), chyqmom_children(points).result);
+    }
+}
+
+void test_chyqmom_child_statistics_from_statistics_give_the_mean_for_a_zero_second_variance()
+{
+    // A second variance of exactly zero gives every node of the first level a
+    // child at the second mean with zero variance, whether or not the pair is
+    // treated as perfectly correlated. The skewness and flatness of the second
+    // coordinate are not read.
+    const qmomkit::internal::ThreeNodeStatistics first{0.25, 2.0, 0.5, 3.0};
+    const qmomkit::internal::ThreeNodeHyqmom first_level{qmomkit::internal::three_node_hyqmom_from_statistics(first, false), first};
+    assert(first_level.quadrature.weights.size() == 3);
+    for (const bool perfectly_correlated : {false, true})
+    {
+        const qmomkit::internal::ChyqmomChildStatistics result =
+            qmomkit::internal::compute_chyqmom_child_statistics(first_level, 1.0, {0.75, 0.0, 0.5, 2.0}, false, 0.0, 0.0, perfectly_correlated);
+        assert(result.status == qmomkit::QuadratureStatus::success);
+        assert(result.children.size() == 3);
+        assert(!result.on_boundary && !result.limited && !result.projected);
+        for (const qmomkit::internal::ThreeNodeStatistics& child : result.children)
+        {
+            assert(child.mean == 0.75 && child.variance == 0.0 && child.skewness == 0.0 && child.flatness == 1.0);
+        }
+    }
+}
+
+void test_chyqmom_child_statistics_from_statistics_give_the_second_statistics_for_a_first_rule_of_one_node()
+{
+    // A first rule of one node gives one child, the statistics of the second
+    // coordinate, with the boundary flag that the caller passes. The pair is
+    // passed as perfectly correlated, as the overload for raw moments passes
+    // it, since the determinant is not positive when the first variance is
+    // zero.
+    const qmomkit::internal::ThreeNodeStatistics first{0.5, 0.0, 0.0, 1.0};
+    const qmomkit::internal::ThreeNodeHyqmom first_level{qmomkit::internal::three_node_hyqmom_from_statistics(first, false), first};
+    assert(first_level.quadrature.weights.size() == 1);
+    for (const bool on_boundary : {false, true})
+    {
+        const qmomkit::internal::ThreeNodeStatistics second{-0.25, 1.5, 0.5, on_boundary ? 1.25 : 2.75};
+        const qmomkit::internal::ChyqmomChildStatistics result =
+            qmomkit::internal::compute_chyqmom_child_statistics(first_level, 1.0, second, on_boundary, 0.0, 0.0, true);
+        assert(result.status == qmomkit::QuadratureStatus::success);
+        assert(result.children.size() == 1);
+        const qmomkit::internal::ThreeNodeStatistics& child = result.children.front();
+        assert(child.mean == second.mean && child.variance == second.variance);
+        assert(child.skewness == second.skewness && child.flatness == second.flatness);
+        assert(result.on_boundary == on_boundary);
+        assert(!result.limited && !result.projected);
+    }
+}
+
+void test_chyqmom_child_statistics_from_statistics_give_the_line_for_a_perfect_correlation()
+{
+    // A pair treated as perfectly correlated gives children of zero variance
+    // on the line of the conditional mean. The statistics are those of
+    // v = 1 + 2 u, with C_{0,2} = 4 C_{2,0}, C_{1,1} = 2 C_{2,0} and a zero
+    // determinant.
+    const qmomkit::internal::ThreeNodeStatistics first{0.25, 2.0, 0.5, 3.0};
+    const qmomkit::internal::ThreeNodeHyqmom first_level{qmomkit::internal::three_node_hyqmom_from_statistics(first, false), first};
+    const qmomkit::internal::ChyqmomChildStatistics result =
+        qmomkit::internal::compute_chyqmom_child_statistics(first_level, 1.0, {1.5, 8.0, 0.5, 3.0}, false, 4.0, 0.0, true);
+    assert(result.status == qmomkit::QuadratureStatus::success);
+    assert(result.children.size() == 3);
+    assert(!result.on_boundary && !result.limited && !result.projected);
+    for (std::size_t node = 0; node < 3; ++node)
+    {
+        const qmomkit::internal::ThreeNodeStatistics& child = result.children[node];
+        const double expected = 1.0 + (2.0 * first_level.quadrature.abscissas[node]);
+        assert_near(child.mean, expected, 1.0e-15 * (1.0 + std::abs(expected)));
+        assert(child.variance == 0.0 && child.skewness == 0.0 && child.flatness == 1.0);
+    }
+}
+
+// The mean, variance, skewness and flatness of coordinate u, dimension 0, or v,
+// dimension 1, of the points, from their central moments.
+qmomkit::internal::ThreeNodeStatistics chyqmom_coordinate_statistics(const ChyqmomPoints& points, const std::size_t dimension)
+{
+    const std::vector<double>& values = dimension == 0 ? points.u : points.v;
+    const double total = std::accumulate(points.weights.begin(), points.weights.end(), 0.0);
+    const double mean = std::inner_product(points.weights.begin(), points.weights.end(), values.begin(), 0.0) / total;
+    const auto central = [&points, dimension](const int order)
+    { return dimension == 0 ? chyqmom_central_moment(points, order, 0) : chyqmom_central_moment(points, 0, order); };
+    const double variance = central(2);
+    return {mean, variance, central(3) / (variance * std::sqrt(variance)), central(4) / (variance * variance)};
+}
+
+void test_chyqmom_child_statistics_from_statistics_reproduce_the_central_moments_of_eq_41()
+{
+    // The child statistics from the statistics of the points, with the first
+    // rule built from the statistics of u, whose weights sum to one, and with
+    // the covariance rho (C_{2,0} C_{0,2})^(1/2) and the determinant
+    // C_{2,0} C_{0,2} (1 - rho) (1 + rho) formed from the correlation rho of
+    // the points, give back C_{1,1} and C_{0,1}, ..., C_{0,4} of the points,
+    // without and with the limiter.
+    for (const auto& [points, limited] :
+         std::vector<std::pair<ChyqmomPoints, bool>>{{chyqmom_points_without_branch(), false}, {chyqmom_points_with_limiter(), true}})
+    {
+        const qmomkit::internal::ThreeNodeStatistics first = chyqmom_coordinate_statistics(points, 0);
+        const qmomkit::internal::ThreeNodeStatistics second = chyqmom_coordinate_statistics(points, 1);
+        const double variance_product = first.variance * second.variance;
+        const double correlation = chyqmom_central_moment(points, 1, 1) / std::sqrt(variance_product);
+        ChyqmomChildren children{{qmomkit::internal::three_node_hyqmom_from_statistics(first, false), first}, {}};
+        children.result =
+            qmomkit::internal::compute_chyqmom_child_statistics(children.first_level, 1.0, second, false, correlation * std::sqrt(variance_product),
+                                                                variance_product * (1.0 - correlation) * (1.0 + correlation), false);
+        assert(children.result.status == qmomkit::QuadratureStatus::success);
+        assert(children.result.children.size() == 3);
+        assert(children.result.limited == limited && !children.result.projected && !children.result.on_boundary);
+        assert_chyqmom_moments_of_eq_41(points, children, 4);
+    }
+}
+
 // The full tensor of moments, to order 4 in each coordinate, of the points,
 // with u as phase-space dimension 0 and v as dimension 1.
 std::vector<double> chyqmom_tensor(const ChyqmomPoints& points)
@@ -4014,6 +4191,16 @@ int main(const int argc, char** argv)
             {"chyqmom_child_statistics_report_failures_of_the_second_coordinate",
              test_chyqmom_child_statistics_report_failures_of_the_second_coordinate},
             {"chyqmom_child_statistics_are_exact_under_power_of_two_scaling", test_chyqmom_child_statistics_are_exact_under_power_of_two_scaling},
+            {"chyqmom_child_statistics_from_statistics_match_those_from_moments",
+             test_chyqmom_child_statistics_from_statistics_match_those_from_moments},
+            {"chyqmom_child_statistics_from_statistics_give_the_mean_for_a_zero_second_variance",
+             test_chyqmom_child_statistics_from_statistics_give_the_mean_for_a_zero_second_variance},
+            {"chyqmom_child_statistics_from_statistics_give_the_second_statistics_for_a_first_rule_of_one_node",
+             test_chyqmom_child_statistics_from_statistics_give_the_second_statistics_for_a_first_rule_of_one_node},
+            {"chyqmom_child_statistics_from_statistics_give_the_line_for_a_perfect_correlation",
+             test_chyqmom_child_statistics_from_statistics_give_the_line_for_a_perfect_correlation},
+            {"chyqmom_child_statistics_from_statistics_reproduce_the_central_moments_of_eq_41",
+             test_chyqmom_child_statistics_from_statistics_reproduce_the_central_moments_of_eq_41},
             {"chyqmom_block_composes_the_three_node_rules", test_chyqmom_block_composes_the_three_node_rules},
             {"chyqmom_degenerate_branches_hold_fewer_nodes", test_chyqmom_degenerate_branches_hold_fewer_nodes},
             {"chyqmom_first_level_failure_is_reported_in_the_first_coordinate", test_chyqmom_first_level_failure_is_reported_in_the_first_coordinate},

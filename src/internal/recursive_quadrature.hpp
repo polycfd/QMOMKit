@@ -181,19 +181,50 @@ struct ChyqmomChildStatistics
 
 /**
  * The child statistics of 2D CHyQMOM (Fox, Laurent & Vie 2018, section 4.3;
- * Patel, Desjardins & Fox 2019, section 3.1) from the three-node HyQMOM rule
- * of the first coordinate, first_level, the moments M_{0,0}, ..., M_{0,4} of
- * the second coordinate, second_moments, and the cross moment M_{1,1},
- * cross_moment. The children follow the order of the first level's abscissas.
- * The second coordinate goes through compute_three_node_hyqmom with options,
- * which records one wheeler_calls, and the statistics of its rule enter the
- * child statistics, so that its moments on or below the boundary take the
- * classical selection. When that rule fails, the result carries its status
- * and message and no children. A zero variance of the second coordinate, a
- * first level of one node and a perfect correlation give the degenerate
- * children of the papers. Otherwise the children have the linear conditional
+ * Patel, Desjardins & Fox 2019, section 3.1) from statistics: the three-node
+ * HyQMOM rule of the first coordinate with its statistics, first_level, the
+ * sum of the rule's weights, zeroth, the statistics of the second coordinate,
+ * second, the covariance C_{1,1} of the two coordinates, covariance, and the
+ * determinant C_{2,0} C_{0,2} - C_{1,1}^2 of their covariance matrix,
+ * determinant. second_on_boundary states whether second lies on
+ * eta = 1 + q^2, and perfectly_correlated whether the caller treats the two
+ * coordinates as perfectly correlated. The children follow the order of the
+ * first level's abscissas, and the cases are tested in the following order. A
+ * variance of exactly zero in second gives every node of the first level a
+ * child at the mean of second, with zero variance. A first level of one node
+ * gives one child, second, with on_boundary set to second_on_boundary. A
+ * perfectly correlated pair gives children of zero variance on the line of
+ * the conditional mean. Otherwise the children have the linear conditional
  * mean, the conditional variance with the limiter, and the shared skewness
- * and flatness, projected onto eta = 1 + q^2 where they lie below it.
+ * and flatness, projected onto eta = 1 + q^2 where they lie below it, and the
+ * projection sets on_boundary. The function records no wheeler_calls.
+ *
+ * The caller guarantees a successful first_level, a zeroth equal to the sum
+ * of its weights up to rounding, finite statistics, and a covariance and a
+ * determinant computed from the same statistics as first_level and second.
+ * When both variances are positive, the caller sets perfectly_correlated
+ * whenever the determinant is not positive.
+ */
+[[nodiscard]] ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, double zeroth,
+                                                                      const ThreeNodeStatistics& second, bool second_on_boundary, double covariance,
+                                                                      double determinant, bool perfectly_correlated);
+
+/**
+ * The child statistics of 2D CHyQMOM from the three-node HyQMOM rule of the
+ * first coordinate, first_level, the moments M_{0,0}, ..., M_{0,4} of the
+ * second coordinate, second_moments, and the cross moment M_{1,1},
+ * cross_moment. The second coordinate goes through compute_three_node_hyqmom
+ * with options, which records one wheeler_calls, and the statistics of its
+ * rule enter the child statistics, so that its moments on or below the
+ * boundary take the classical selection. When that rule fails, the result
+ * carries its status and message and no children. Otherwise the function
+ * computes the covariance and the determinant from the moments and the
+ * statistics of the two rules, treats the pair as perfectly correlated when
+ * the determinant lies within the rounding bound of its evaluation, and
+ * returns the child statistics that the overload for statistics computes from
+ * these, with M_{0,0} as the sum of the first level's weights, and with
+ * second_on_boundary set when the rule of the second coordinate has two
+ * nodes, whose statistics lie on eta = 1 + q^2.
  *
  * The caller guarantees a successful first_level, computed from moments with
  * the same M_{0,0} as second_moments, and finite moments.

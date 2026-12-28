@@ -701,14 +701,19 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     // it for the root t in (0, 1) of q*^2 t^2 - B t + C = 0, with
     // B = 2 q*^2 + 3 - eta* and C = q*^2 + 1 - eta*. The root is the only one
     // there, since the quadratic is C > 0 at t = 0 and -2 at t = 1. The
-    // flatness is then set to 1 + q^2 exactly, so that the statistics of the
-    // children lie on the curve that on_boundary declares.
+    // discriminant B^2 - 4 q*^2 C equals (3 - eta*)^2 + 8 q*^2 and is evaluated
+    // in that form, since the terms of order q*^4 of B^2 and 4 q*^2 C cancel and
+    // can leave a negative value for a large skewness, which strongly
+    // correlated coordinates produce. The flatness is then set to 1 + q^2
+    // exactly, so that the statistics of the children lie on the curve that
+    // on_boundary declares.
     if (flatness < 1.0 + (skewness * skewness))
     {
         const double skewness_squared = skewness * skewness;
         const double linear = (2.0 * skewness_squared) + 3.0 - flatness;
         const double constant = skewness_squared + 1.0 - flatness;
-        const double t = 2.0 * constant / (linear + std::sqrt((linear * linear) - (4.0 * skewness_squared * constant)));
+        const double discriminant = ((3.0 - flatness) * (3.0 - flatness)) + (8.0 * skewness_squared);
+        const double t = 2.0 * constant / (linear + std::sqrt(discriminant));
         skewness *= 1.0 - t;
         flatness = 1.0 + (skewness * skewness);
         result.projected = true;

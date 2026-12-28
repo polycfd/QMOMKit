@@ -569,6 +569,7 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
                                                         const bool perfectly_correlated)
 {
     ChyqmomChildStatistics result;
+    result.marginal = second;
     const std::vector<double>& abscissas = first_level.quadrature.abscissas;
     const std::size_t node_count = abscissas.size();
     const ThreeNodeStatistics& first = first_level.statistics;
@@ -747,6 +748,68 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     // one node. The statistics of a rule of two nodes lie on eta = 1 + q^2.
     return compute_chyqmom_child_statistics(first_level, zeroth, marginal, second.quadrature.weights.size() == 2, covariance, determinant,
                                             perfectly_correlated);
+}
+
+ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                      const MomentSet& third_moments, const double second_cross_moment,
+                                                      const double third_cross_moment, const double pair_cross_moment, const WheelerOptions& options)
+{
+    // The conditional means, variances, skewness and flatness of v and of w at
+    // the nodes of u (Patel, Desjardins & Fox 2019, eqs. 28, 29, 31 and 32) are
+    // the 2D child statistics of the pairs (u, v) and (u, w), with the
+    // projection of the skewness and flatness of each.
+    ChyqmomPairStatistics result;
+    result.second = compute_chyqmom_child_statistics(first_level, second_moments, second_cross_moment, options);
+    if (result.second.status != QuadratureStatus::success)
+    {
+        return result;
+    }
+    result.third = compute_chyqmom_child_statistics(first_level, third_moments, third_cross_moment, options);
+    if (result.third.status != QuadratureStatus::success)
+    {
+        return result;
+    }
+
+    // The conditional correlation of v and w (eq. 30) makes the weighted points
+    // reproduce C_{0,1,1}. Its numerator,
+    // (C_{0,2,0} C_{0,0,2})^(1/2) (rho_vw - rho_uv rho_uw), is evaluated as the
+    // partial covariance C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, which
+    // needs no square roots, with the covariances computed as in the 2D child
+    // statistics. With a first level of one node, u has no covariance with v
+    // or w.
+    const ThreeNodeStatistics& first = first_level.statistics;
+    const std::vector<double>& weights = first_level.quadrature.weights;
+    const double zeroth = second_moments[0];
+    const double second_mean = result.second.marginal.mean;
+    const double third_mean = result.third.marginal.mean;
+    double numerator = (pair_cross_moment / zeroth) - (second_mean * third_mean);
+    if (weights.size() > 1)
+    {
+        const double second_covariance = (second_cross_moment / zeroth) - (first.mean * second_mean);
+        const double third_covariance = (third_cross_moment / zeroth) - (first.mean * third_mean);
+        numerator -= (second_covariance * third_covariance) / first.variance;
+    }
+
+    // The denominator is zero when the product of the two conditional
+    // variances is zero at every node. The degenerate cases and the limiter of
+    // the 2D child statistics set a zero variance exactly, so that a test for
+    // exactly zero finds them, and the correlation then stays 0, as Appendix
+    // A.2 sets it for conditional variances close to zero. A quotient beyond
+    // +1 or -1 gives kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the
+    // correlation +1 or -1 exactly.
+    double denominator = 0.0;
+    for (std::size_t node = 0; node < weights.size(); ++node)
+    {
+        const double weight = weights[node] / zeroth;
+        denominator += weight * std::sqrt(result.second.children[node].variance * result.third.children[node].variance);
+    }
+    if (denominator > 0.0)
+    {
+        const double quotient = numerator / denominator;
+        result.correlation_limited = std::abs(quotient) > 1.0;
+        result.correlation = result.correlation_limited ? std::copysign(1.0, quotient) : quotient;
+    }
+    return result;
 }
 
 } // namespace internal

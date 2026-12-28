@@ -578,6 +578,55 @@ void test_chyqmom_block_records_two_wheeler_calls_when_enabled()
     assert(counters.linear_algebra.vandermonde_solves == 0);
 }
 
+void test_chyqmom_pair_statistics_record_two_wheeler_calls_when_enabled()
+{
+    // The statistics of the first level of a 3D block invert the moments of
+    // the marginals of the second and third coordinates, one Wheeler call each.
+    // The conditional correlation inverts no moments. The rule of the first
+    // coordinate is computed before the counters run.
+    const std::vector<double> weights{0.625, 0.125, 0.125, 0.125};
+    const std::vector<double> u{-0.75, 0.5, 1.0, 2.25};
+    const std::vector<double> v{-1.75, -1.0, -0.25, -3.0};
+    const std::vector<double> w{-2.75, -1.25, -3.0, -3.0};
+    const auto moments = [&weights](const std::vector<double>& nodes)
+    {
+        std::vector<double> values(5);
+        for (std::size_t order = 0; order < values.size(); ++order)
+        {
+            values[order] = raw_moment_1d(nodes, weights, order);
+        }
+        return qmomkit::MomentSet(values);
+    };
+    const auto cross_moment = [&weights](const std::vector<double>& first, const std::vector<double>& second)
+    {
+        double value = 0.0;
+        for (std::size_t point = 0; point < weights.size(); ++point)
+        {
+            value += weights[point] * first[point] * second[point];
+        }
+        return value;
+    };
+    const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments(u), {});
+    assert(first_level.quadrature.ok());
+    const qmomkit::MomentSet second_moments = moments(v);
+    const qmomkit::MomentSet third_moments = moments(w);
+
+    qmomkit::internal::performance::CounterSession session;
+    {
+        qmomkit::internal::performance::CounterScope scope(session);
+        const qmomkit::internal::ChyqmomPairStatistics result = qmomkit::internal::compute_chyqmom_pair_statistics(
+            first_level, second_moments, third_moments, cross_moment(u, v), cross_moment(u, w), cross_moment(v, w), {});
+        assert(result.second.status == qmomkit::QuadratureStatus::success && result.third.status == qmomkit::QuadratureStatus::success);
+    }
+
+    const qmomkit::internal::performance::PerformanceCounters counters = session.snapshot();
+#if defined(QMOMKIT_ENABLE_PERFORMANCE_INSTRUMENTATION)
+    assert(counters.reconstruction.wheeler_calls == 2);
+#else
+    assert(counters.reconstruction.wheeler_calls == 0);
+#endif
+}
+
 void test_hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled()
 {
     // The speeds invert the stored moments once, whether they give the n + 1
@@ -1165,6 +1214,7 @@ int main(const int argc, char** argv)
             {"hyperbolic_quadrature_records_one_wheeler_call_when_enabled", test_hyperbolic_quadrature_records_one_wheeler_call_when_enabled},
             {"three_node_hyqmom_records_one_wheeler_call_when_enabled", test_three_node_hyqmom_records_one_wheeler_call_when_enabled},
             {"chyqmom_block_records_two_wheeler_calls_when_enabled", test_chyqmom_block_records_two_wheeler_calls_when_enabled},
+            {"chyqmom_pair_statistics_record_two_wheeler_calls_when_enabled", test_chyqmom_pair_statistics_record_two_wheeler_calls_when_enabled},
             {"hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled",
              test_hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled},
             {"cqmom_source_update_reuses_stage_layout_when_enabled", test_cqmom_source_update_reuses_stage_layout_when_enabled},

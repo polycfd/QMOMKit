@@ -159,21 +159,26 @@ struct GcqmomSolveResult
                                                     bool detailed_diagnostics);
 
 /**
- * The child statistics of the first level of a 2D CHyQMOM block hold, for each
- * node of the first coordinate, the conditional mean, variance, skewness and
- * flatness of the second coordinate. on_boundary is the argument that
+ * The child statistics of 2D CHyQMOM hold, for each node of the first
+ * coordinate, the conditional mean, variance, skewness and flatness of the
+ * second coordinate, and marginal holds the statistics of the second
+ * coordinate from which they were computed. A 2D CHyQMOM block has one such
+ * result, and the first level of a 3D block has one for each of its pairs of
+ * coordinates (u, v) and (u, w). on_boundary is the argument that
  * three_node_hyqmom_from_statistics takes for every child, and it is set when
  * the children lie on eta = 1 + q^2. limited is set when the limiter of the
  * conditional variances acts, which changes none of the block's moments, and
  * projected when the projection of the shared skewness and flatness acts,
- * which changes M_{0,3} and M_{0,4}. The children and flags carry information
- * only when the status is success.
+ * which changes the third and fourth moments of the second coordinate. The
+ * children, marginal and flags carry information only when the status is
+ * success.
  */
 struct ChyqmomChildStatistics
 {
     QuadratureStatus status = QuadratureStatus::success;
     std::string message;
     std::vector<ThreeNodeStatistics> children;
+    ThreeNodeStatistics marginal;
     bool on_boundary = false;
     bool limited = false;
     bool projected = false;
@@ -231,6 +236,53 @@ struct ChyqmomChildStatistics
  */
 [[nodiscard]] ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
                                                                       double cross_moment, const WheelerOptions& options);
+
+/**
+ * The child statistics of the first level of a 3D CHyQMOM block hold, for each
+ * node of the first coordinate u, the conditional statistics of the second
+ * coordinate v, second, and of the third coordinate w, third, and the
+ * conditional correlation of v and w, correlation, which is the same at every
+ * node (Patel, Desjardins & Fox 2019, eq. 30). correlation_limited is set when
+ * the quotient of eq. 30 exceeds one in magnitude and the correlation is set
+ * to +1 or -1, the case kappa_vw < 1 of that equation, which changes M_{0,1,1}
+ * of the block. A caller reads second.status first and third.status second,
+ * since third is not computed when second fails. correlation and
+ * correlation_limited carry information only when both are success.
+ */
+struct ChyqmomPairStatistics
+{
+    ChyqmomChildStatistics second;
+    ChyqmomChildStatistics third;
+    double correlation = 0.0;
+    bool correlation_limited = false;
+};
+
+/**
+ * The child statistics of the first level of a 3D CHyQMOM block (Patel,
+ * Desjardins & Fox 2019, section 4.1, eqs. 28 to 32) from the three-node
+ * HyQMOM rule of the first coordinate u, first_level, the moments
+ * M_{0,0,0}, ..., M_{0,4,0} of the second coordinate v, second_moments, the
+ * moments M_{0,0,0}, ..., M_{0,0,4} of the third coordinate w, third_moments,
+ * and the cross moments M_{1,1,0}, second_cross_moment, M_{1,0,1},
+ * third_cross_moment, and M_{0,1,1}, pair_cross_moment. Eqs. 29, 31 and 32 are
+ * the 2D child statistics of each of the pairs (u, v) and (u, w), so second
+ * and third come from compute_chyqmom_child_statistics with options, which
+ * records one wheeler_calls for each pair, and their children follow the order
+ * of the first level's abscissas. When the rule of v fails, w is not
+ * computed. The conditional correlation of eq. 30 is the partial covariance
+ * C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, or C_{0,1,1} for a first level
+ * of one node, divided by the sum over the nodes of u of the weight times the
+ * square root of the product of the two conditional variances. A sum of
+ * exactly zero gives the correlation 0, and a quotient of magnitude above one
+ * gives +1 or -1.
+ *
+ * The caller guarantees a successful first_level, computed from moments with
+ * the same M_{0,0,0} as second_moments and third_moments, and finite moments.
+ */
+[[nodiscard]] ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                                    const MomentSet& third_moments, double second_cross_moment,
+                                                                    double third_cross_moment, double pair_cross_moment,
+                                                                    const WheelerOptions& options);
 
 /**
  * Stores multidimensional quadrature data for recursive CQMOM.

@@ -838,7 +838,10 @@ onto the curve $\eta=1+q^2$ (2018, section 4.3.2). The point
 $((1-t)q^*,\eta^*+t(3-\eta^*))$ lies on the curve for the root $t$ in $(0,1)$
 of $q^{*2}t^2-Bt+C=0$, with $B=2q^{*2}+3-\eta^*$ and $C=q^{*2}+1-\eta^*$. It
 is the only root there, since the quadratic is $C>0$ at $t=0$ and $-2$ at
-$t=1$, and the code evaluates it as $t=2C/(B+\sqrt{B^2-4q^{*2}C})$. The
+$t=1$. The discriminant $B^2-4q^{*2}C$ equals $(3-\eta^*)^2+8q^{*2}$, and the
+code evaluates the root as $t=2C/(B+\sqrt{(3-\eta^*)^2+8q^{*2}})$. In the first
+form, the terms of order $q^{*4}$ cancel and can leave a negative value for a
+large skewness, which strongly correlated coordinates produce. The
 flatness is then set to $1+q^2$ exactly, so that the children lie on the curve
 that `on_boundary` declares, and each child of non-zero variance holds two
 nodes. The projection

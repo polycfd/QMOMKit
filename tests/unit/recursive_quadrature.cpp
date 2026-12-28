@@ -3467,6 +3467,47 @@ void test_chyqmom_projection_lands_on_the_realizability_curve()
     assert_chyqmom_moments_of_eq_41(points, children, 2);
 }
 
+// Weighted points at the given u, with v on the line c_0 + c_1 u displaced by
+// the given multiples of 2^-exponent, so that every value is exact in double.
+ChyqmomPoints chyqmom_points_near_a_line(const std::vector<double>& weights, const std::vector<double>& u, const double c_0, const double c_1,
+                                         const std::vector<int>& displacements, const int exponent)
+{
+    ChyqmomPoints points{weights, u, std::vector<double>(u.size())};
+    for (std::size_t i = 0; i < u.size(); ++i)
+    {
+        points.v[i] = c_0 + (c_1 * u[i]) + std::ldexp(static_cast<double>(displacements[i]), -exponent);
+    }
+    return points;
+}
+
+void test_chyqmom_projection_stays_finite_for_a_large_skewness()
+{
+    // Points displaced from the lines v = -3/4 + 2 u and v = -1/4 + 5/4 u by
+    // multiples of 2^-16 and 2^-20 have 1 - rho^2 of 3e-10 and 2e-13, and
+    // both the limiter and the projection act. The shared skewness reaches
+    // 9e9 and 2e12 before the projection, where the terms of order q*^4 in the
+    // discriminant B^2 - 4 q*^2 C cancel and can leave a negative value.
+    // Evaluated as (3 - eta*)^2 + 8 q*^2, the discriminant gives finite
+    // statistics on eta = 1 + q^2, from which the rules of the children can be
+    // built, and the projection keeps C_{1,1}, C_{0,1} and C_{0,2}.
+    for (const ChyqmomPoints& points :
+         {chyqmom_points_near_a_line({0.75, 0.75, 0.125, 0.125, 0.75}, {-1.25, -3.0, 1.25, -3.0, -2.25}, -0.75, 2.0, {-2, 3, 4, -1, 3}, 16),
+          chyqmom_points_near_a_line({0.875, 0.75, 0.5, 0.125, 0.625}, {1.0, 2.25, 2.75, -0.75, -2.0}, -0.25, 1.25, {-2, -4, -2, 3, 1}, 20)})
+    {
+        const ChyqmomChildren children = chyqmom_children(points);
+        const qmomkit::internal::ChyqmomChildStatistics& result = children.result;
+        assert(result.status == qmomkit::QuadratureStatus::success);
+        assert(children.first_level.quadrature.weights.size() == 3 && result.children.size() == 3);
+        assert(result.limited && result.projected && result.on_boundary);
+        for (const qmomkit::internal::ThreeNodeStatistics& child : result.children)
+        {
+            assert(std::isfinite(child.skewness) && child.flatness == 1.0 + (child.skewness * child.skewness));
+            assert(qmomkit::internal::three_node_hyqmom_from_statistics(child, result.on_boundary).ok());
+        }
+        assert_chyqmom_moments_of_eq_41(points, children, 2);
+    }
+}
+
 void test_chyqmom_constant_second_coordinate_gives_its_mean_at_every_node()
 {
     // A second coordinate of zero variance gives every node of the first level
@@ -3964,6 +4005,7 @@ int main(const int argc, char** argv)
             {"chyqmom_limiter_keeps_the_moments_and_zeroes_one_conditional_variance",
              test_chyqmom_limiter_keeps_the_moments_and_zeroes_one_conditional_variance},
             {"chyqmom_projection_lands_on_the_realizability_curve", test_chyqmom_projection_lands_on_the_realizability_curve},
+            {"chyqmom_projection_stays_finite_for_a_large_skewness", test_chyqmom_projection_stays_finite_for_a_large_skewness},
             {"chyqmom_constant_second_coordinate_gives_its_mean_at_every_node", test_chyqmom_constant_second_coordinate_gives_its_mean_at_every_node},
             {"chyqmom_first_level_of_one_node_gives_the_second_marginal", test_chyqmom_first_level_of_one_node_gives_the_second_marginal},
             {"chyqmom_perfect_correlation_gives_zero_conditional_variances", test_chyqmom_perfect_correlation_gives_zero_conditional_variances},

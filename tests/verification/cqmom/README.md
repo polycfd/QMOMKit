@@ -21,12 +21,13 @@ scaling; `failure_paths`, which expects exceptions; the cases of
 `hyperbolic_coordinates.cpp` and `generalized_coordinates.cpp`, whose HyQMOM
 and GQMOM rules are not the points and are computed by the scripts
 `hyperbolic_coordinates.py` and `generalized_coordinates.py` beside the
-tests; and the cases of `chyqmom_child_statistics.cpp` and
-`chyqmom_coordinates.cpp`, whose references come from
-`chyqmom_child_statistics.py` and `chyqmom_coordinates.py`.
-`recursive_quadrature.cpp` and `recursive_cqmom.cpp` call the internal
-recursion, and `chyqmom_child_statistics.cpp` calls the internal CHyQMOM
-functions; all other cases use the public API.
+tests; and the cases of `chyqmom_child_statistics.cpp`,
+`chyqmom_pair_statistics.cpp` and `chyqmom_coordinates.cpp`, whose references
+come from `chyqmom_child_statistics.py`, `chyqmom_pair_statistics.py` and
+`chyqmom_coordinates.py`. `recursive_quadrature.cpp` and `recursive_cqmom.cpp`
+call the internal recursion, and `chyqmom_child_statistics.cpp` and
+`chyqmom_pair_statistics.cpp` call the internal CHyQMOM functions; all other
+cases use the public API.
 Failures of `compute_cqmom(...)` are covered in
 [`cqmom_compute_failures.cpp`](../../component_regression/cqmom_compute_failures.cpp).
 
@@ -265,6 +266,71 @@ arithmetic and rounds it to double once.
   and $v$ exchanged. Both orders must reproduce the ten moments where neither
   projects, and their cross moments must differ.
 
+### CHyQMOM pair statistics
+
+`verification_cqmom_chyqmom_pair_statistics_*`
+(`chyqmom_pair_statistics.cpp`): the statistics that the first level of a 3D
+CHyQMOM block passes to its children, those of $v$ and of $w$ at each node of
+$u$ and their conditional correlation, and the middle level, which applies the
+2D child statistics to $v$ and $w$ at each node of $u$ (Patel, Desjardins &
+Fox 2019, section 4.1 and Appendix A). Each case composes the block's weighted
+points from `compute_three_node_hyqmom` of the $u$ moments,
+`compute_chyqmom_pair_statistics`, `three_node_hyqmom_from_statistics` for the
+rules of $v$, the overload of `compute_chyqmom_child_statistics` for
+statistics, and `three_node_hyqmom_from_statistics` for the rules of $w$. The
+middle level takes the covariance
+$\varrho (C_{2,0\mid\alpha} C_{0,2\mid\alpha})^{1/2}$ and the determinant
+$C_{2,0\mid\alpha} C_{0,2\mid\alpha} (1 - \varrho)(1 + \varrho)$ for the
+conditional correlation $\varrho$, and treats $v$ and $w$ as perfectly
+correlated where $\lvert\varrho\rvert = 1$. The script
+`chyqmom_pair_statistics.py` computes every input moment in exact rational
+arithmetic and rounds it to double once.
+
+- `trivariate_gaussians_are_exact`: four trivariate Gaussians. The
+  statistics of $v$ and $w$ at the nodes of $u$ must have the linear
+  conditional means, the variances $\sigma^2 (1 - \varrho^2)$, skewness 0 and
+  flatness 3, the conditional correlation must be the partial correlation of
+  $v$ and $w$, and the composed points must reproduce every central moment of
+  total degree at most 5, from Isserlis' theorem.
+- `points_match_the_papers_form`: seven sets of weighted points that take no
+  branch, the limiter of $v$, the limiter of $w$, the limiter of the middle
+  level, the projection of $v$, the projection of the middle level and a
+  conditional correlation beyond one. The flags, the correlation and the
+  composed points must equal the paper's form, which the script evaluates at
+  50 digits with the corrected flatness of A.29. The script departs from the
+  paper as the implementation does: a correlation of magnitude one gives the
+  middle level the children on the line of its conditional mean, where A.28
+  and A.29 would divide by zero, and a zero conditional variance at a node of
+  $u$ gives the degenerate cases of 2D CHyQMOM instead of three coincident
+  nodes. It asserts that every decision of these inputs lies at least
+  $10^{-3}$ from its threshold.
+- `seeded_inputs_reproduce_the_sixteen_moments`: 200 seeded mixtures of two
+  trivariate Gaussians. The composed points must reproduce the sixteen moments
+  of eq. 26, except $M_{0,3,0}$ and $M_{0,4,0}$ where $v$ projects,
+  $M_{0,0,3}$ and $M_{0,0,4}$ where $w$ or the middle level projects, and
+  $M_{0,1,1}$, $M_{0,0,3}$ and $M_{0,0,4}$ where the correlation is set to
+  $\pm 1$. At least half of the inputs must take no branch, and every limiter
+  and projection must act on at least one input. On at least one input the
+  implemented flatness of the middle level must differ by more than 0.1 from
+  A.29 as printed.
+- `degenerate_inputs_take_their_branch`: a constant $u$, a constant $v$, a
+  constant $w$, points on a line and points on a plane
+  $w = c_0 + c_1 u + c_2 v$ with $c_1 \ne 0$, at offsets from 0 to 1000
+  standard deviations, in units from $10^{-6}$ to $10^{6}$ and with
+  $M_{0,0,0}$ from $10^{-20}$ to $10^{20}$, must give finite points and the
+  degenerate statistics, and without offset the sixteen moments that their
+  branches keep. A plane with $c_1 = 0$ makes the two conditional variances
+  proportional, so that the correlation reaches one only up to rounding, and
+  is left out.
+- `order_inside_the_block_keeps_the_sixteen_moments`: the seeded inputs in
+  each of the six conditioning orders. The composed points must reproduce the
+  sixteen moments where no projection acts and the correlation is not set to
+  $\pm 1$, which must hold for at least half of the combinations.
+- `middle_level_does_not_depend_on_the_node_of_u`: the seeded inputs whose
+  conditional variances at the nodes of $u$ are positive. The middle level
+  must have the same scaled variances, skewness and flatness at every node of
+  $u$, as 2019 Appendix A.2 states for three nodes.
+
 ### CHyQMOM coordinates
 
 `verification_cqmom_chyqmom_coordinates_*` (`chyqmom_coordinates.cpp`):
@@ -325,6 +391,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Hyperbolic coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight, relative moments | as for two dimensions; observed $3 \times 10^{-15}$ |
 | Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
 | CHyQMOM child statistics | $10^{-12}$ | means and variances relative to the standard deviation and variance of $v$, skewness and flatness relative to $1 + \lvert e\rvert$, central moments relative to $\sigma_u^i \sigma_v^j$, raw moments relative to $M_{0,0} (\lvert\bar u\rvert + \sigma_u)^i (\lvert\bar v\rvert + \sigma_v)^j$ | as for two dimensions; observed $4.5 \times 10^{-15}$ |
+| CHyQMOM pair statistics | $10^{-12}$; skewness and flatness of the middle level across the nodes of $u$ $10^{-11}$ | positions relative to the standard deviation of their coordinate, weights relative to $M_{0,0,0}$, statistics, central and raw moments as for the child statistics, in three coordinates | as for two dimensions; observed $1.6 \times 10^{-14}$. The middle level's skewness and flatness spread by up to $6.3 \times 10^{-13}$ on random weighted points, $9.4 \times 10^{-16}$ on the seeded inputs |
 | CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics | as for two dimensions; observed $5.8 \times 10^{-15}$ |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |

@@ -564,66 +564,44 @@ GcqmomSolveResult solve_gcqmom_system(const std::vector<double>& classical_absci
     return result;
 }
 
-ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
-                                                        const double cross_moment, const WheelerOptions& options)
+ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const double zeroth, const ThreeNodeStatistics& second,
+                                                        const bool second_on_boundary, const double covariance, const double determinant,
+                                                        const bool perfectly_correlated)
 {
     ChyqmomChildStatistics result;
-    const ThreeNodeHyqmom second = compute_three_node_hyqmom(second_moments, options);
-    if (!second.quadrature.ok())
-    {
-        result.status = second.quadrature.status;
-        result.message = second.quadrature.message;
-        return result;
-    }
-
+    result.marginal = second;
     const std::vector<double>& abscissas = first_level.quadrature.abscissas;
     const std::size_t node_count = abscissas.size();
     const ThreeNodeStatistics& first = first_level.statistics;
-    const ThreeNodeStatistics& marginal = second.statistics;
 
-    // A second coordinate of zero variance, sigma(1, 1) <= tau_1 on its
-    // moments, gives one node of the second coordinate at its mean for every
-    // node of the first, which reproduces the moments, since M_{1,1} then
-    // carries no covariance.
-    if (second.quadrature.weights.size() == 1)
+    // A second coordinate of zero variance gives one node of the second
+    // coordinate at its mean for every node of the first, which reproduces the
+    // moments, since the two coordinates then have no covariance.
+    if (second.variance == 0.0)
     {
-        result.children.assign(node_count, ThreeNodeStatistics{marginal.mean, 0.0, 0.0, 1.0});
+        result.children.assign(node_count, ThreeNodeStatistics{second.mean, 0.0, 0.0, 1.0});
         return result;
     }
 
     // A first level of one node is case (2) of Fox, Laurent & Vie (2018,
     // section 4.3.1, eq. 43): the single child is the marginal of the second
-    // coordinate, on the boundary when its rule has two nodes.
+    // coordinate, on the boundary when second_on_boundary is set.
     if (node_count == 1)
     {
-        result.children.push_back(marginal);
-        result.on_boundary = second.quadrature.weights.size() == 2;
+        result.children.push_back(second);
+        result.on_boundary = second_on_boundary;
         return result;
     }
 
-    // A perfect correlation is recognized when the determinant of the
-    // covariance matrix lies within the rounding bound of its absolute-value
-    // evaluation, with the multiplier of Wheeler's rounding bound in
-    // compute_recurrence (src/wheeler.cpp). For
-    // C_{2,0} = M_{2,0} / M_{0,0} - mean^2, the absolute values sum to
-    // |M_{2,0} / M_{0,0}| + mean^2 = C_{2,0} + 2 mean^2, and likewise for
-    // C_{0,2} and C_{1,1}. Every node of the first level then gets one node on
-    // the line of the conditional mean.
-    constexpr double roundoff_multiplier = 100.0;
-    const double zeroth = second_moments[0];
-    const double covariance = (cross_moment / zeroth) - (first.mean * marginal.mean);
-    const double variance_product = first.variance * marginal.variance;
-    const double determinant = variance_product - (covariance * covariance);
+    // A perfectly correlated pair gives every node of the first level one node
+    // on the line of the conditional mean.
     const double slope = covariance / first.variance;
-    const double first_bound = first.variance + (2.0 * first.mean * first.mean);
-    const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
-    const double cross_bound = std::abs(cross_moment / zeroth) + std::abs(first.mean * marginal.mean);
-    if (determinant <= roundoff_multiplier * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound)))
+    if (perfectly_correlated)
     {
         result.children.reserve(node_count);
         for (const double abscissa : abscissas)
         {
-            result.children.push_back(ThreeNodeStatistics{marginal.mean + (slope * (abscissa - first.mean)), 0.0, 0.0, 1.0});
+            result.children.push_back(ThreeNodeStatistics{second.mean + (slope * (abscissa - first.mean)), 0.0, 0.0, 1.0});
         }
         return result;
     }
@@ -636,10 +614,11 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     // b_0 + b_1 s is negative at a node, the limiter kappa is the largest value
     // that keeps every conditional variance non-negative, and the variance at
     // the node that sets it is exactly zero.
+    const double variance_product = first.variance * second.variance;
     const double deviation = std::sqrt(first.variance);
     const double correlation = covariance / std::sqrt(variance_product);
     const double b0 = determinant / variance_product;
-    const double b1 = correlation * (marginal.skewness - (correlation * first.skewness));
+    const double b1 = correlation * (second.skewness - (correlation * first.skewness));
     std::array<double, 3> standardized{};
     std::array<double, 3> scaled_variance{};
     bool negative = false;
@@ -689,9 +668,8 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
         sum_weighted += weight * standardized[node] * three_halves;
     }
     const double correlation_squared = correlation * correlation;
-    double skewness =
-        (marginal.skewness - (correlation_squared * correlation * first.skewness) - (3.0 * correlation * b1 * kappa)) / sum_three_halves;
-    double flatness = (marginal.flatness - (correlation_squared * correlation_squared * first.flatness) -
+    double skewness = (second.skewness - (correlation_squared * correlation * first.skewness) - (3.0 * correlation * b1 * kappa)) / sum_three_halves;
+    double flatness = (second.flatness - (correlation_squared * correlation_squared * first.flatness) -
                        (6.0 * correlation_squared * (b0 + (b1 * kappa * first.skewness))) - (4.0 * correlation * skewness * sum_weighted)) /
                       sum_squares;
 
@@ -725,8 +703,111 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     result.children.reserve(node_count);
     for (std::size_t node = 0; node < node_count; ++node)
     {
-        result.children.push_back(ThreeNodeStatistics{marginal.mean + (slope * (abscissas[node] - first.mean)),
-                                                      marginal.variance * scaled_variance[node], skewness, flatness});
+        result.children.push_back(
+            ThreeNodeStatistics{second.mean + (slope * (abscissas[node] - first.mean)), second.variance * scaled_variance[node], skewness, flatness});
+    }
+    return result;
+}
+
+ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                        const double cross_moment, const WheelerOptions& options)
+{
+    const ThreeNodeHyqmom second = compute_three_node_hyqmom(second_moments, options);
+    if (!second.quadrature.ok())
+    {
+        ChyqmomChildStatistics result;
+        result.status = second.quadrature.status;
+        result.message = second.quadrature.message;
+        return result;
+    }
+
+    // A perfect correlation is recognized when the determinant of the
+    // covariance matrix lies within the rounding bound of its absolute-value
+    // evaluation, with the multiplier of Wheeler's rounding bound in
+    // compute_recurrence (src/wheeler.cpp). For
+    // C_{2,0} = M_{2,0} / M_{0,0} - mean^2, the absolute values sum to
+    // |M_{2,0} / M_{0,0}| + mean^2 = C_{2,0} + 2 mean^2, and likewise for
+    // C_{0,2} and C_{1,1}.
+    constexpr double roundoff_multiplier = 100.0;
+    const ThreeNodeStatistics& first = first_level.statistics;
+    const ThreeNodeStatistics& marginal = second.statistics;
+    const double zeroth = second_moments[0];
+    const double covariance = (cross_moment / zeroth) - (first.mean * marginal.mean);
+    const double variance_product = first.variance * marginal.variance;
+    const double determinant = variance_product - (covariance * covariance);
+    const double first_bound = first.variance + (2.0 * first.mean * first.mean);
+    const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
+    const double cross_bound = std::abs(cross_moment / zeroth) + std::abs(first.mean * marginal.mean);
+    const bool perfectly_correlated =
+        determinant <= roundoff_multiplier * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound));
+
+    // The rule of the second coordinate has a variance of exactly zero when it
+    // has one node, sigma(1, 1) <= tau_1 on its moments, and a positive one
+    // when it has two or three, so that the overload for statistics gives the
+    // children of a second coordinate of zero variance exactly for a rule of
+    // one node. The statistics of a rule of two nodes lie on eta = 1 + q^2.
+    return compute_chyqmom_child_statistics(first_level, zeroth, marginal, second.quadrature.weights.size() == 2, covariance, determinant,
+                                            perfectly_correlated);
+}
+
+ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
+                                                      const MomentSet& third_moments, const double second_cross_moment,
+                                                      const double third_cross_moment, const double pair_cross_moment, const WheelerOptions& options)
+{
+    // The conditional means, variances, skewness and flatness of v and of w at
+    // the nodes of u (Patel, Desjardins & Fox 2019, eqs. 28, 29, 31 and 32) are
+    // the 2D child statistics of the pairs (u, v) and (u, w), with the
+    // projection of the skewness and flatness of each.
+    ChyqmomPairStatistics result;
+    result.second = compute_chyqmom_child_statistics(first_level, second_moments, second_cross_moment, options);
+    if (result.second.status != QuadratureStatus::success)
+    {
+        return result;
+    }
+    result.third = compute_chyqmom_child_statistics(first_level, third_moments, third_cross_moment, options);
+    if (result.third.status != QuadratureStatus::success)
+    {
+        return result;
+    }
+
+    // The conditional correlation of v and w (eq. 30) makes the weighted points
+    // reproduce C_{0,1,1}. Its numerator,
+    // (C_{0,2,0} C_{0,0,2})^(1/2) (rho_vw - rho_uv rho_uw), is evaluated as the
+    // partial covariance C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, which
+    // needs no square roots, with the covariances computed as in the 2D child
+    // statistics. With a first level of one node, u has no covariance with v
+    // or w.
+    const ThreeNodeStatistics& first = first_level.statistics;
+    const std::vector<double>& weights = first_level.quadrature.weights;
+    const double zeroth = second_moments[0];
+    const double second_mean = result.second.marginal.mean;
+    const double third_mean = result.third.marginal.mean;
+    double numerator = (pair_cross_moment / zeroth) - (second_mean * third_mean);
+    if (weights.size() > 1)
+    {
+        const double second_covariance = (second_cross_moment / zeroth) - (first.mean * second_mean);
+        const double third_covariance = (third_cross_moment / zeroth) - (first.mean * third_mean);
+        numerator -= (second_covariance * third_covariance) / first.variance;
+    }
+
+    // The denominator is zero when the product of the two conditional
+    // variances is zero at every node. The degenerate cases and the limiter of
+    // the 2D child statistics set a zero variance exactly, so that a test for
+    // exactly zero finds them, and the correlation then stays 0, as Appendix
+    // A.2 sets it for conditional variances close to zero. A quotient beyond
+    // +1 or -1 gives kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the
+    // correlation +1 or -1 exactly.
+    double denominator = 0.0;
+    for (std::size_t node = 0; node < weights.size(); ++node)
+    {
+        const double weight = weights[node] / zeroth;
+        denominator += weight * std::sqrt(result.second.children[node].variance * result.third.children[node].variance);
+    }
+    if (denominator > 0.0)
+    {
+        const double quotient = numerator / denominator;
+        result.correlation_limited = std::abs(quotient) > 1.0;
+        result.correlation = result.correlation_limited ? std::copysign(1.0, quotient) : quotient;
     }
     return result;
 }

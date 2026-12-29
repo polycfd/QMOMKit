@@ -454,3 +454,4 @@ const std::vector<DegenerateCase> degenerate_cases{
 };
 
 const BlockMoments near_perfect_correlation{{6.0, 0.0, 4.375, 0.0, 5.5234375}, {6.0, 0.0, 17.500000175, 0.0050199601843042545, 88.37500446250006}, 8.75};
+const BlockMoments near_perfect_correlation_far_from_zero{{6.0, 6000.0, 6000004.375, 6000013125.0, 6000026250005.523}, {6.0, 6000.0, 6000017.501750175, 6000052505.752546, 6000105012597.555}, 6000008.75};

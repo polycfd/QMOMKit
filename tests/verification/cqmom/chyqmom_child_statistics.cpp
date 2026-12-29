@@ -31,7 +31,8 @@
 //     deviations, in units from 1e-6 to 1e6 and with M_{0,0} from 1e-20 to
 //     1e20, give the degenerate children, which the number of first-level
 //     nodes, the number of children and their zero variances show. A
-//     near-perfect correlation, 1 - rho^2 = 1e-8, is resolved as such;
+//     near-perfect correlation, 1 - rho^2 = 1e-8, is resolved as such, and so
+//     is 1 - rho^2 = 1e-4 with u and v moved by 1000;
 //   - order_inside_the_block_keeps_the_ten_moments: for the seeded inputs
 //     with u and v exchanged, both orders reproduce the ten moments where
 //     neither projects, and the cross moments M_{2,1}, M_{1,2}, M_{2,2},
@@ -51,7 +52,7 @@
 //   for 2000 random clouds over the same offsets, units and M_{0,0}, that the
 //   rounding of the covariance determinant, evaluated from the means and
 //   variances of Wheeler's recurrence, stays within the bound that decides a
-//   perfect correlation. The largest ratio is 0.014.
+//   perfect correlation. The largest ratio is 0.009.
 //
 // Error metric and pass criteria
 //   Means relative to the standard deviation of v, variances relative to its
@@ -357,11 +358,15 @@ void verify_degenerate_inputs_take_their_branch()
         }
     }
 
-    // A near-perfect correlation takes the general case, whose limiter may set
-    // one conditional variance to zero but not all of them.
-    const Block near = compose_block(near_perfect_correlation.first, near_perfect_correlation.second, near_perfect_correlation.cross);
-    QMOMKIT_VERIFY_CHECK(near.first_level.quadrature.weights.size() == 3);
-    QMOMKIT_VERIFY_CHECK(std::any_of(near.children.children.begin(), near.children.children.end(), positive_variance));
+    // A near-perfect correlation, and a strong correlation far from zero, take
+    // the general case, whose limiter may set one conditional variance to zero
+    // but not all of them.
+    for (const BlockMoments& near_perfect : {near_perfect_correlation, near_perfect_correlation_far_from_zero})
+    {
+        const Block near = compose_block(near_perfect.first, near_perfect.second, near_perfect.cross);
+        QMOMKIT_VERIFY_CHECK(near.first_level.quadrature.weights.size() == 3);
+        QMOMKIT_VERIFY_CHECK(std::any_of(near.children.children.begin(), near.children.children.end(), positive_variance));
+    }
 }
 
 void verify_order_inside_the_block_keeps_the_ten_moments()

@@ -722,12 +722,19 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     }
 
     // A perfect correlation is recognized when the determinant of the
-    // covariance matrix lies within the rounding bound of its absolute-value
-    // evaluation, with the multiplier of Wheeler's rounding bound in
-    // compute_recurrence (src/wheeler.cpp). For
-    // C_{2,0} = M_{2,0} / M_{0,0} - mean^2, the absolute values sum to
-    // |M_{2,0} / M_{0,0}| + mean^2 = C_{2,0} + 2 mean^2, and likewise for
-    // C_{0,2} and C_{1,1}.
+    // covariance matrix lies within the rounding bound of its evaluation, with
+    // the multiplier of Wheeler's rounding bound in compute_recurrence
+    // (src/wheeler.cpp). C_{2,0} = M_{2,0} / M_{0,0} - mean_u^2 rounds by at
+    // most a multiple of epsilon times its absolute-value evaluation,
+    // |M_{2,0} / M_{0,0}| + mean_u^2 = C_{2,0} + 2 mean_u^2, and likewise
+    // C_{0,2} and C_{1,1}. In each product of the determinant, the rounding of
+    // one factor is multiplied by the magnitude of the other, so the bound is
+    // C_{0,2} (C_{2,0} + 2 mean_u^2) + C_{2,0} (C_{0,2} + 2 mean_v^2)
+    // + 2 |C_{1,1}| (|M_{1,1} / M_{0,0}| + |mean_u mean_v|). A product of the
+    // absolute-value evaluations of both factors would grow with the fourth
+    // power of the distance of the means from zero, and far from zero it
+    // would treat strongly but not perfectly correlated coordinates as
+    // perfectly correlated.
     constexpr double roundoff_multiplier = 100.0;
     const ThreeNodeStatistics& first = first_level.statistics;
     const ThreeNodeStatistics& marginal = second.statistics;
@@ -739,7 +746,8 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
     const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
     const double cross_bound = std::abs(cross_moment / zeroth) + std::abs(first.mean * marginal.mean);
     const bool perfectly_correlated =
-        determinant <= roundoff_multiplier * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound));
+        determinant <= roundoff_multiplier * std::numeric_limits<double>::epsilon() *
+                           ((marginal.variance * first_bound) + (first.variance * second_bound) + (2.0 * std::abs(covariance) * cross_bound));
 
     // The rule of the second coordinate has a variance of exactly zero when it
     // has one node, sigma(1, 1) <= tau_1 on its moments, and a positive one

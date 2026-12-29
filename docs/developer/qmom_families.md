@@ -794,8 +794,10 @@ Three cases are degenerate (2018, section 4.3.1):
   conditional mean below. It is recognized when the determinant
   $D=C_{2,0}C_{0,2}-C_{1,1}^2$ lies within the rounding bound of its
   evaluation, $100\,\epsilon$ times
-  $(C_{2,0}+2\mu_1^2)(C_{0,2}+2\mu_2^2)+(|M_{1,1}/M_{0,0}|+|\mu_1\mu_2|)^2$,
-  with the multiplier of Wheeler's rounding bound.
+  $C_{0,2}(C_{2,0}+2\mu_1^2)+C_{2,0}(C_{0,2}+2\mu_2^2)+2|C_{1,1}|(|M_{1,1}/M_{0,0}|+|\mu_1\mu_2|)$,
+  with the multiplier of Wheeler's rounding bound. In each product of $D$, the
+  rounding of one factor, bounded by its absolute-value evaluation, is
+  multiplied by the magnitude of the other.
 
 Otherwise, the conditional mean is linear in the first coordinate (2018,
 eq. 39):

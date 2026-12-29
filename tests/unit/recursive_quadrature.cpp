@@ -3577,6 +3577,22 @@ void test_chyqmom_perfect_correlation_gives_zero_conditional_variances()
     assert(!line.result.limited && !line.result.projected && !line.result.on_boundary);
 }
 
+void test_chyqmom_strong_correlation_far_from_zero_takes_the_general_case()
+{
+    // Points displaced by multiples of 2^-7 from the line v = 1/4 + u, with u
+    // near 1024, have 1 - rho^2 = 4.3e-4, far above the rounding of the
+    // covariance determinant. They take the general case rather than the line
+    // of a perfect correlation, whose children all have zero variance. The
+    // limiter of the general case sets the variance of at most one child to
+    // zero.
+    const ChyqmomChildren children = chyqmom_children(
+        chyqmom_points_near_a_line({0.125, 0.25, 0.125, 0.375, 0.125}, {1023.0, 1024.0, 1024.5, 1025.0, 1026.0}, 0.25, 1.0, {-2, 3, 4, -1, 3}, 7));
+    assert(children.result.status == qmomkit::QuadratureStatus::success);
+    assert(children.first_level.quadrature.weights.size() == 3 && children.result.children.size() == 3);
+    const auto positive_variance = [](const qmomkit::internal::ThreeNodeStatistics& child) { return child.variance > 0.0; };
+    assert(std::count_if(children.result.children.begin(), children.result.children.end(), positive_variance) >= 2);
+}
+
 void test_chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection()
 {
     // Lowering M_{0,4} by 2 sigma(2, 2) puts the second coordinate below the
@@ -3681,7 +3697,8 @@ qmomkit::internal::ChyqmomChildStatistics chyqmom_children_through_statistics(co
     const double second_bound = marginal.variance + (2.0 * marginal.mean * marginal.mean);
     const double cross_bound = std::abs(moments.cross / zeroth) + std::abs(first.mean * marginal.mean);
     const bool perfectly_correlated =
-        determinant <= 100.0 * std::numeric_limits<double>::epsilon() * ((first_bound * second_bound) + (cross_bound * cross_bound));
+        determinant <= 100.0 * std::numeric_limits<double>::epsilon() *
+                           ((marginal.variance * first_bound) + (first.variance * second_bound) + (2.0 * std::abs(covariance) * cross_bound));
     return qmomkit::internal::compute_chyqmom_child_statistics(first_level, zeroth, marginal, second.quadrature.weights.size() == 2, covariance,
                                                                determinant, perfectly_correlated);
 }
@@ -4447,6 +4464,7 @@ int main(const int argc, char** argv)
             {"chyqmom_constant_second_coordinate_gives_its_mean_at_every_node", test_chyqmom_constant_second_coordinate_gives_its_mean_at_every_node},
             {"chyqmom_first_level_of_one_node_gives_the_second_marginal", test_chyqmom_first_level_of_one_node_gives_the_second_marginal},
             {"chyqmom_perfect_correlation_gives_zero_conditional_variances", test_chyqmom_perfect_correlation_gives_zero_conditional_variances},
+            {"chyqmom_strong_correlation_far_from_zero_takes_the_general_case", test_chyqmom_strong_correlation_far_from_zero_takes_the_general_case},
             {"chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection",
              test_chyqmom_second_coordinate_below_the_boundary_takes_the_classical_selection},
             {"chyqmom_child_statistics_report_failures_of_the_second_coordinate",

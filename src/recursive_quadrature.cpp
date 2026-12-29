@@ -784,38 +784,79 @@ ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& fir
     // partial covariance C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, which
     // needs no square roots, with the covariances computed as in the 2D child
     // statistics. With a first level of one node, u has no covariance with v
-    // or w.
+    // or w. numerator_bound over-estimates the rounding of the numerator from
+    // absolute values, as the 2D child statistics bound the rounding of their
+    // determinant. A covariance such as C_{0,1,1} = M_{0,1,1} / M_{0,0,0} -
+    // mean_v mean_w rounds by at most a multiple of epsilon times
+    // |M_{0,1,1} / M_{0,0,0}| + |mean_v mean_w|, and C_{2,0,0} by a multiple
+    // of epsilon times C_{2,0,0} + 2 mean_u^2. The rounding of the last term,
+    // C_{1,1,0} C_{1,0,1} / C_{2,0,0}, is that of each of its three factors
+    // times the magnitude of the other two. A product of the absolute-value
+    // bounds of two factors would grow with the fourth power of the distance
+    // of the means from zero and swamp the bound far from zero.
     const ThreeNodeStatistics& first = first_level.statistics;
     const std::vector<double>& weights = first_level.quadrature.weights;
     const double zeroth = second_moments[0];
     const double second_mean = result.second.marginal.mean;
     const double third_mean = result.third.marginal.mean;
     double numerator = (pair_cross_moment / zeroth) - (second_mean * third_mean);
+    double numerator_bound = std::abs(pair_cross_moment / zeroth) + std::abs(second_mean * third_mean);
     if (weights.size() > 1)
     {
         const double second_covariance = (second_cross_moment / zeroth) - (first.mean * second_mean);
         const double third_covariance = (third_cross_moment / zeroth) - (first.mean * third_mean);
         numerator -= (second_covariance * third_covariance) / first.variance;
+        const double second_cross_bound = std::abs(second_cross_moment / zeroth) + std::abs(first.mean * second_mean);
+        const double third_cross_bound = std::abs(third_cross_moment / zeroth) + std::abs(first.mean * third_mean);
+        const double first_bound = first.variance + (2.0 * first.mean * first.mean);
+        numerator_bound +=
+            (((second_cross_bound * std::abs(third_covariance)) + (std::abs(second_covariance) * third_cross_bound)) / first.variance) +
+            (std::abs(second_covariance * third_covariance) * first_bound / (first.variance * first.variance));
     }
 
     // The denominator is zero when the product of the two conditional
     // variances is zero at every node. The degenerate cases and the limiter of
     // the 2D child statistics set a zero variance exactly, so that a test for
     // exactly zero finds them, and the correlation then stays 0, as Appendix
-    // A.2 sets it for conditional variances close to zero. A quotient beyond
-    // +1 or -1 gives kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the
-    // correlation +1 or -1 exactly.
+    // A.2 sets it for conditional variances close to zero. A positive
+    // denominator therefore comes with positive marginal variances of v and
+    // w, by which the bound below divides.
     double denominator = 0.0;
     for (std::size_t node = 0; node < weights.size(); ++node)
     {
         const double weight = weights[node] / zeroth;
         denominator += weight * std::sqrt(result.second.children[node].variance * result.third.children[node].variance);
     }
+
+    // On a plane w = c_0 + c_2 v, the conditional variances of w are c_2^2
+    // times those of v, and the quotient of eq. 30 is +1 or -1 in exact
+    // arithmetic. Its computed value can lie a few epsilon on either side, and
+    // below one the middle level would take its general case with 1 - rho^2
+    // of the order of epsilon. A quotient within the rounding bound of +1 or
+    // -1 is therefore set to +1 or -1 exactly, which changes no moment beyond
+    // rounding, and correlation_limited stays false. The bound adds the
+    // rounding of the numerator and that of the denominator through the
+    // variances of v and w, which scale the denominator. Each is bounded from
+    // absolute values with the multiplier of the 2D child statistics. The bound
+    // leaves out the rounding that the determinants of the pairs (u, v) and
+    // (u, w) pass to the denominator. That rounding grows without limit where
+    // u and v lie close to a line, and a bound that included it would set +1
+    // or -1 there also for a w unrelated to v, which would change M_{0,0,3}
+    // and M_{0,0,4}. A quotient beyond +1 or -1 by more than the bound gives
+    // kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the correlation +1
+    // or -1 exactly.
     if (denominator > 0.0)
     {
-        const double quotient = numerator / denominator;
-        result.correlation_limited = std::abs(quotient) > 1.0;
-        result.correlation = result.correlation_limited ? std::copysign(1.0, quotient) : quotient;
+        constexpr double roundoff_multiplier = 100.0;
+        const double second_variance = result.second.marginal.variance;
+        const double third_variance = result.third.marginal.variance;
+        const double second_relative_bound = (second_variance + (2.0 * second_mean * second_mean)) / second_variance;
+        const double third_relative_bound = (third_variance + (2.0 * third_mean * third_mean)) / third_variance;
+        const double bound = roundoff_multiplier * std::numeric_limits<double>::epsilon() *
+                             (numerator_bound + (denominator * (second_relative_bound + third_relative_bound)));
+        const double excess = std::abs(numerator) - denominator;
+        result.correlation_limited = excess > bound;
+        result.correlation = excess >= -bound ? std::copysign(1.0, numerator) : numerator / denominator;
     }
     return result;
 }

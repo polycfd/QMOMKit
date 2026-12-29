@@ -3909,6 +3909,18 @@ ChyqmomPoints3D chyqmom_3d_points_on_a_falling_plane()
     return {{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {3.375, 2.5, 1.25, 7.375}};
 }
 
+ChyqmomPoints3D chyqmom_3d_points_on_a_rising_plane_of_v()
+{
+    // The points of chyqmom_points_without_branch with w = 1/4 + 2 v.
+    return {{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {-3.25, -1.75, -0.25, -5.75}};
+}
+
+ChyqmomPoints3D chyqmom_3d_points_on_a_falling_plane_of_v()
+{
+    // The points of chyqmom_points_with_limiter with w = 1/4 - 2 v.
+    return {{0.125, 0.5, 0.125, 0.25}, {0.75, -2.5, -1.5, 3.0}, {-0.75, 1.5, 2.75, -2.0}, {1.75, -2.75, -5.25, 4.25}};
+}
+
 // The statistics of the first level of a 3D block from the moments of the
 // points, with the rule of u from compute_three_node_hyqmom.
 struct ChyqmomPairChildren
@@ -4039,6 +4051,24 @@ void test_chyqmom_pair_correlation_beyond_one_is_set_to_one()
         assert(result.second.status == qmomkit::QuadratureStatus::success && result.third.status == qmomkit::QuadratureStatus::success);
         assert(!result.second.limited && !result.third.limited && !result.second.projected && !result.third.projected);
         assert(result.correlation == sign && result.correlation_limited);
+    }
+}
+
+void test_chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one()
+{
+    // On a plane w = c_0 + c_2 v, the conditional variances of w are c_2^2
+    // times those of v at every node of u, so that the quotient of eq. 30 is
+    // +1 or -1 in exact arithmetic and its computed value lies a few epsilon
+    // above or below. The planes w = 1/4 + 2 v and w = 1/4 - 2 v, the second
+    // through points where the limiter zeroes a conditional variance of v and
+    // of w, give the correlations +1 and -1 exactly, and correlation_limited
+    // stays false.
+    for (const auto& [points, sign] : std::vector<std::pair<ChyqmomPoints3D, double>>{{chyqmom_3d_points_on_a_rising_plane_of_v(), 1.0},
+                                                                                      {chyqmom_3d_points_on_a_falling_plane_of_v(), -1.0}})
+    {
+        const qmomkit::internal::ChyqmomPairStatistics result = chyqmom_pair_children(points).result;
+        assert(result.second.status == qmomkit::QuadratureStatus::success && result.third.status == qmomkit::QuadratureStatus::success);
+        assert(result.correlation == sign && !result.correlation_limited);
     }
 }
 
@@ -4486,6 +4516,7 @@ int main(const int argc, char** argv)
              test_chyqmom_pair_correlation_of_a_first_level_of_one_node_is_that_of_v_and_w},
             {"chyqmom_pair_correlation_is_zero_for_a_zero_denominator", test_chyqmom_pair_correlation_is_zero_for_a_zero_denominator},
             {"chyqmom_pair_correlation_beyond_one_is_set_to_one", test_chyqmom_pair_correlation_beyond_one_is_set_to_one},
+            {"chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one", test_chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one},
             {"chyqmom_pair_statistics_report_failures_in_order", test_chyqmom_pair_statistics_report_failures_in_order},
             {"chyqmom_pair_statistics_are_exact_under_power_of_two_scaling", test_chyqmom_pair_statistics_are_exact_under_power_of_two_scaling},
             {"chyqmom_block_composes_the_three_node_rules", test_chyqmom_block_composes_the_three_node_rules},

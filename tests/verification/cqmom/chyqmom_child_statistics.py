@@ -14,8 +14,8 @@ rounded to double once:
 - seeded mixtures of two Gaussians, with the flatness of Fox, Laurent & Vie
   (2018, eq. 47) as printed, for inputs that take neither the limiter nor the
   projection;
-- exactly degenerate weighted points over offsets, units and M_{0,0}, and a
-  near-perfect correlation.
+- exactly degenerate weighted points over offsets, units and M_{0,0}, and
+  near-perfect correlations, one of them far from zero.
 Asserts that the rounding of the covariance determinant, as the child
 statistics evaluate it from the recurrence of Wheeler's algorithm, stays
 within its bound over random clouds, and prints the margin. Writes
@@ -254,17 +254,20 @@ def degenerate_lines():
 def near_perfect_lines():
     # v = 2 u + delta z, with z orthogonal to 1 and to u, so that
     # 1 - rho^2 = delta^2 var(z) / (4 var(u) + delta^2 var(z)), and delta chosen
-    # so that 1 - rho^2 = 1e-8.
+    # so that 1 - rho^2 = 1e-8, and so that 1 - rho^2 = 1e-4 with u and v moved
+    # by 1000, far from zero.
     u = [F(k, 4) for k in (-5, -3, -1, 1, 3, 5)]
     z = [F(1), F(-1), F(0), F(0), F(-1), F(1)]
     var_u = sum(x * x for x in u) / 6 - (sum(u) / 6) ** 2
     var_z = sum(x * x for x in z) / 6 - (sum(z) / 6) ** 2
-    gap = F(1, 10**8)
-    delta = F(float(mp.sqrt(to_mp(gap / (1 - gap) * 4 * var_u / var_z))))
-    raw = points_raw([F(1)] * 6, u, [2 * x + delta * y for x, y in zip(u, z)])
-    exact_gap = 1 - central_moments(raw)(1, 1) ** 2 / (central_moments(raw)(2, 0) * central_moments(raw)(0, 2))
-    assert abs(exact_gap - gap) < gap / 1000
-    return [f"const BlockMoments near_perfect_correlation{{{moment_initializer(block_moments(raw))}}};"]
+    lines = []
+    for name, gap, offset in (("near_perfect_correlation", F(1, 10**8), 0), ("near_perfect_correlation_far_from_zero", F(1, 10**4), 1000)):
+        delta = F(float(mp.sqrt(to_mp(gap / (1 - gap) * 4 * var_u / var_z))))
+        raw = points_raw([F(1)] * 6, [x + offset for x in u], [2 * x + delta * y + offset for x, y in zip(u, z)])
+        exact_gap = 1 - central_moments(raw)(1, 1) ** 2 / (central_moments(raw)(2, 0) * central_moments(raw)(0, 2))
+        assert abs(exact_gap - gap) < gap / 1000
+        lines.append(f"const BlockMoments {name}{{{moment_initializer(block_moments(raw))}}};")
+    return lines
 
 
 # --- The determinant bound -----------------------------------------------------
@@ -297,7 +300,8 @@ def determinant_margin(clouds):
         var_v = (m[(0, 2)] - mean_v * m[(0, 1)]) / m[(0, 0)]
         cov = m[(1, 1)] / m[(0, 0)] - mean_u * mean_v
         det = var_u * var_v - cov * cov
-        bound = 100 * EPS * ((var_u + 2 * mean_u * mean_u) * (var_v + 2 * mean_v * mean_v) + (abs(m[(1, 1)] / m[(0, 0)]) + abs(mean_u * mean_v)) ** 2)
+        bound = 100 * EPS * (var_v * (var_u + 2 * mean_u * mean_u) + var_u * (var_v + 2 * mean_v * mean_v)
+                             + 2 * abs(cov) * (abs(m[(1, 1)] / m[(0, 0)]) + abs(mean_u * mean_v)))
         worst = max(worst, abs(det - float(det_exact)) / bound)
     return worst
 

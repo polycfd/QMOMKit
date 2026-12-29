@@ -259,9 +259,11 @@ arithmetic and rounds it to double once.
   values of $u$, crossing jets and points on a line, at offsets from 0 to 1000
   standard deviations, in units from $10^{-6}$ to $10^{6}$ and with $M_{0,0}$
   from $10^{-20}$ to $10^{20}$, must give the degenerate children, and a
-  near-perfect correlation, $1 - \varrho^2 = 10^{-8}$, the general case. The
-  script asserts that the rounding of the covariance determinant stays within
-  the bound that decides a perfect correlation, with the largest ratio 0.014.
+  near-perfect correlation, $1 - \varrho^2 = 10^{-8}$, and
+  $1 - \varrho^2 = 10^{-4}$ with $u$ and $v$ moved by 1000, the general case.
+  The script asserts that the rounding of the covariance determinant stays
+  within the bound that decides a perfect correlation, with the largest ratio
+  0.009.
 - `order_inside_the_block_keeps_the_ten_moments`: the seeded inputs with $u$
   and $v$ exchanged. Both orders must reproduce the ten moments where neither
   projects, and their cross moments must differ.

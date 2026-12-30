@@ -1590,9 +1590,10 @@ void test_three_node_hyqmom_is_exact_under_power_of_two_scaling()
     // A power-of-two unit scales the moments exactly. The recurrence, its
     // rounding test and the eigensolve then scale exactly as well, so the nodes
     // scale exactly and the weights stay the same. A coordinate scale scaled
-    // with the coordinate keeps this. At the scale 2^13, the floor m_0 s^4 of
-    // the rounding test lies above sigma(2, 2) of every set, so that the floor
-    // decides the two-node rule.
+    // with the coordinate keeps this. At the scale 2^13, the rounding bound of
+    // sigma(2, 2), 100 eps m_0 s^4 = 100 for these sets of total weight one,
+    // lies above sigma(2, 2) of every set, so that the floor decides the
+    // two-node rule.
     for (const auto& [points, weights] : skewed_point_sets())
     {
         for (const double scale : {0.0, 8192.0})
@@ -1648,8 +1649,8 @@ void test_three_node_hyqmom_at_a_coordinate_scale_gives_one_node_for_a_constant(
     // One point at 3 has zero variance. Raising m_2 by 4 eps s^2 and m_4 by
     // 4 eps s^4, with s = 64, disturbs the moments as a solve leaves them. As
     // data, the disturbances lie above the rounding bound of these moments, so
-    // the rule takes three nodes, two of them 62 away from the point with
-    // weights of 4e-16. At the scale s, the rounding bound of sigma(1, 1) grows
+    // the rule takes three nodes, two of them near -65 and 62 with weights of
+    // 4e-16. At the scale s, the rounding bound of sigma(1, 1) grows
     // to 100 eps m_0 s^2, which lies above the disturbed variance, and adaptive
     // mode returns one node at the point, with variance zero.
     constexpr double epsilon = std::numeric_limits<double>::epsilon();

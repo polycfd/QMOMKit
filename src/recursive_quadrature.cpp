@@ -829,12 +829,18 @@ ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& fir
     }
 
     // On a plane w = c_0 + c_2 v, the conditional variances of w are c_2^2
-    // times those of v, and the quotient of eq. 30 is +1 or -1 in exact
-    // arithmetic. Its computed value can lie a few epsilon on either side, and
-    // below one the middle level would take its general case with 1 - rho^2
-    // of the order of epsilon. A quotient within the rounding bound of +1 or
-    // -1 is therefore set to +1 or -1 exactly, which changes no moment beyond
-    // rounding, and correlation_limited stays false. The bound adds the
+    // times those of v, and the quotient of Patel, Desjardins & Fox (2019,
+    // eq. 30) is +1 or -1 in exact arithmetic. Its computed value can lie a few
+    // epsilon on either side, and below one the middle level would take its
+    // general case with 1 - rho^2 of the order of epsilon. A quotient within
+    // the rounding bound of +1 or -1 is therefore set to +1 or -1 exactly, and
+    // correlation_limited stays false. On such a plane, the line that the
+    // middle level then takes changes no moment beyond rounding. For points
+    // within the bound of such a plane without lying on it, the line changes
+    // the third and fourth moments of w by a relative amount of the order of
+    // the square root of the bound divided by the denominator. That is about
+    // as much as the projection of the general case would change them, but
+    // without a flag. The bound adds the
     // rounding of the numerator and that of the denominator through the
     // variances of v and w, which scale the denominator. Each is bounded from
     // absolute values with the multiplier of the 2D child statistics. The bound
@@ -1036,8 +1042,8 @@ using internal::BranchMomentSlice;
 using internal::DenseMatrix;
 using internal::LinearSolveResult;
 
-// What a branch of a later chyqmom level receives from its parent instead of a
-// moment slice: the statistics of its own coordinate, from which
+// A branch of a later chyqmom level receives from its parent, instead of a
+// moment slice, the statistics of its own coordinate, from which
 // three_node_hyqmom_from_statistics builds its rule, and whether they lie on
 // eta = 1 + q^2. A branch of the second of three chyqmom levels also receives
 // the statistics of the next coordinate at its parent's node, whether they lie
@@ -2354,9 +2360,9 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             std::size_t requested_base_node_count = 0;
             std::size_t generalized_base_node_count = 0;
             std::vector<double> classical_abscissas;
-            // Set where a chyqmom level computes the statistics of its
-            // children: the three-node HyQMOM rule of its coordinate with the
-            // statistics it rests on, from which those statistics start.
+            // Where a chyqmom level computes the statistics of its children,
+            // block_rule holds the three-node HyQMOM rule of its coordinate with
+            // the statistics it rests on, from which those statistics start.
             internal::ThreeNodeHyqmom block_rule;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
             if (block_level)
@@ -2507,9 +2513,10 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
             ConditionalSliceResult conditional_slices;
             internal::ChyqmomChildStatistics block_children;
-            // Set where the first of three chyqmom levels computes the
-            // statistics of its children: the statistics of the third
-            // coordinate and the conditional correlation.
+            // Where the first of three chyqmom levels computes the statistics
+            // of its children, third_children and correlation hold the
+            // statistics of the third coordinate and the conditional
+            // correlation.
             internal::ChyqmomChildStatistics third_children;
             double correlation = 0.0;
             if (block_parent && first_block_level)
@@ -2590,13 +2597,14 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             {
                 // The second of three chyqmom levels computes the statistics of
                 // the third coordinate at its nodes from the statistics that its
-                // parent passed, as the 2D child statistics of the second and
-                // the third coordinate with the conditional correlation rho
-                // (Patel, Desjardins & Fox 2019, Appendix A.3): the covariance
-                // rho (C_{2,0|a} C_{0,2|a})^(1/2) and the determinant
-                // C_{2,0|a} C_{0,2|a} (1 - rho) (1 + rho), which is exactly zero
-                // where |rho| = 1, the perfect correlation. The rule from
-                // statistics has weights that sum to one.
+                // parent passed. They are the 2D child statistics of the second
+                // and the third coordinate with the conditional correlation rho
+                // (Patel, Desjardins & Fox 2019, Appendix A.3), computed from the
+                // covariance rho (C_{2,0|a} C_{0,2|a})^(1/2) and the determinant
+                // C_{2,0|a} C_{0,2|a} (1 - rho) (1 + rho). The determinant is
+                // exactly zero where |rho| = 1, which the call treats as a
+                // perfect correlation. The rule from statistics has weights that
+                // sum to one.
                 const internal::ThreeNodeStatistics& third = branch.block_child.next_statistics;
                 const double rho = branch.block_child.correlation;
                 const double variance_product = block_rule.statistics.variance * third.variance;

@@ -3995,6 +3995,18 @@ ChyqmomPoints3D chyqmom_3d_points_with_v_on_a_line()
     return {{0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {-3.0, -2.75, -2.5, -3.0, -3.0}};
 }
 
+ChyqmomPoints3D chyqmom_3d_points_with_constant_w()
+{
+    // The points of chyqmom_points_without_branch with w = -5/2.
+    return {{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {-2.5, -2.5, -2.5, -2.5}};
+}
+
+ChyqmomPoints3D chyqmom_3d_points_on_a_line()
+{
+    // v = 2 u + 1/4 and w = 1/2 - u.
+    return {{0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {1.5, 0.5, 0.0, -0.5, -1.5}};
+}
+
 ChyqmomPoints3D chyqmom_3d_points_on_a_rising_plane()
 {
     // The points of chyqmom_points_without_branch with w = 1/4 - u/2 + 2 v.
@@ -4155,18 +4167,25 @@ void test_chyqmom_pair_correlation_beyond_one_is_set_to_one()
 void test_chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one()
 {
     // On a plane w = c_0 + c_2 v, the conditional variances of w are c_2^2
-    // times those of v at every node of u, so that the quotient of eq. 30 is
-    // +1 or -1 in exact arithmetic and its computed value lies a few epsilon
-    // above or below. The planes w = 1/4 + 2 v and w = 1/4 - 2 v, the second
-    // through points where the limiter zeroes a conditional variance of v and
-    // of w, give the correlations +1 and -1 exactly, and correlation_limited
-    // stays false.
-    for (const auto& [points, sign] : std::vector<std::pair<ChyqmomPoints3D, double>>{{chyqmom_3d_points_on_a_rising_plane_of_v(), 1.0},
-                                                                                      {chyqmom_3d_points_on_a_falling_plane_of_v(), -1.0}})
+    // times those of v at every node of u, so that the quotient of Patel,
+    // Desjardins & Fox (2019, eq. 30) is +1 or -1 in exact arithmetic and its
+    // computed value lies a few epsilon above or below. The planes
+    // w = 1/4 + 2 v and w = 1/4 - 2 v, the second through points where the
+    // limiter zeroes a conditional variance of v and of w, give the
+    // correlations +1 and -1 exactly, and correlation_limited stays false.
+    struct PlaneCase
     {
-        const qmomkit::internal::ChyqmomPairStatistics result = chyqmom_pair_children(points).result;
+        ChyqmomPoints3D points;
+        double sign = 0.0;
+        bool limited = false;
+    };
+    for (const PlaneCase& plane :
+         {PlaneCase{chyqmom_3d_points_on_a_rising_plane_of_v(), 1.0, false}, PlaneCase{chyqmom_3d_points_on_a_falling_plane_of_v(), -1.0, true}})
+    {
+        const qmomkit::internal::ChyqmomPairStatistics result = chyqmom_pair_children(plane.points).result;
         assert(result.second.status == qmomkit::QuadratureStatus::success && result.third.status == qmomkit::QuadratureStatus::success);
-        assert(result.correlation == sign && !result.correlation_limited);
+        assert(result.second.limited == plane.limited && result.third.limited == plane.limited);
+        assert(result.correlation == plane.sign && !result.correlation_limited);
     }
 }
 
@@ -4660,9 +4679,8 @@ void test_chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes()
     const std::vector<DegenerateCase> cases{
         {chyqmom_3d_points_with_constant_u(), {0}},
         {chyqmom_3d_points_with_constant_v(), {1}},
-        {{{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {-2.5, -2.5, -2.5, -2.5}}, {2}},
-        // v = 2 u + 1/4 and w = 1/2 - u.
-        {{{0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {1.5, 0.5, 0.0, -0.5, -1.5}}, {1, 2}},
+        {chyqmom_3d_points_with_constant_w(), {2}},
+        {chyqmom_3d_points_on_a_line(), {1, 2}},
     };
     const std::vector<std::size_t> order{0, 1, 2};
     for (const DegenerateCase& degenerate : cases)
@@ -4722,9 +4740,7 @@ void test_chyqmom_three_coordinates_ignore_previous_active_counts()
     // node each do not limit those of a later reconstruction, which hold three
     // nodes each, as without active counts.
     const std::vector<std::size_t> order{0, 1, 2};
-    const ChyqmomPoints3D line{
-        {0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {1.5, 0.5, 0.0, -0.5, -1.5}};
-    const qmomkit::internal::RecursiveQuadratureResult reduced = reconstruct_chyqmom_3d(chyqmom_3d_tensor(line), order);
+    const qmomkit::internal::RecursiveQuadratureResult reduced = reconstruct_chyqmom_3d(chyqmom_3d_tensor(chyqmom_3d_points_on_a_line()), order);
     assert(reduced.ok() && reduced.quadrature.weights().size() == 3);
     const std::vector<double> tensor = chyqmom_3d_tensor(chyqmom_3d_branch_cases().front().points);
     const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order, reduced.active_branch_counts);
@@ -4808,12 +4824,15 @@ void test_chyqmom_three_coordinates_correlation_flag_marks_a_correlation_beyond_
     // Desjardins & Fox 2019) exceeds one in magnitude by more than its rounding
     // bound in every conditioning order, and the record of the first coordinate
     // carries chyqmom_correlation_limited. The points of the other branches,
-    // and the plane w = 1/4 + 2 v, whose quotient lies within its rounding
-    // bound of one, do not set it. No record other than that of the first
+    // the plane w = 1/4 + 2 v, whose quotient lies within its rounding bound of
+    // one, and the degenerate inputs, a constant u, v or w and points on a
+    // line, do not set it. No record other than that of the first
     // coordinate carries any of the three flags that only three chyqmom
     // coordinates set.
-    std::vector<std::pair<ChyqmomPoints3D, bool>> inputs{{chyqmom_3d_points_on_a_rising_plane(), true},
-                                                         {chyqmom_3d_points_on_a_rising_plane_of_v(), false}};
+    std::vector<std::pair<ChyqmomPoints3D, bool>> inputs{
+        {chyqmom_3d_points_on_a_rising_plane(), true}, {chyqmom_3d_points_on_a_rising_plane_of_v(), false},
+        {chyqmom_3d_points_with_constant_u(), false},  {chyqmom_3d_points_with_constant_v(), false},
+        {chyqmom_3d_points_with_constant_w(), false},  {chyqmom_3d_points_on_a_line(), false}};
     const std::vector<Chyqmom3DBranchCase> branch_cases = chyqmom_3d_branch_cases();
     // The last of the branch cases is the plane w = 1/4 - u/2 + 2 v.
     for (std::size_t index = 0; index + 1 < branch_cases.size(); ++index)

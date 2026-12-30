@@ -380,10 +380,11 @@ def random_planes_of_v(count):
     # Weighted points with binary-fraction weights and coordinates on random
     # planes w = c_0 + c_2 v, each at an offset, unit and M_{0,0,0} of the
     # degenerate inputs. u and v are neither constant nor on a line, so that
-    # the quotient of eq. 30 is exactly +1 or -1. Every second plane has the
-    # offset on v alone and w = c_2 (v - mean_v), of mean zero. The rounding of
-    # the denominator of eq. 30 through the variance of v, which the offset
-    # carries, then exceeds that of its numerator.
+    # the quotient of Patel, Desjardins & Fox (2019, eq. 30) is exactly +1 or
+    # -1. Every second plane has the offset on v alone and w = c_2 (v - mean_v),
+    # of mean zero. The rounding of the denominator of eq. 30 through the
+    # variance of v, which the offset carries, then exceeds that of its
+    # numerator.
     generator = random.Random(20261229)
     for index in range(count):
         while True:
@@ -406,8 +407,9 @@ def random_planes_of_v(count):
 
 
 def degenerate_lines():
-    # The quotient of eq. 30 on the plane with c_1 nonzero exceeds one by far
-    # more than the offsets and units can change it.
+    # The quotient of Patel, Desjardins & Fox (2019, eq. 30) on the plane with
+    # c_1 nonzero exceeds one by far more than the offsets and units can change
+    # it.
     margins = []
     _, flags, _, _ = papers_form(points_raw(*SHAPES["points_on_a_plane"]), margins)
     assert flags[4] and margins[4] > 1e-3, (flags, margins[4])
@@ -426,8 +428,9 @@ def degenerate_lines():
 
 def near_plane_lines():
     # w = 1/4 - 2 v + delta W on the points of the plane shapes. The quotient
-    # of eq. 30 falls below one in magnitude as delta^2, and delta, rounded to
-    # double, is chosen so that it lies 1e-8 below one.
+    # of Patel, Desjardins & Fox (2019, eq. 30) falls below one in magnitude as
+    # delta^2, and delta, rounded to double, is chosen so that it lies 1e-8
+    # below one.
     target = mp.mpf("1e-8")
 
     def near_plane(delta):

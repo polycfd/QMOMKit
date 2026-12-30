@@ -403,8 +403,9 @@ struct RecursiveQuadratureBranchDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
-    // The flags of CHyQMOM, on the record of the chyqmom level that computed
-    // the statistics they describe, as CqmomDiagnostics documents them.
+    // The flags of CHyQMOM are set on the record of the chyqmom level that
+    // computed the statistics they describe, as CqmomDiagnostics documents
+    // them.
     bool chyqmom_limited = false;
     bool chyqmom_projected = false;
     bool chyqmom_third_limited = false;

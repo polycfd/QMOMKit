@@ -38,8 +38,8 @@ and this project adheres to
 - `CqmomDiagnostics` has the new last members `chyqmom_limited`,
   `chyqmom_projected`, `chyqmom_third_limited`, `chyqmom_third_projected` and
   `chyqmom_correlation_limited`. Code that unpacks the struct with a structured
-  binding must add names for them. `QmomFamily` has the new value `chyqmom`, which an
-  exhaustive `switch` over it without a `default` must handle.
+  binding must add names for them. `QmomFamily` has the new value `chyqmom`,
+  which an exhaustive `switch` over it without a `default` must handle.
 
 ## [1.3.0] - 2026-12-22
 

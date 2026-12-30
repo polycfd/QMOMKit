@@ -497,8 +497,9 @@ void verify_degenerate_inputs_take_their_branch()
             break;
         case DegenerateShape::points_on_a_plane:
         case DegenerateShape::points_on_a_plane_of_v:
-            // A plane with c_1 nonzero gives a quotient of eq. 30 beyond one,
-            // and a plane with c_1 = 0 one within the rounding bound of one.
+            // A plane with c_1 nonzero gives a quotient of Patel, Desjardins &
+            // Fox (2019, eq. 30) beyond one, and a plane with c_1 = 0 one
+            // within the rounding bound of one.
             QMOMKIT_VERIFY_CHECK(std::abs(block.pair.correlation) == 1.0 &&
                                  block.pair.correlation_limited == (degenerate.shape == DegenerateShape::points_on_a_plane));
             for (const qmomkit::internal::ChyqmomChildStatistics& middle : block.middle)
@@ -513,8 +514,9 @@ void verify_degenerate_inputs_take_their_branch()
         }
     }
 
-    // A plane w = c_0 + c_2 v disturbed so that the quotient of eq. 30 lies
-    // 1e-8 below one in magnitude keeps its quotient as the correlation.
+    // A plane w = c_0 + c_2 v disturbed so that the quotient of Patel,
+    // Desjardins & Fox (2019, eq. 30) lies 1e-8 below one in magnitude keeps
+    // its quotient as the correlation.
     const Block near = compose_block(near_plane);
     QMOMKIT_VERIFY_CHECK(!near.pair.correlation_limited);
     QMOMKIT_VERIFY_NEAR(near.pair.correlation, near_plane_correlation, tolerance);

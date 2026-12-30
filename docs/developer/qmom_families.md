@@ -712,8 +712,7 @@ a conditional correlation, and at each node of the second coordinate, the
 third coordinate receives child statistics again (2019, section 4.1 and
 Appendix A; [Statistics of three coordinates](#statistics-of-three-coordinates)).
 The weighted points reproduce the ten or sixteen moments unless a projection
-of child statistics acts or a conditional correlation is set to $\pm1$ beyond
-its rounding bound. In this
+of child statistics acts or a conditional correlation is set to $\pm1$. In this
 section, the indices of a moment $M_{i,j}$ or $M_{i,j,k}$ and of a central
 moment are in conditioning order, $i$ for the first coordinate, $j$ for the
 second and $k$ for the third.
@@ -941,7 +940,13 @@ $\rho=\pm1$ there also for a third coordinate unrelated to the second, which
 would change $M_{0,0,3}$ and $M_{0,0,4}$.
 
 - Where $|N|$ differs from $D_\rho$ by at most the bound, $\rho=\pm1$
-  exactly, which changes no moment beyond rounding.
+  exactly, and `correlation_limited` stays false. On a plane on which the third
+  coordinate depends on the second alone, the line that the middle level then
+  takes changes no moment beyond rounding. For points within the bound of such
+  a plane without lying on it, the line changes $M_{0,0,3}$ and $M_{0,0,4}$ by
+  a relative amount of the order of the square root of the bound divided by
+  $D_\rho$. That is about as much as the projection of the general case of the
+  middle level would change them, but without a flag.
 - Where $|N|$ exceeds $D_\rho$ by more than the bound, $\rho=\pm1$ as well,
   which is the limiter of eq. 30 acting, and the result sets
   `correlation_limited`. The correlation of magnitude one then changes
@@ -984,7 +989,9 @@ The weighted points reproduce the sixteen moments unless a branch changes
 them. A projection of the statistics of the second coordinate changes
 $M_{0,3,0}$ and $M_{0,4,0}$, a projection of those of the third coordinate or
 of the middle level changes $M_{0,0,3}$ and $M_{0,0,4}$, and a correlation set
-to $\pm1$ beyond its rounding bound changes these and $M_{0,1,1}$. The limiters
+to $\pm1$ beyond its rounding bound changes these and $M_{0,1,1}$. A correlation
+set to $\pm1$ within the bound changes $M_{0,0,3}$ and $M_{0,0,4}$ by the amount
+stated above where the points do not lie exactly on a plane. The limiters
 change no moment.
 
 ### CHyQMOM in CQMOM
@@ -1050,11 +1057,11 @@ fewer nodes has their number.
 The conditioning order decides which coordinate takes the three-node rule of
 its moments and which the child statistics, in two orders for two coordinates
 and in six for three. For three coordinates, every order reproduces the
-sixteen moments where no projection acts and no correlation is set to $\pm1$
-beyond its rounding bound. For two coordinates, both orders reproduce the ten
-moments where neither projects, and they close the higher moments as follows,
-here with indices in phase-space order. $M_{2,1}$ and $M_{1,2}$ agree where the
-limiter acts in neither order, since both orders close them as
+sixteen moments where no projection acts and no correlation is set to $\pm1$.
+For two coordinates, both orders reproduce the ten moments where neither
+projects, and they close the higher moments as follows, here with indices in
+phase-space order. $M_{2,1}$ and $M_{1,2}$ agree where the limiter acts in
+neither order, since both orders close them as
 $C_{2,1}=C_{1,1}C_{3,0}/C_{2,0}$ and $C_{1,2}=C_{1,1}C_{0,3}/C_{0,2}$ (2018,
 sections 4.3.1 and 4.3.2). The moments of fourth order $M_{2,2}$, $M_{3,1}$ and
 $M_{1,3}$ close differently in the two orders (2018, section 4.4).

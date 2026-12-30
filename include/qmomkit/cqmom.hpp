@@ -147,7 +147,7 @@ struct CqmomDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
-    // The flags of CHyQMOM. `chyqmom_limited` and `chyqmom_projected` describe
+    // `chyqmom_limited` and `chyqmom_projected`, the flags of CHyQMOM, describe
     // the statistics that the branch of the record computed for the next
     // `chyqmom` coordinate in conditioning order. The record of the first
     // `chyqmom` coordinate carries them for the statistics of the second, and

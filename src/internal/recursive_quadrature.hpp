@@ -231,11 +231,15 @@ struct ChyqmomChildStatistics
  * second_on_boundary set when the rule of the second coordinate has two
  * nodes, whose statistics lie on eta = 1 + q^2.
  *
+ * The rule of the second coordinate takes second_scale, the coordinate scale
+ * of the second coordinate for conditional moments, which a solve produced.
+ * The default 0 is for moments that are data.
+ *
  * The caller guarantees a successful first_level, computed from moments with
  * the same M_{0,0} as second_moments, and finite moments.
  */
 [[nodiscard]] ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
-                                                                      double cross_moment, const WheelerOptions& options);
+                                                                      double cross_moment, const WheelerOptions& options, double second_scale = 0.0);
 
 /**
  * The child statistics of the first level of 3D CHyQMOM hold, for each node of
@@ -283,13 +287,18 @@ struct ChyqmomPairStatistics
  * with the multiplier 100, as the 2D child statistics bound the rounding of
  * their determinant.
  *
+ * The pair (u, v) takes second_scale and the pair (u, w) third_scale, the
+ * coordinate scales of v and of w for conditional moments, which a solve
+ * produced. The default 0 is for moments that are data.
+ *
  * The caller guarantees a successful first_level, computed from moments with
  * the same M_{0,0,0} as second_moments and third_moments, and finite moments.
  */
 [[nodiscard]] ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
                                                                     const MomentSet& third_moments, double second_cross_moment,
                                                                     double third_cross_moment, double pair_cross_moment,
-                                                                    const WheelerOptions& options);
+                                                                    const WheelerOptions& options, double second_scale = 0.0,
+                                                                    double third_scale = 0.0);
 
 /**
  * Stores multidimensional quadrature data for recursive CQMOM.

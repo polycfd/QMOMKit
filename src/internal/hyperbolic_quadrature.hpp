@@ -67,12 +67,15 @@ struct ThreeNodeHyqmom
  * moments beyond m_4 are not read. Adaptive mode returns the classical
  * quadrature for moments on or below the boundary, with rmin and eabs applied
  * to that quadrature only, and fixed mode requires three nodes, as in
- * compute_hyperbolic_quadrature(moments, 2, options). The statistics are those
- * of the returned quadrature. For three nodes they come from the recurrence:
- * the mean a_0, the variance b_1, q = (a_1 - a_0) / sqrt(b_1) and
- * eta = 1 + q^2 + b_2 / b_1.
+ * compute_hyperbolic_conditional_quadrature(moments, 2, options,
+ * coordinate_scale). coordinate_scale is the scale of the coordinate of
+ * conditional moments, which a solve produced, and enters the rounding test
+ * of the recurrence. The default 0 is for moments that are data. The
+ * statistics are those of the returned quadrature. For three nodes they come
+ * from the recurrence: the mean a_0, the variance b_1,
+ * q = (a_1 - a_0) / sqrt(b_1) and eta = 1 + q^2 + b_2 / b_1.
  */
-[[nodiscard]] ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options);
+[[nodiscard]] ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options, double coordinate_scale = 0.0);
 
 /**
  * The three-node HyQMOM rule of compute_three_node_hyqmom, built from the mean,

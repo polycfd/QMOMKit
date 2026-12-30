@@ -1589,20 +1589,118 @@ void test_three_node_hyqmom_is_exact_under_power_of_two_scaling()
 {
     // A power-of-two unit scales the moments exactly. The recurrence, its
     // rounding test and the eigensolve then scale exactly as well, so the nodes
-    // scale exactly and the weights stay the same.
+    // scale exactly and the weights stay the same. A coordinate scale scaled
+    // with the coordinate keeps this. At the scale 2^13, the rounding bound of
+    // sigma(2, 2), 100 eps m_0 s^4 = 100 for these sets of total weight one,
+    // lies above sigma(2, 2) of every set, so that the floor decides the
+    // two-node rule.
     for (const auto& [points, weights] : skewed_point_sets())
     {
-        const qmomkit::Quadrature1D reference = qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {}).quadrature;
-        for (const int exponent : {-20, 7})
+        for (const double scale : {0.0, 8192.0})
         {
-            std::vector<double> scaled(points.size());
-            std::transform(points.begin(), points.end(), scaled.begin(), [exponent](const double x) { return std::ldexp(x, exponent); });
-            const qmomkit::Quadrature1D result = qmomkit::internal::compute_three_node_hyqmom(moments_of(scaled, weights, 5), {}).quadrature;
-            assert(result.weights == reference.weights);
-            for (std::size_t i = 0; i < reference.abscissas.size(); ++i)
+            const qmomkit::Quadrature1D reference =
+                qmomkit::internal::compute_three_node_hyqmom(moments_of(points, weights, 5), {}, scale).quadrature;
+            assert(reference.weights.size() == (scale == 0.0 ? 3 : 2));
+            for (const int exponent : {-20, 7})
             {
-                assert(result.abscissas[i] == std::ldexp(reference.abscissas[i], exponent));
+                std::vector<double> scaled(points.size());
+                std::transform(points.begin(), points.end(), scaled.begin(), [exponent](const double x) { return std::ldexp(x, exponent); });
+                const qmomkit::Quadrature1D result =
+                    qmomkit::internal::compute_three_node_hyqmom(moments_of(scaled, weights, 5), {}, std::ldexp(scale, exponent)).quadrature;
+                assert(result.weights == reference.weights);
+                for (std::size_t i = 0; i < reference.abscissas.size(); ++i)
+                {
+                    assert(result.abscissas[i] == std::ldexp(reference.abscissas[i], exponent));
+                }
             }
+        }
+    }
+}
+
+void test_three_node_hyqmom_at_a_coordinate_scale_removes_a_node_made_of_rounding()
+{
+    // Two points at 1 and 2 with weights 1/4 and 3/4 put m_0, ..., m_4 on the
+    // boundary. Raising m_4 by 8 eps s^4, with s = 64, disturbs them as a solve
+    // leaves conditional moments of a coordinate of that scale. As data, the
+    // disturbance lies far above the rounding bound of these moments, so the
+    // moments lie in the interior and the rule takes a third node, at the mean
+    // 1.75 with a weight of 8.5e-7, which moves the other two by 1.6e-7. At the
+    // scale s, the rounding bound of sigma(2, 2) grows to 100 eps m_0 s^4,
+    // which lies above the disturbance, so the moments are on the boundary and
+    // adaptive mode returns the classical rule of the two points.
+    constexpr double epsilon = std::numeric_limits<double>::epsilon();
+    const double scale = 64.0;
+    std::vector<double> values = moments_of({1.0, 2.0}, {0.25, 0.75}, 5).values();
+    values[4] += 8.0 * epsilon * std::pow(scale, 4);
+    const qmomkit::MomentSet moments(values);
+
+    const qmomkit::Quadrature1D data = qmomkit::internal::compute_three_node_hyqmom(moments, {}).quadrature;
+    assert(data.ok() && data.weights.size() == 3);
+    assert(std::abs(data.abscissas[1] - 1.75) <= 1.0e-14 && data.weights[1] < 1.0e-6);
+
+    const qmomkit::Quadrature1D conditional = qmomkit::internal::compute_three_node_hyqmom(moments, {}, scale).quadrature;
+    assert(conditional.ok() && conditional.weights.size() == 2);
+    assert_identical(conditional, qmomkit::compute_quadrature(moments, 2, {}));
+    assert(std::abs(conditional.abscissas[0] - 1.0) <= 1.0e-14 && std::abs(conditional.abscissas[1] - 2.0) <= 1.0e-14);
+}
+
+void test_three_node_hyqmom_at_a_coordinate_scale_gives_one_node_for_a_constant()
+{
+    // One point at 3 has zero variance. Raising m_2 by 4 eps s^2 and m_4 by
+    // 4 eps s^4, with s = 64, disturbs the moments as a solve leaves them. As
+    // data, the disturbances lie above the rounding bound of these moments, so
+    // the rule takes three nodes, two of them near -65 and 62 with weights of
+    // 4e-16. At the scale s, the rounding bound of sigma(1, 1) grows
+    // to 100 eps m_0 s^2, which lies above the disturbed variance, and adaptive
+    // mode returns one node at the point, with variance zero.
+    constexpr double epsilon = std::numeric_limits<double>::epsilon();
+    const double scale = 64.0;
+    std::vector<double> values = moments_of({3.0}, {1.0}, 5).values();
+    values[2] += 4.0 * epsilon * scale * scale;
+    values[4] += 4.0 * epsilon * std::pow(scale, 4);
+    const qmomkit::MomentSet moments(values);
+
+    const qmomkit::Quadrature1D data = qmomkit::internal::compute_three_node_hyqmom(moments, {}).quadrature;
+    assert(data.ok() && data.weights.size() == 3);
+    assert(data.abscissas[0] < -50.0 && data.abscissas[2] > 50.0);
+
+    const qmomkit::internal::ThreeNodeHyqmom conditional = qmomkit::internal::compute_three_node_hyqmom(moments, {}, scale);
+    assert(conditional.quadrature.ok() && conditional.quadrature.weights.size() == 1);
+    assert(conditional.quadrature.abscissas[0] == 3.0 && conditional.quadrature.weights[0] == 1.0);
+    assert(conditional.statistics.variance == 0.0);
+}
+
+void test_three_node_hyqmom_of_data_is_unchanged_by_scales_up_to_the_root_mean_square()
+{
+    // For moments that are data, a coordinate scale s up to
+    // sqrt(m_2 / m_0) changes no rule. The floor m_0 s^(2k) of the rounding
+    // test never exceeds the absolute-value bound of sigma(k, k), which is
+    // m_2 + m_1^2 / m_0 >= m_0 s^2 for k = 1 and holds |m_4| >= m_2^2 / m_0
+    // >= m_0 s^4 for k = 2. This holds in the interior, on the boundary and
+    // below it, far from the origin and for a single point.
+    std::vector<qmomkit::MomentSet> sets;
+    for (const auto& [points, weights] : skewed_point_sets())
+    {
+        sets.push_back(moments_of(points, weights, 5));
+    }
+    sets.push_back(moments_of({-0.75, 1.25}, {0.25, 0.75}, 5));
+    sets.push_back(moments_of({999.25, 1001.25}, {0.25, 0.75}, 5));
+    sets.push_back(moments_of({0.375}, {2.0}, 5));
+    std::vector<double> lowered = moments_of({-1.25, 0.5, 1.0, 2.75}, {0.25, 0.375, 0.125, 0.25}, 6).values();
+    lowered[4] -= 2.0 * qmomkit::compute_wheeler_recurrence(qmomkit::MomentSet(lowered), 3).sigma[2];
+    sets.emplace_back(std::vector<double>(lowered.begin(), lowered.begin() + 5));
+
+    for (const qmomkit::MomentSet& moments : sets)
+    {
+        const qmomkit::internal::ThreeNodeHyqmom reference = qmomkit::internal::compute_three_node_hyqmom(moments, {});
+        assert(reference.quadrature.ok());
+        const double root_mean_square = std::sqrt(moments[2] / moments[0]);
+        for (const double scale : {root_mean_square / 1024.0, root_mean_square / 2.0, root_mean_square})
+        {
+            const qmomkit::internal::ThreeNodeHyqmom result = qmomkit::internal::compute_three_node_hyqmom(moments, {}, scale);
+            assert_identical(result.quadrature, reference.quadrature);
+            assert(result.statistics.mean == reference.statistics.mean && result.statistics.variance == reference.statistics.variance);
+            assert(result.statistics.skewness == reference.statistics.skewness && result.statistics.flatness == reference.statistics.flatness);
         }
     }
 }
@@ -1912,6 +2010,12 @@ int main(const int argc, char** argv)
             {"three_node_hyqmom_reads_no_moments_beyond_m4", test_three_node_hyqmom_reads_no_moments_beyond_m4},
             {"three_node_hyqmom_returns_the_statistics_of_its_quadrature", test_three_node_hyqmom_returns_the_statistics_of_its_quadrature},
             {"three_node_hyqmom_is_exact_under_power_of_two_scaling", test_three_node_hyqmom_is_exact_under_power_of_two_scaling},
+            {"three_node_hyqmom_at_a_coordinate_scale_removes_a_node_made_of_rounding",
+             test_three_node_hyqmom_at_a_coordinate_scale_removes_a_node_made_of_rounding},
+            {"three_node_hyqmom_at_a_coordinate_scale_gives_one_node_for_a_constant",
+             test_three_node_hyqmom_at_a_coordinate_scale_gives_one_node_for_a_constant},
+            {"three_node_hyqmom_of_data_is_unchanged_by_scales_up_to_the_root_mean_square",
+             test_three_node_hyqmom_of_data_is_unchanged_by_scales_up_to_the_root_mean_square},
             {"three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean",
              test_three_node_hyqmom_from_zero_variance_returns_one_node_at_the_mean},
             {"three_node_hyqmom_from_boundary_statistics_returns_the_two_points",

@@ -906,6 +906,51 @@ void test_cqmom_file_declares_chyqmom_coordinates()
     }
 }
 
+void test_cqmom_file_declares_three_chyqmom_coordinates()
+{
+    // qmom_family = chyqmom, chyqmom, chyqmom declares three chyqmom
+    // coordinates, as the family chyqmom of three coordinates does in code. In
+    // every conditioning order, the case of the file and the case built in code
+    // from the same moments agree bit for bit in their moments and their
+    // quadrature.
+    const qmomkit::RawMomentTensor tensor = tensor_of_points({5, 5, 5}, {0.625, 0.125, 0.125, 0.125},
+                                                             {{-0.75, -1.75, -2.75}, {0.5, -1.0, -1.25}, {1.0, -0.25, -3.0}, {2.25, -3.0, -3.0}});
+    qmomkit::HierarchyFamilies families;
+    families.coordinates.assign(3, {qmomkit::QmomFamily::chyqmom});
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        std::ostringstream text;
+        text.precision(17);
+        text << "[phase_space]\nnode_counts = 2, 2, 2\nqmom_family = chyqmom, chyqmom, chyqmom\nconditioning_order = " << order[0] << ", " << order[1]
+             << ", " << order[2] << "\n\n[moments]\nextents = 5, 5, 5\n";
+        for (std::size_t flat = 0; flat < tensor.values.size(); ++flat)
+        {
+            const qmomkit::MultiIndex index = qmomkit::unflatten_multi_index(flat, tensor.extents);
+            text << "M[" << index[0] << "," << index[1] << "," << index[2] << "] = " << tensor.values[flat] << '\n';
+        }
+        const auto configured = qmomkit::config::parse_cqmom_prepared(text.str(), "f.qmom");
+        assert(configured.ok());
+        const qmomkit::PhaseSpaceHierarchy& hierarchy = configured.value().hierarchy();
+        assert(hierarchy.conditioning_order() == order);
+        assert(hierarchy.families().coordinates.size() == 3);
+        for (const qmomkit::CoordinateFamily& coordinate : hierarchy.families().coordinates)
+        {
+            assert(coordinate.family == qmomkit::QmomFamily::chyqmom);
+        }
+
+        const qmomkit::CqmomCase built{
+            qmomkit::extract_cqmom_moments(tensor, qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2, 2}, order, families)))};
+        const qmomkit::CqmomResult from_file = qmomkit::compute_cqmom(configured.value());
+        const qmomkit::CqmomResult in_code = qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{built});
+        assert(from_file.ok() && in_code.ok());
+        assert(from_file.quadrature.weights() == in_code.quadrature.weights());
+        assert(from_file.quadrature.abscissas() == in_code.quadrature.abscissas());
+        assert(from_file.quadrature.terminal_paths() == in_code.quadrature.terminal_paths());
+        assert(qmomkit::config::parse_cqmom(text.str()).value().moments.values == built.moments.values);
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
 void test_cqmom_initial_condition_reads_the_moments_of_chyqmom_coordinates()
 {
     // An independent product initializes the ten moments of two chyqmom
@@ -953,9 +998,9 @@ void test_cqmom_file_reports_the_rules_of_chyqmom_coordinates()
     // error in the settings ends the parse before the moments are read.
     const std::string moments = "\n[moments]\nextents = 1, 1\nM[0,0] = 1.0\n";
     const std::vector<std::pair<std::string, std::string>> cases{
-        {"node_counts = 2, 2\nqmom_family = classical, chyqmom\n", "f.qmom:3: A CQMOM hierarchy must have two chyqmom coordinates or none."},
-        {"node_counts = 2, 2, 2\nqmom_family = chyqmom, chyqmom, chyqmom\n",
-         "f.qmom:3: A CQMOM hierarchy must have two chyqmom coordinates or none."},
+        {"node_counts = 2, 2\nqmom_family = classical, chyqmom\n", "f.qmom:3: A CQMOM hierarchy must have two or three chyqmom coordinates or none."},
+        {"node_counts = 2, 2, 2, 2\nqmom_family = chyqmom, chyqmom, chyqmom, chyqmom\n",
+         "f.qmom:3: A CQMOM hierarchy must have two or three chyqmom coordinates or none."},
         {"node_counts = 2, 2, 2\nqmom_family = classical, chyqmom, chyqmom\n",
          "f.qmom:3: The chyqmom coordinates must be every coordinate of the hierarchy."},
         {"node_counts = 2, 3\nqmom_family = chyqmom, chyqmom\n", "f.qmom:3: The node count of a chyqmom coordinate must be 2."},
@@ -5430,6 +5475,7 @@ int main(const int argc, char** argv)
             {"cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file",
              test_cqmom_hyperbolic_coordinate_takes_no_abscissa_bounds_from_a_file},
             {"cqmom_file_declares_chyqmom_coordinates", test_cqmom_file_declares_chyqmom_coordinates},
+            {"cqmom_file_declares_three_chyqmom_coordinates", test_cqmom_file_declares_three_chyqmom_coordinates},
             {"cqmom_initial_condition_reads_the_moments_of_chyqmom_coordinates",
              test_cqmom_initial_condition_reads_the_moments_of_chyqmom_coordinates},
             {"cqmom_file_reports_the_rules_of_chyqmom_coordinates", test_cqmom_file_reports_the_rules_of_chyqmom_coordinates},

@@ -1636,26 +1636,59 @@ void test_hierarchy_accepts_two_chyqmom_coordinates()
     }
 }
 
+void test_hierarchy_accepts_three_chyqmom_coordinates()
+{
+    // Three chyqmom coordinates with node count 2 form a valid hierarchy in
+    // every conditioning order. Each holds up to three nodes and reads moments
+    // to fourth order.
+    const qmomkit::HierarchyFamilies families =
+        families_of({qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom});
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2, 2}, order, families);
+        assert(hierarchy.conditioning_order() == order);
+        assert(hierarchy.node_counts() == (std::vector<std::size_t>{2, 2, 2}));
+        assert(hierarchy.maximum_node_counts() == (std::vector<std::size_t>{3, 3, 3}));
+        assert(hierarchy.total_nodes() == 27);
+        assert(hierarchy.moment_extents() == (std::vector<std::size_t>{5, 5, 5}));
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
 void test_hierarchy_rejects_invalid_chyqmom_coordinates()
 {
-    // The chyqmom coordinates are two, every coordinate of the hierarchy, each
-    // with node count 2.
+    // The chyqmom coordinates are two or three, every coordinate of the
+    // hierarchy, each with node count 2.
     using qmomkit::QmomFamily;
-    const char* const size_message = "A CQMOM hierarchy must have two chyqmom coordinates or none.";
+    const char* const size_message = "A CQMOM hierarchy must have two or three chyqmom coordinates or none.";
     const char* const every_message = "The chyqmom coordinates must be every coordinate of the hierarchy.";
     const char* const node_count_message = "The node count of a chyqmom coordinate must be 2.";
     assert_throws_invalid_argument_with_message(
         [] { (void)qmomkit::PhaseSpaceHierarchy({2, 2}, {0, 1}, families_of({QmomFamily::classical, QmomFamily::chyqmom})); }, size_message);
     assert_throws_invalid_argument_with_message(
         []
-        { (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {0, 1, 2}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom})); },
+        {
+            (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2, 2}, {0, 1, 2, 3},
+                                               families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom}));
+        },
         size_message);
     assert_throws_invalid_argument_with_message(
         []
         { (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {0, 1, 2}, families_of({QmomFamily::classical, QmomFamily::chyqmom, QmomFamily::chyqmom})); },
         every_message);
     assert_throws_invalid_argument_with_message(
+        []
+        {
+            (void)qmomkit::PhaseSpaceHierarchy({2, 2, 2, 2}, {0, 1, 2, 3},
+                                               families_of({QmomFamily::classical, QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom}));
+        },
+        every_message);
+    assert_throws_invalid_argument_with_message(
         [] { (void)qmomkit::PhaseSpaceHierarchy({2, 3}, {0, 1}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom})); }, node_count_message);
+    assert_throws_invalid_argument_with_message(
+        []
+        { (void)qmomkit::PhaseSpaceHierarchy({2, 2, 3}, {0, 1, 2}, families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom})); },
+        node_count_message);
 }
 
 void test_same_hierarchy_distinguishes_chyqmom_from_hyperbolic()
@@ -1778,6 +1811,71 @@ void test_chyqmom_root_layout_has_no_child_cases()
             assert(root.child_layouts_by_parent_node_count.empty());
         }
     }
+}
+
+// The sixteen moments of three chyqmom coordinates (Patel, Desjardins & Fox
+// 2019, eq. 26) in the order of the layout for the conditioning order 0, 1, 2.
+std::vector<qmomkit::MultiIndex> chyqmom_sixteen_moments()
+{
+    return {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 0}, {0, 1, 0}, {0, 2, 0}, {0, 3, 0},
+            {0, 4, 0}, {0, 0, 1}, {0, 0, 2}, {0, 0, 3}, {0, 0, 4}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
+}
+
+void test_chyqmom_layout_holds_the_sixteen_moments()
+{
+    // CHyQMOM reconstructs three chyqmom coordinates from sixteen moments. The
+    // layout holds M0, the moments of orders 1 to 4 of each coordinate, with
+    // the coordinates in conditioning order, then the cross moment of every
+    // pair of coordinates, with the pairs in conditioning order. Every index
+    // is in phase-space order.
+    using qmomkit::MultiIndex;
+    using qmomkit::QmomFamily;
+    const qmomkit::HierarchyFamilies families = families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom});
+    assert(qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {0, 1, 2}, families)).required_indices ==
+           qmomkit::MultiIndexTable(chyqmom_sixteen_moments()));
+    assert(qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2, 2}, {2, 0, 1}, families)).required_indices ==
+           qmomkit::MultiIndexTable(std::vector<MultiIndex>{{0, 0, 0},
+                                                            {0, 0, 1},
+                                                            {0, 0, 2},
+                                                            {0, 0, 3},
+                                                            {0, 0, 4},
+                                                            {1, 0, 0},
+                                                            {2, 0, 0},
+                                                            {3, 0, 0},
+                                                            {4, 0, 0},
+                                                            {0, 1, 0},
+                                                            {0, 2, 0},
+                                                            {0, 3, 0},
+                                                            {0, 4, 0},
+                                                            {1, 0, 1},
+                                                            {0, 1, 1},
+                                                            {1, 1, 0}}));
+}
+
+void test_chyqmom_root_layout_of_three_coordinates_has_no_child_cases()
+{
+    // As for two chyqmom coordinates, the root branch layout of three
+    // conditions no children, in adaptive and in fixed mode. It is in
+    // conditioning order and therefore holds the same sixteen moments for every
+    // conditioning order. Its Wheeler moments are those of orders 0 to 4 of
+    // the first coordinate in conditioning order.
+    using qmomkit::QmomFamily;
+    const qmomkit::HierarchyFamilies families = families_of({QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom});
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(qmomkit::PhaseSpaceHierarchy({2, 2, 2}, order, families));
+        for (const bool adaptive : {true, false})
+        {
+            const std::shared_ptr<const qmomkit::internal::PreparedCqmomMetadata> metadata =
+                qmomkit::internal::create_prepared_cqmom_metadata(layout, adaptive);
+            const qmomkit::internal::BranchMomentLayout& root = *metadata->root_branch_layout;
+            assert(root.extents == (std::vector<std::size_t>{5, 5, 5}));
+            assert(root.indices == chyqmom_sixteen_moments());
+            assert(root.wheeler_offsets == (std::vector<std::size_t>{0, 1, 2, 3, 4}));
+            assert(root.child_layouts_by_parent_node_count.empty());
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
 }
 
 qmomkit::PhaseSpaceHierarchy chyqmom_hierarchy(const std::vector<std::size_t>& order = {0, 1})
@@ -4357,6 +4455,315 @@ void test_chyqmom_flags_mark_the_limiter_and_the_projection()
     }
 }
 
+qmomkit::PhaseSpaceHierarchy chyqmom_3d_hierarchy(const std::vector<std::size_t>& order)
+{
+    return qmomkit::PhaseSpaceHierarchy({2, 2, 2}, order,
+                                        families_of({qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom, qmomkit::QmomFamily::chyqmom}));
+}
+
+// The full tensor of moments, to order 4 in each coordinate, of the points,
+// with u, v and w as phase-space dimensions 0, 1 and 2.
+std::vector<double> chyqmom_3d_tensor(const ChyqmomPoints3D& points)
+{
+    return raw_moments_from_terminal_quadrature({points.u, points.v, points.w}, points.weights, {5, 5, 5});
+}
+
+// The moments of orders 0 to 4 of one coordinate, read from the tensor.
+qmomkit::MomentSet chyqmom_3d_coordinate_moments(const std::vector<double>& tensor, const std::size_t dimension)
+{
+    std::vector<double> moments(5, 0.0);
+    for (std::size_t order = 0; order < 5; ++order)
+    {
+        qmomkit::MultiIndex index(3, 0);
+        index[dimension] = order;
+        moments[order] = tensor[qmomkit::flatten_multi_index(index, {5, 5, 5})];
+    }
+    return qmomkit::MomentSet(moments);
+}
+
+// The cross moment of two coordinates, read from the tensor.
+double chyqmom_3d_cross_moment(const std::vector<double>& tensor, const std::size_t first_dimension, const std::size_t second_dimension)
+{
+    qmomkit::MultiIndex index(3, 0);
+    index[first_dimension] = 1;
+    index[second_dimension] = 1;
+    return tensor[qmomkit::flatten_multi_index(index, {5, 5, 5})];
+}
+
+// The reconstruction of three chyqmom coordinates from the tensor, in the
+// given conditioning order, with the active branch counts recorded, at
+// diagnostic level detailed. Given active counts are those of a previous
+// reconstruction.
+qmomkit::internal::RecursiveQuadratureResult reconstruct_chyqmom_3d(const std::vector<double>& tensor, const std::vector<std::size_t>& order,
+                                                                    const std::vector<qmomkit::CqmomActiveBranchCount>& active_counts = {})
+{
+    qmomkit::internal::RecursiveQuadratureMomentDataRequest request = moment_data_request(
+        chyqmom_3d_hierarchy(order), {{5, 5, 5}, tensor}, {}, qmomkit::WheelerOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed);
+    request.active_branch_counts = active_counts;
+    request.record_active_branch_counts = true;
+    return qmomkit::internal::compute_recursive_quadrature_from_moment_data(request);
+}
+
+// Checks that the reconstruction holds the terminal nodes built by hand from
+// the same moments, as the verification case chyqmom_pair_statistics composes
+// them: the rule of compute_three_node_hyqmom for the first coordinate in
+// conditioning order, the pair statistics of the second and the third, the
+// rule of three_node_hyqmom_from_statistics for the second coordinate at each
+// node of the first, the overload of compute_chyqmom_child_statistics for
+// statistics, with the covariance rho (C_{2,0|a} C_{0,2|a})^(1/2) and the
+// determinant C_{2,0|a} C_{0,2|a} (1 - rho) (1 + rho), at each node of the
+// second, and the rule of the third coordinate at each of those nodes. A
+// terminal weight is the product of the weights of its three nodes.
+void assert_chyqmom_3d_is_the_composition(const qmomkit::internal::RecursiveQuadratureResult& result, const std::vector<double>& tensor,
+                                          const std::vector<std::size_t>& order)
+{
+    const qmomkit::WheelerOptions options{true};
+    const qmomkit::internal::ThreeNodeHyqmom first_level =
+        qmomkit::internal::compute_three_node_hyqmom(chyqmom_3d_coordinate_moments(tensor, order[0]), options);
+    assert(first_level.quadrature.ok());
+    const qmomkit::internal::ChyqmomPairStatistics pair = qmomkit::internal::compute_chyqmom_pair_statistics(
+        first_level, chyqmom_3d_coordinate_moments(tensor, order[1]), chyqmom_3d_coordinate_moments(tensor, order[2]),
+        chyqmom_3d_cross_moment(tensor, order[0], order[1]), chyqmom_3d_cross_moment(tensor, order[0], order[2]),
+        chyqmom_3d_cross_moment(tensor, order[1], order[2]), options);
+    assert(pair.second.status == qmomkit::QuadratureStatus::success && pair.third.status == qmomkit::QuadratureStatus::success);
+
+    const double rho = pair.correlation;
+    std::vector<double> weights;
+    std::vector<std::vector<double>> abscissas(3);
+    qmomkit::ConditioningPathTable paths;
+    for (std::size_t first = 0; first < first_level.quadrature.weights.size(); ++first)
+    {
+        const qmomkit::internal::ThreeNodeStatistics& second_statistics = pair.second.children[first];
+        const qmomkit::internal::ThreeNodeStatistics& third_statistics = pair.third.children[first];
+        const qmomkit::Quadrature1D second_rule = qmomkit::internal::three_node_hyqmom_from_statistics(second_statistics, pair.second.on_boundary);
+        assert(second_rule.ok());
+        const double variance_product = second_statistics.variance * third_statistics.variance;
+        const qmomkit::internal::ChyqmomChildStatistics middle = qmomkit::internal::compute_chyqmom_child_statistics(
+            qmomkit::internal::ThreeNodeHyqmom{second_rule, second_statistics}, 1.0, third_statistics, pair.third.on_boundary,
+            rho * std::sqrt(variance_product), variance_product * (1.0 - rho) * (1.0 + rho), std::abs(rho) == 1.0);
+        for (std::size_t second = 0; second < second_rule.weights.size(); ++second)
+        {
+            const qmomkit::Quadrature1D third_rule =
+                qmomkit::internal::three_node_hyqmom_from_statistics(middle.children[second], middle.on_boundary);
+            assert(third_rule.ok());
+            for (std::size_t third = 0; third < third_rule.weights.size(); ++third)
+            {
+                weights.push_back(first_level.quadrature.weights[first] * second_rule.weights[second] * third_rule.weights[third]);
+                abscissas[order[0]].push_back(first_level.quadrature.abscissas[first]);
+                abscissas[order[1]].push_back(second_rule.abscissas[second]);
+                abscissas[order[2]].push_back(third_rule.abscissas[third]);
+                paths.push_back(qmomkit::ConditioningPath({first, second, third}));
+            }
+        }
+    }
+    assert(result.ok());
+    assert(result.quadrature.weights() == weights);
+    assert(result.quadrature.abscissas() == abscissas);
+    assert(result.quadrature.terminal_paths() == paths);
+}
+
+// The seven sets of weighted points of the verification case
+// chyqmom_pair_statistics, which take, in the conditioning order u, v, w, no
+// branch, the limiter of v, the limiter of w, the limiter of the middle level,
+// the projection of v, the projection of the middle level and a conditional
+// correlation beyond one, with the limited and projected flags of the
+// statistics of v and of the middle level that they take.
+struct Chyqmom3DBranchCase
+{
+    ChyqmomPoints3D points;
+    bool limited = false;
+    bool projected = false;
+    bool middle_limited = false;
+    bool middle_projected = false;
+};
+
+std::vector<Chyqmom3DBranchCase> chyqmom_3d_branch_cases()
+{
+    return {
+        {{{0.625, 1.0, 0.375, 0.875, 1.0}, {-1.75, 2.25, 3.0, -2.0, -2.25}, {3.0, 1.0, -0.75, 0.5, -2.25}, {3.0, -3.0, 0.5, -0.75, -1.0}},
+         false,
+         false,
+         false,
+         false},
+        {{{0.375, 0.375, 0.625, 0.5, 0.5, 0.625},
+          {0.5, 0.0, 0.5, -1.0, -1.0, -0.5},
+          {0.75, 0.0, 0.5, 0.5, -3.0, 1.25},
+          {-1.25, -2.75, 1.25, 2.5, 0.25, -0.25}},
+         true,
+         false,
+         false,
+         false},
+        {{{0.5, 0.875, 0.25, 0.125, 1.0, 1.0},
+          {-1.0, -0.25, 0.5, -2.0, 1.0, -1.5},
+          {-2.5, 0.75, 2.0, -1.5, -2.0, 0.25},
+          {-1.75, -1.5, -2.25, 2.75, -1.25, -0.25}},
+         false,
+         false,
+         false,
+         false},
+        {{{0.25, 1.0, 0.375, 0.75, 0.375}, {-2.75, -0.5, -1.25, 3.0, -2.25}, {-1.0, 1.5, -3.0, 0.0, -3.0}, {2.0, 1.25, -1.0, 1.25, 1.25}},
+         false,
+         false,
+         true,
+         false},
+        {{{0.625, 1.0, 0.125, 1.0, 1.0, 0.5},
+          {2.5, -1.25, 0.5, -1.5, -1.25, 2.75},
+          {-2.25, 0.5, -0.5, -2.0, 0.0, -1.5},
+          {1.75, 2.75, -1.0, 1.0, -3.0, 1.75}},
+         false,
+         true,
+         false,
+         false},
+        {{{0.625, 0.25, 0.375, 0.5, 0.625, 0.625},
+          {1.75, 1.25, 1.5, -0.25, -0.25, -2.25},
+          {-2.75, -2.5, 2.25, 0.75, -0.75, 0.5},
+          {-1.75, 1.75, 2.75, 1.0, -0.75, 0.5}},
+         false,
+         false,
+         false,
+         true},
+        {chyqmom_3d_points_on_a_rising_plane(), false, false, false, false},
+    };
+}
+
+void test_chyqmom_three_coordinates_are_the_composition()
+{
+    // The reconstruction of three chyqmom coordinates is the composition of
+    // the rules and the statistics, bit for bit, in every conditioning order,
+    // for points that take each branch of the statistics in the order u, v, w
+    // and other branches in other orders.
+    for (const Chyqmom3DBranchCase& branch_case : chyqmom_3d_branch_cases())
+    {
+        const std::vector<double> tensor = chyqmom_3d_tensor(branch_case.points);
+        std::vector<std::size_t> order{0, 1, 2};
+        do
+        {
+            assert_chyqmom_3d_is_the_composition(reconstruct_chyqmom_3d(tensor, order), tensor, order);
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+}
+
+void test_chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes()
+{
+    // A constant u gives a first level of one node, a constant v branches of v
+    // with one node each, a constant w branches of w with one node each, and
+    // points on a line, with v and w linear in u, branches of v and of w with
+    // one node each. The record of a branch with fewer than three nodes marks
+    // it as reduced, and the base node count of a branch is 2 when it holds
+    // three nodes and its number of nodes otherwise. Every branch has one
+    // record and one active count, found by its path.
+    struct DegenerateCase
+    {
+        ChyqmomPoints3D points;
+        std::vector<std::size_t> levels_of_one_node;
+    };
+    const std::vector<DegenerateCase> cases{
+        {chyqmom_3d_points_with_constant_u(), {0}},
+        {chyqmom_3d_points_with_constant_v(), {1}},
+        {{{0.625, 0.125, 0.125, 0.125}, {-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {-2.5, -2.5, -2.5, -2.5}}, {2}},
+        // v = 2 u + 1/4 and w = 1/2 - u.
+        {{{0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {1.5, 0.5, 0.0, -0.5, -1.5}}, {1, 2}},
+    };
+    const std::vector<std::size_t> order{0, 1, 2};
+    for (const DegenerateCase& degenerate : cases)
+    {
+        const std::vector<double> tensor = chyqmom_3d_tensor(degenerate.points);
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order);
+        assert_chyqmom_3d_is_the_composition(result, tensor, order);
+        assert(result.diagnostics.size() == result.active_branch_counts.size());
+        for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record : result.diagnostics)
+        {
+            const auto count =
+                std::find_if(result.active_branch_counts.begin(), result.active_branch_counts.end(),
+                             [&record](const qmomkit::CqmomActiveBranchCount& candidate) { return candidate.parent_path == record.path; });
+            assert(count != result.active_branch_counts.end() && count->conditioning_level == record.conditioning_level);
+            const std::size_t held = record.actual_node_count;
+            if (std::find(degenerate.levels_of_one_node.begin(), degenerate.levels_of_one_node.end(), record.conditioning_level) !=
+                degenerate.levels_of_one_node.end())
+            {
+                assert(held == 1);
+            }
+            assert(record.requested_node_count == 3 && record.adaptive_node_count_reduced == (held < 3));
+            assert(count->configured_node_count == 3 && count->active_node_count == held);
+            assert(count->base_node_count == (held == 3 ? 2 : held));
+        }
+    }
+}
+
+void test_chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate()
+{
+    // A negative M_{0,0,0} fails the three-node rule of the first coordinate in
+    // conditioning order. The reconstruction fails at the root, in the first
+    // coordinate, with the status and message of the rule, in every
+    // conditioning order.
+    std::vector<double> tensor = chyqmom_3d_tensor(chyqmom_3d_points_without_branch());
+    tensor[qmomkit::flatten_multi_index({0, 0, 0}, {5, 5, 5})] = -1.0;
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::internal::ThreeNodeHyqmom rule =
+            qmomkit::internal::compute_three_node_hyqmom(chyqmom_3d_coordinate_moments(tensor, order[0]), qmomkit::WheelerOptions{true});
+        assert(!rule.quadrature.ok());
+
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order);
+        assert(result.status == qmomkit::internal::RecursiveQuadratureStatus::wheeler_failed);
+        assert(result.message == rule.quadrature.message);
+        assert(result.failed_conditioning_level == 0 && result.failed_path == qmomkit::ConditioningPath());
+        assert(result.diagnostics.size() == 1);
+        const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record = result.diagnostics.front();
+        assert(record.conditioning_level == 0 && record.phase_space_dimension == order[0] && record.path == qmomkit::ConditioningPath());
+        assert(record.wheeler_status == rule.quadrature.status && record.message == rule.quadrature.message);
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+void test_chyqmom_three_coordinates_ignore_previous_active_counts()
+{
+    // The active counts of a reconstruction whose branches of v and w hold one
+    // node each do not limit those of a later reconstruction, which hold three
+    // nodes each, as without active counts.
+    const std::vector<std::size_t> order{0, 1, 2};
+    const ChyqmomPoints3D line{
+        {0.125, 0.25, 0.125, 0.375, 0.125}, {-1.0, 0.0, 0.5, 1.0, 2.0}, {-1.75, 0.25, 1.25, 2.25, 4.25}, {1.5, 0.5, 0.0, -0.5, -1.5}};
+    const qmomkit::internal::RecursiveQuadratureResult reduced = reconstruct_chyqmom_3d(chyqmom_3d_tensor(line), order);
+    assert(reduced.ok() && reduced.quadrature.weights().size() == 3);
+    const std::vector<double> tensor = chyqmom_3d_tensor(chyqmom_3d_branch_cases().front().points);
+    const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order, reduced.active_branch_counts);
+    assert_chyqmom_3d_is_the_composition(result, tensor, order);
+    assert(result.quadrature.weights().size() == 27);
+}
+
+void test_chyqmom_three_coordinates_flags_follow_the_statistics_they_mark()
+{
+    // The record of u carries the limited and projected flags of the
+    // statistics of v, the record of each branch of v those of the statistics
+    // of w that its middle level computes, and the records of w carry neither.
+    const std::vector<std::size_t> order{0, 1, 2};
+    for (const Chyqmom3DBranchCase& branch_case : chyqmom_3d_branch_cases())
+    {
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(chyqmom_3d_tensor(branch_case.points), order);
+        assert(result.ok());
+        bool middle_limited = false;
+        bool middle_projected = false;
+        for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record : result.diagnostics)
+        {
+            if (record.conditioning_level == 0)
+            {
+                assert(record.chyqmom_limited == branch_case.limited && record.chyqmom_projected == branch_case.projected);
+            }
+            else if (record.conditioning_level == 1)
+            {
+                middle_limited = middle_limited || record.chyqmom_limited;
+                middle_projected = middle_projected || record.chyqmom_projected;
+            }
+            else
+            {
+                assert(!record.chyqmom_limited && !record.chyqmom_projected);
+            }
+        }
+        assert(middle_limited == branch_case.middle_limited && middle_projected == branch_case.middle_projected);
+    }
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -4426,12 +4833,15 @@ int main(const int argc, char** argv)
              test_hierarchy_rejects_a_generalized_node_count_not_above_the_node_count},
             {"same_hierarchy_compares_the_generalized_settings", test_same_hierarchy_compares_the_generalized_settings},
             {"hierarchy_accepts_two_chyqmom_coordinates", test_hierarchy_accepts_two_chyqmom_coordinates},
+            {"hierarchy_accepts_three_chyqmom_coordinates", test_hierarchy_accepts_three_chyqmom_coordinates},
             {"hierarchy_rejects_invalid_chyqmom_coordinates", test_hierarchy_rejects_invalid_chyqmom_coordinates},
             {"same_hierarchy_distinguishes_chyqmom_from_hyperbolic", test_same_hierarchy_distinguishes_chyqmom_from_hyperbolic},
             {"hyperbolic_coordinates_change_the_required_moments", test_hyperbolic_coordinates_change_the_required_moments},
             {"branch_layouts_below_a_hyperbolic_coordinate", test_branch_layouts_below_a_hyperbolic_coordinate},
             {"chyqmom_layout_holds_the_ten_moments_of_the_block", test_chyqmom_layout_holds_the_ten_moments_of_the_block},
             {"chyqmom_root_layout_has_no_child_cases", test_chyqmom_root_layout_has_no_child_cases},
+            {"chyqmom_layout_holds_the_sixteen_moments", test_chyqmom_layout_holds_the_sixteen_moments},
+            {"chyqmom_root_layout_of_three_coordinates_has_no_child_cases", test_chyqmom_root_layout_of_three_coordinates_has_no_child_cases},
             {"chyqmom_block_requires_adaptive_node_counts", test_chyqmom_block_requires_adaptive_node_counts},
             {"chyqmom_coordinates_take_no_abscissa_bounds", test_chyqmom_coordinates_take_no_abscissa_bounds},
             {"recursive_adaptive_reduces_roundoff_deterministic_hyperbolic_branch",
@@ -4524,5 +4934,11 @@ int main(const int argc, char** argv)
             {"chyqmom_first_level_failure_is_reported_in_the_first_coordinate", test_chyqmom_first_level_failure_is_reported_in_the_first_coordinate},
             {"chyqmom_block_levels_ignore_previous_active_counts", test_chyqmom_block_levels_ignore_previous_active_counts},
             {"chyqmom_flags_mark_the_limiter_and_the_projection", test_chyqmom_flags_mark_the_limiter_and_the_projection},
+            {"chyqmom_three_coordinates_are_the_composition", test_chyqmom_three_coordinates_are_the_composition},
+            {"chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes", test_chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes},
+            {"chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate",
+             test_chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate},
+            {"chyqmom_three_coordinates_ignore_previous_active_counts", test_chyqmom_three_coordinates_ignore_previous_active_counts},
+            {"chyqmom_three_coordinates_flags_follow_the_statistics_they_mark", test_chyqmom_three_coordinates_flags_follow_the_statistics_they_mark},
         });
 }

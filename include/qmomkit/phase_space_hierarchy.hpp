@@ -45,13 +45,13 @@ struct HierarchyFamilies
  * two counts are equal. A `hyperbolic` coordinate with node count n holds up
  * to n + 1 nodes, and a `generalized` coordinate up to the N_G nodes of its
  * `GeneralizedOptions::node_count`. The `chyqmom` coordinates, which CHyQMOM
- * reconstructs together, are two, every coordinate of the hierarchy, each with
- * node count 2 and so up to three nodes from moments to fourth order. A
- * hierarchy with `chyqmom` coordinates requires adaptive reconstruction and
- * takes no abscissa bounds on its coordinates. Flat node-index conversion uses
- * phase-space dimension order. The conditioning order is a separate
- * permutation of phase-space dimension indices and controls deterministic
- * recursive traversal order.
+ * reconstructs together, are two or three, every coordinate of the hierarchy,
+ * each with node count 2 and so up to three nodes from moments to fourth
+ * order. A hierarchy with `chyqmom` coordinates requires adaptive
+ * reconstruction and takes no abscissa bounds on its coordinates. Flat
+ * node-index conversion uses phase-space dimension order. The conditioning
+ * order is a separate permutation of phase-space dimension indices and
+ * controls deterministic recursive traversal order.
  */
 class PhaseSpaceHierarchy
 {

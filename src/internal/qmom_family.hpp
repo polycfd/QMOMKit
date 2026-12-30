@@ -79,8 +79,9 @@ namespace qmomkit::internal
 // node counts break the rules of CHyQMOM, or nullptr when they follow them or
 // when there are none. The families hold one entry per node count, or none.
 // The chyqmom coordinates, which CHyQMOM reconstructs together (Fox, Laurent &
-// Vie 2018, section 4), are two, every coordinate of the hierarchy, each with
-// node count 2, that is moments to fourth order and three nodes per direction.
+// Vie 2018, section 4; Patel, Desjardins & Fox 2019, section 4.1), are two or
+// three, every coordinate of the hierarchy, each with node count 2, that is
+// moments to fourth order and three nodes per direction.
 // The parser checks a file with it before the hierarchy exists.
 [[nodiscard]] inline const char* chyqmom_block_error(const HierarchyFamilies& families, const std::vector<std::size_t>& node_counts)
 {
@@ -97,9 +98,9 @@ namespace qmomkit::internal
         }
         ++block_size;
     }
-    if (block_size != 0 && block_size != 2)
+    if (block_size != 0 && block_size != 2 && block_size != 3)
     {
-        return "A CQMOM hierarchy must have two chyqmom coordinates or none.";
+        return "A CQMOM hierarchy must have two or three chyqmom coordinates or none.";
     }
     if (block_size != 0 && block_size != node_counts.size())
     {

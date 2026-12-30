@@ -23,8 +23,8 @@ branch of a `generalized` coordinate by GQMOM
 ([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). The
 children of a branch that holds a continued GQMOM quadrature are conditioned by
 GCQMOM ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
-Two `chyqmom` coordinates, which are every coordinate of the hierarchy, are
-reconstructed together by CHyQMOM
+Two or three `chyqmom` coordinates, which are every coordinate of the
+hierarchy, are reconstructed together by CHyQMOM
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 A `CqmomCase` holds `QmomOptions`, which carry no family.
 
@@ -168,7 +168,7 @@ indices whose order in $c_l$ is positive, so the layout holds
 $S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}P_j\bigr)(S_l-1)$ moments; both the set
 and its size depend on the conditioning order. The layout is the same in
 adaptive mode, where a reduced branch reads only part of it. A hierarchy of
-`chyqmom` coordinates requires the ten moments of CHyQMOM instead
+`chyqmom` coordinates requires the ten or sixteen moments of CHyQMOM instead
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 
 `CqmomMomentData` aligns one value with each required index. It is built with
@@ -337,7 +337,12 @@ and the records of `chyqmom` coordinates, have no conditional solve, so their
 solver fields keep their defaults, `automatic` and `dense`, which mean nothing
 there. The record of the root branch of a hierarchy of `chyqmom` coordinates
 carries `chyqmom_limited` and `chyqmom_projected`, which tell whether the
-limiter or the projection of its child statistics acted
+limiter or the projection of its child statistics acted. With three `chyqmom`
+coordinates, the record of each branch of the second carries them for the
+statistics of the third that the branch computed, and the record of the root
+branch also carries `chyqmom_third_limited`, `chyqmom_third_projected` and
+`chyqmom_correlation_limited`, for the statistics of the third coordinate that
+it computed and for the conditional correlation
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 
 ## Statuses
@@ -345,7 +350,7 @@ limiter or the projection of its child statistics acted
 | `CqmomStatus` | Cause |
 | --- | --- |
 | `invalid_input` | Invalid conditional options or diagnostic level, a layout or values that do not fit the hierarchy, non-finite moments, invalid bounds or active counts, node counts whose $2N$ overflows, fixed mode with `chyqmom` coordinates. |
-| `qmom_failed` | A branch's inversion failed, a fixed branch returned another count, or the rule of the marginal of the second `chyqmom` coordinate failed. |
+| `qmom_failed` | A branch's inversion failed, a fixed branch returned another count, or the rule of the marginal of the second or third `chyqmom` coordinate failed. |
 | `conditional_moment_failed` | A branch's conditional system could not be solved or had non-finite inputs. |
 
 `failed_phase_space_dimension` is the coordinate of the failing level and has
@@ -390,6 +395,6 @@ output writers use the public functions.
 | `compute_recursive_quadrature_from_moment_data`, `..._from_trusted_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Checked and trusted entries into the recursion. |
 | `validate_active_branch_counts`, `recursive_branch_node_count_limit` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | Active counts and ceilings. |
 | `reconstruct_child_slices`, `solve_gcqmom_system` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The conditional step of a branch, and the GCQMOM system of a branch that holds a continued GQMOM quadrature. |
-| `compute_chyqmom_child_statistics`, `chyqmom_moment_indices` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The child statistics and the ten moments of CHyQMOM ([QMOM families](qmom_families.md#chyqmom)). |
+| `compute_chyqmom_child_statistics`, `compute_chyqmom_pair_statistics`, `chyqmom_moment_indices` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The child statistics, the statistics of the first level of three coordinates and the ten or sixteen moments of CHyQMOM ([QMOM families](qmom_families.md#chyqmom)). |
 | `solve_conditional_vandermonde_system` | [`src/internal/vandermonde.cpp`](../../src/internal/vandermonde.cpp) | Conditional Vandermonde systems. |
 | `reconstruct_raw_moments`, `reconstruct_cqmom_moments`, `evaluate_generalized_moment` | [`src/moment_reconstruction.cpp`](../../src/moment_reconstruction.cpp) | Moments from a quadrature. |

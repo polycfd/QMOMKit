@@ -238,16 +238,18 @@ struct ChyqmomChildStatistics
                                                                       double cross_moment, const WheelerOptions& options);
 
 /**
- * The child statistics of the first level of a 3D CHyQMOM block hold, for each
- * node of the first coordinate u, the conditional statistics of the second
- * coordinate v, second, and of the third coordinate w, third, and the
- * conditional correlation of v and w, correlation, which is the same at every
- * node (Patel, Desjardins & Fox 2019, eq. 30). correlation_limited is set when
- * the quotient of eq. 30 exceeds one in magnitude and the correlation is set
- * to +1 or -1, the case kappa_vw < 1 of that equation, which changes M_{0,1,1}
- * of the block. A caller reads second.status first and third.status second,
- * since third is not computed when second fails. correlation and
- * correlation_limited carry information only when both are success.
+ * The child statistics of the first level of 3D CHyQMOM hold, for each node of
+ * the first coordinate u, the conditional statistics of the second coordinate
+ * v, second, and of the third coordinate w, third, and the conditional
+ * correlation of v and w, correlation, which is the same at every node (Patel,
+ * Desjardins & Fox 2019, eq. 30). correlation_limited is set when the quotient
+ * of eq. 30 exceeds one in magnitude by more than its rounding bound and the
+ * correlation is set to +1 or -1, the case kappa_vw < 1 of that equation,
+ * which changes M_{0,1,1}. A quotient within the rounding bound of +1 or -1
+ * also gives +1 or -1, but leaves correlation_limited false. A caller reads
+ * second.status first and third.status second, since third is not computed
+ * when second fails. correlation and correlation_limited carry information
+ * only when both are success.
  */
 struct ChyqmomPairStatistics
 {
@@ -258,9 +260,9 @@ struct ChyqmomPairStatistics
 };
 
 /**
- * The child statistics of the first level of a 3D CHyQMOM block (Patel,
- * Desjardins & Fox 2019, section 4.1, eqs. 28 to 32) from the three-node
- * HyQMOM rule of the first coordinate u, first_level, the moments
+ * The child statistics of the first level of 3D CHyQMOM (Patel, Desjardins &
+ * Fox 2019, section 4.1, eqs. 28 to 32) from the three-node HyQMOM rule of
+ * the first coordinate u, first_level, the moments
  * M_{0,0,0}, ..., M_{0,4,0} of the second coordinate v, second_moments, the
  * moments M_{0,0,0}, ..., M_{0,0,4} of the third coordinate w, third_moments,
  * and the cross moments M_{1,1,0}, second_cross_moment, M_{1,0,1},
@@ -273,8 +275,13 @@ struct ChyqmomPairStatistics
  * C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, or C_{0,1,1} for a first level
  * of one node, divided by the sum over the nodes of u of the weight times the
  * square root of the product of the two conditional variances. A sum of
- * exactly zero gives the correlation 0, and a quotient of magnitude above one
- * gives +1 or -1.
+ * exactly zero gives the correlation 0. A quotient that lies within its
+ * rounding bound of +1 or -1, or exceeds one in magnitude by more than the
+ * bound, gives +1 or -1, and correlation_limited is set only in the second
+ * case. The bound adds the rounding of the numerator and that of the sum
+ * through the variances of v and w, each over-estimated from absolute values
+ * with the multiplier 100, as the 2D child statistics bound the rounding of
+ * their determinant.
  *
  * The caller guarantees a successful first_level, computed from moments with
  * the same M_{0,0,0} as second_moments and third_moments, and finite moments.
@@ -396,10 +403,14 @@ struct RecursiveQuadratureBranchDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
-    // The limited and projected flags of the child statistics of a CHyQMOM
-    // block, on the record of the block level that computed them.
+    // The flags of CHyQMOM are set on the record of the chyqmom level that
+    // computed the statistics they describe, as CqmomDiagnostics documents
+    // them.
     bool chyqmom_limited = false;
     bool chyqmom_projected = false;
+    bool chyqmom_third_limited = false;
+    bool chyqmom_third_projected = false;
+    bool chyqmom_correlation_limited = false;
 };
 
 struct RecursiveQuadratureResult

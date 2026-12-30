@@ -32,11 +32,14 @@ $n$ is below `maximum_node_count()` when an adaptive reconstruction dropped
 nodes. At the maximum count of a family that reads more moments, the stored
 moments reproduce those it reads, and every higher one is that of the
 quadrature. For CQMOM, an adaptive reduction likewise replaces the given
-required moments by those of the reduced quadrature, and the projection of
-CHyQMOM replaces the third and fourth moments of the second `chyqmom`
-coordinate by those of the projected quadrature. A projected state is not a
-fixed point of reconstruction, so a source step with zero rates can change its
-quadrature ([QMOM families](qmom_families.md#chyqmom-in-cqmom)). Stored moments
+required moments by those of the reduced quadrature. A projection of CHyQMOM
+replaces the third and fourth moments of the `chyqmom` coordinate whose
+statistics it changed by those of the projected quadrature, and a conditional
+correlation of three `chyqmom` coordinates set to $\pm1$ beyond its rounding
+bound replaces the cross moment of the second and the third coordinate and the
+third and fourth moments of the third. Such a state is not a fixed point of
+reconstruction, so a source step with zero rates can change its quadrature
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)). Stored moments
 that overflow a double make the candidate `reconstruction_failed`.
 
 `initial_state()` runs the same construction as `state_candidate(...)` and

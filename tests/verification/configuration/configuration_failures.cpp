@@ -206,9 +206,9 @@ int main(const int argc, char** argv)
         // 4, which a tensor with extent 4 on that axis does not hold.
         {"cqmom_hyperbolic_insufficient_moments.qmom", Loader::cqmom, "The full tensor of raw moments does not contain a required CQMOM moment."},
 
-        // A CQMOM hierarchy has two chyqmom coordinates or none, reported at
-        // the line of qmom_family when a file declares one.
-        {"cqmom_chyqmom_one_coordinate.qmom", Loader::cqmom, "A CQMOM hierarchy must have two chyqmom coordinates or none.", 3},
+        // A CQMOM hierarchy has two or three chyqmom coordinates or none,
+        // reported at the line of qmom_family when a file declares one.
+        {"cqmom_chyqmom_one_coordinate.qmom", Loader::cqmom, "A CQMOM hierarchy must have two or three chyqmom coordinates or none.", 3},
 
         // CHyQMOM is defined on the real line, so a chyqmom coordinate takes
         // no abscissa bounds, reported at the line of support_lower.

@@ -132,7 +132,7 @@ Every state stores the moments of its quadrature. For a state from
 `state_candidate(...)`, they equal the moments your code gave up to order
 $2N - 1$, or $2N$ for the `hyperbolic` and `generalized` families, or for CQMOM
 the required moments, unless an adaptive reconstruction dropped nodes the
-moments do not support or the projection of
+moments do not support, or the projection or the correlation set to $\pm1$ of
 [CHyQMOM](7_qmom_families.md#chyqmom) changed them;
 every other moment is that of the quadrature. Storing them back keeps each cell
 consistent with what was evolved. The same pattern restarts a run: store the

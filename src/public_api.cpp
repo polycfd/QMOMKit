@@ -865,6 +865,9 @@ namespace
     converted.bounded_returned_weights = diagnostics.bounded_returned_weights;
     converted.chyqmom_limited = diagnostics.chyqmom_limited;
     converted.chyqmom_projected = diagnostics.chyqmom_projected;
+    converted.chyqmom_third_limited = diagnostics.chyqmom_third_limited;
+    converted.chyqmom_third_projected = diagnostics.chyqmom_third_projected;
+    converted.chyqmom_correlation_limited = diagnostics.chyqmom_correlation_limited;
     return converted;
 }
 

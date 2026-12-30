@@ -16,7 +16,11 @@ arithmetic and rounded to double once:
   conditional variance at a node of u gives the degenerate cases of 2D CHyQMOM;
 - seeded mixtures of two trivariate Gaussians, with the middle flatness of
   2019 eq. A.29 as printed, for inputs that take no branch;
-- exactly degenerate weighted points over offsets, units and M_{0,0,0}.
+- exactly degenerate weighted points over offsets, units and M_{0,0,0}, with
+  100 random planes w = c_0 + c_2 v, half of them with the offset on v alone
+  and w of mean zero;
+- a plane w = c_0 + c_2 v disturbed so that the quotient of eq. 30 lies 1e-8
+  below one in magnitude.
 Writes chyqmom_pair_statistics.inc. Requires mpmath.
 
     python3 chyqmom_pair_statistics.py
@@ -360,33 +364,93 @@ SHAPES = {
     "w_constant": ([1, 2, 1, 3, 1], U, V, [F(-1, 2)] * 5),
     "points_on_a_line": ([1, 2, 1, 3, 1], U, [2 * x + F(3, 10) for x in U], [-x + F(1, 5) for x in U]),
     "points_on_a_plane": ([1, 2, 1, 3, 1], U, V, [F(1, 4) - x / 2 + 2 * y for x, y in zip(U, V)]),
+    "points_on_a_plane_of_v": ([1, 2, 1, 3, 1], U, V, [F(1, 4) - 2 * y for y in V]),
 }
 OFFSETS = [F(0), F(1), F(10), F(100), F(1000)]
 UNITS = [F(1, 10**6), F(1), F(10**6)]
 MASSES = [F(1, 10**20), F(1), F(10**20)]
+SLOPES = [F(k, 4) for k in (-12, -8, -6, -4, -3, -2, -1, 1, 2, 3, 4, 6, 8, 12)]
+
+
+def transformed_raw(w, u, v, x, offset, unit, mass):
+    return points_raw([mass * p for p in w], [unit * (y + offset) for y in u], [unit * (y + offset) for y in v], [unit * (y + offset) for y in x])
+
+
+def random_planes_of_v(count):
+    # Weighted points with binary-fraction weights and coordinates on random
+    # planes w = c_0 + c_2 v, each at an offset, unit and M_{0,0,0} of the
+    # degenerate inputs. u and v are neither constant nor on a line, so that
+    # the quotient of Patel, Desjardins & Fox (2019, eq. 30) is exactly +1 or
+    # -1. Every second plane has the offset on v alone and w = c_2 (v - mean_v),
+    # of mean zero. The rounding of the denominator of eq. 30 through the
+    # variance of v, which the offset carries, then exceeds that of its
+    # numerator.
+    generator = random.Random(20261229)
+    for index in range(count):
+        while True:
+            n = generator.randint(5, 8)
+            w = [F(generator.randint(1, 8), 8) for _ in range(n)]
+            u = [F(generator.randint(-12, 12), 4) for _ in range(n)]
+            v = [F(generator.randint(-12, 12), 4) for _ in range(n)]
+            central = central_of(points_raw(w, u, v, v))
+            if central(2, 0, 0) * central(0, 2, 0) - central(1, 1, 0) ** 2 != 0:
+                break
+        c2 = generator.choice(SLOPES)
+        offset, unit, mass = generator.choice(OFFSETS), generator.choice(UNITS), generator.choice(MASSES)
+        if index % 2:
+            mean_v = sum(p * y for p, y in zip(w, v)) / sum(w)
+            yield offset == 0, points_raw([mass * p for p in w], [unit * x for x in u], [unit * (y + offset) for y in v],
+                                          [unit * c2 * (y - mean_v) for y in v])
+        else:
+            c0 = F(generator.randint(-8, 8), 4)
+            yield offset == 0, transformed_raw(w, u, v, [c0 + c2 * y for y in v], offset, unit, mass)
 
 
 def degenerate_lines():
-    # The quotient of eq. 30 on the plane exceeds one by far more than the
-    # offsets and units can change it.
+    # The quotient of Patel, Desjardins & Fox (2019, eq. 30) on the plane with
+    # c_1 nonzero exceeds one by far more than the offsets and units can change
+    # it.
     margins = []
     _, flags, _, _ = papers_form(points_raw(*SHAPES["points_on_a_plane"]), margins)
-    assert flags[4] and margins[2] > 1e-2, (flags, margins[2])
+    assert flags[4] and margins[4] > 1e-3, (flags, margins[4])
     lines = ["const std::vector<DegenerateCase> degenerate_cases{"]
     for name, (w, u, v, x) in SHAPES.items():
         for offset in OFFSETS:
             for unit in UNITS:
                 for mass in MASSES:
-                    raw = points_raw([mass * p for p in w], [unit * (y + offset) for y in u], [unit * (y + offset) for y in v],
-                                     [unit * (y + offset) for y in x])
+                    raw = transformed_raw(w, u, v, x, offset, unit, mass)
                     lines.append(f"    {{DegenerateShape::{name}, {str(offset == 0).lower()}, {moments_initializer(raw)}}},")
+    for without_offset, raw in random_planes_of_v(100):
+        lines.append(f"    {{DegenerateShape::points_on_a_plane_of_v, {str(without_offset).lower()}, {moments_initializer(raw)}}},")
     lines.append("};")
     return lines
 
 
+def near_plane_lines():
+    # w = 1/4 - 2 v + delta W on the points of the plane shapes. The quotient
+    # of Patel, Desjardins & Fox (2019, eq. 30) falls below one in magnitude as
+    # delta^2, and delta, rounded to double, is chosen so that it lies 1e-8
+    # below one.
+    target = mp.mpf("1e-8")
+
+    def near_plane(delta):
+        raw = points_raw([1, 2, 1, 3, 1], U, V, [F(1, 4) - 2 * y + delta * z for y, z in zip(V, W)])
+        _, flags, rho, _ = papers_form(raw, [])
+        assert not flags[4]
+        return raw, rho
+
+    delta = F(1, 2**10)
+    for _ in range(3):
+        _, rho = near_plane(delta)
+        delta = F(float(to_mp(delta) * mp.sqrt(target / (1 - abs(rho)))))
+    raw, rho = near_plane(delta)
+    assert abs(1 - abs(rho) - target) < target / 1000, 1 - abs(rho)
+    return [f"const BlockMoments near_plane{moments_initializer(raw)};", f"constexpr double near_plane_correlation = {float(rho)!r};"]
+
+
 def main():
     lines = ["// Generated by chyqmom_pair_statistics.py; do not edit.", ""]
-    for block in (gaussian_lines(), papers_lines(), seeded_lines(), degenerate_lines()):
+    for block in (gaussian_lines(), papers_lines(), seeded_lines(), degenerate_lines(), near_plane_lines()):
         lines += block + [""]
     Path(__file__).with_suffix(".inc").write_text("\n".join(lines))
 

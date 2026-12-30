@@ -415,6 +415,393 @@ void test_open_and_prepared_cases_agree_for_chyqmom_coordinates()
     }
 }
 
+// The chyqmom coordinates u, v and w, phase-space dimensions 0, 1 and 2.
+qmomkit::PhaseSpaceHierarchy three_coordinate_hierarchy(const std::vector<std::size_t>& order)
+{
+    qmomkit::HierarchyFamilies families;
+    families.coordinates = {{QmomFamily::chyqmom}, {QmomFamily::chyqmom}, {QmomFamily::chyqmom}};
+    return {{2, 2, 2}, order, families};
+}
+
+struct ThreeCoordinatePoints
+{
+    std::vector<double> weights;
+    std::vector<double> u;
+    std::vector<double> v;
+    std::vector<double> w;
+};
+
+// Points of the verification case chyqmom_pair_statistics whose statistics take
+// no branch in the conditioning order u, v, w, and points whose statistics of
+// v are projected in that order.
+const ThreeCoordinatePoints three_coordinates_without_branch{
+    {0.625, 1.0, 0.375, 0.875, 1.0}, {-1.75, 2.25, 3.0, -2.0, -2.25}, {3.0, 1.0, -0.75, 0.5, -2.25}, {3.0, -3.0, 0.5, -0.75, -1.0}};
+const ThreeCoordinatePoints three_coordinates_with_projection{{0.625, 1.0, 0.125, 1.0, 1.0, 0.5},
+                                                              {2.5, -1.25, 0.5, -1.5, -1.25, 2.75},
+                                                              {-2.25, 0.5, -0.5, -2.0, 0.0, -1.5},
+                                                              {1.75, 2.75, -1.0, 1.0, -3.0, 1.75}};
+
+// The raw moments of the points over the moment extents of three chyqmom
+// coordinates, 5 in each coordinate.
+qmomkit::RawMomentTensor moments_of(const ThreeCoordinatePoints& points)
+{
+    const std::vector<std::size_t> extents{5, 5, 5};
+    std::vector<double> values(125, 0.0);
+    for (std::size_t flat = 0; flat < values.size(); ++flat)
+    {
+        const qmomkit::MultiIndex index = qmomkit::unflatten_multi_index(flat, extents);
+        for (std::size_t point = 0; point < points.weights.size(); ++point)
+        {
+            values[flat] += points.weights[point] * std::pow(points.u[point], static_cast<int>(index[0])) *
+                            std::pow(points.v[point], static_cast<int>(index[1])) * std::pow(points.w[point], static_cast<int>(index[2]));
+        }
+    }
+    return {extents, values};
+}
+
+qmomkit::CqmomCase three_coordinate_case(const std::vector<std::size_t>& order, const qmomkit::RawMomentTensor& moments, const bool adaptive = true)
+{
+    qmomkit::CqmomCase cqmom_case{qmomkit::extract_cqmom_moments(moments, qmomkit::create_cqmom_moment_layout(three_coordinate_hierarchy(order)))};
+    cqmom_case.qmom_options.adaptive = adaptive;
+    return cqmom_case;
+}
+
+// The case of the given sixteen moments, in the order of the layout.
+qmomkit::CqmomCase three_coordinate_case_of_moments(const std::vector<std::size_t>& order, std::vector<double> values)
+{
+    return qmomkit::CqmomCase{qmomkit::CqmomMomentData{qmomkit::create_cqmom_moment_layout(three_coordinate_hierarchy(order)), std::move(values)}};
+}
+
+// Isotropic diffusion in velocity with coefficient D in three coordinates,
+// whose moments change as d M_e / d t = D sum_d e_d (e_d - 1) M_{e - 2 e_d}.
+qmomkit::CqmomMomentSource three_coordinate_velocity_diffusion(const double diffusivity)
+{
+    return [diffusivity](double, const qmomkit::CqmomSourceContext& context)
+    {
+        std::vector<double> rate(context.size(), 0.0);
+        for (std::size_t i = 0; i < rate.size(); ++i)
+        {
+            const qmomkit::MultiIndexView index = context.index(i);
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                if (index[axis] >= 2)
+                {
+                    qmomkit::MultiIndex lower{index[0], index[1], index[2]};
+                    lower[axis] -= 2;
+                    rate[i] += diffusivity * static_cast<double>(index[axis] * (index[axis] - 1)) * context.moment(lower);
+                }
+            }
+        }
+        return qmomkit::CqmomMomentRate{rate};
+    };
+}
+
+// The sixteen moments after diffusion with coefficient D over the time step,
+// from the exact solution of their rates, as diffused_moments gives them for
+// two coordinates. The cross moments keep their values.
+std::vector<double> three_coordinate_diffused_moments(const qmomkit::MultiIndexTable& indices, const std::vector<double>& values,
+                                                      const double diffusivity, const double time_step)
+{
+    const auto value = [&indices, &values](const qmomkit::MultiIndex& index)
+    {
+        for (std::size_t i = 0; i < values.size(); ++i)
+        {
+            if (indices[i] == index)
+            {
+                return values[i];
+            }
+        }
+        QMOMKIT_VERIFY_CHECK(false);
+        return 0.0;
+    };
+    const double d = diffusivity * time_step;
+    std::vector<double> diffused = values;
+    for (std::size_t i = 0; i < values.size(); ++i)
+    {
+        const qmomkit::MultiIndexView index = indices[i];
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            const auto lower = [&](const std::size_t steps)
+            {
+                qmomkit::MultiIndex lowered{index[0], index[1], index[2]};
+                lowered[axis] -= steps;
+                return value(lowered);
+            };
+            switch (index[axis])
+            {
+            case 2:
+                diffused[i] += 2.0 * d * lower(2);
+                break;
+            case 3:
+                diffused[i] += 6.0 * d * lower(2);
+                break;
+            case 4:
+                diffused[i] += (12.0 * d * lower(2)) + (12.0 * d * d * lower(4));
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    return diffused;
+}
+
+// M_{i,j,k} of a quadrature.
+double raw_moment(const std::vector<double>& weights, const std::vector<std::vector<double>>& abscissas, const qmomkit::MultiIndexView index)
+{
+    double sum = 0.0;
+    for (std::size_t node = 0; node < weights.size(); ++node)
+    {
+        double contribution = weights[node];
+        for (std::size_t axis = 0; axis < abscissas.size(); ++axis)
+        {
+            contribution *= std::pow(abscissas[axis][node], static_cast<int>(index[axis]));
+        }
+        sum += contribution;
+    }
+    return sum;
+}
+
+void test_three_coordinate_first_level_failure_propagates_as_qmom_failed()
+{
+    // Moments of points with negative weights have M_{0,0,0} < 0, so the
+    // three-node rule of the first coordinate fails. In every conditioning
+    // order, the failure reaches compute_cqmom, state_candidate and the
+    // post-source reconstruction of a source step as qmom_failed in the first
+    // coordinate.
+    ThreeCoordinatePoints negative = three_coordinates_without_branch;
+    for (double& weight : negative.weights)
+    {
+        weight = -weight;
+    }
+    const qmomkit::RawMomentTensor failing = moments_of(negative);
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::CqmomResult failed = qmomkit::compute_cqmom(three_coordinate_case(order, failing));
+        QMOMKIT_VERIFY_CHECK(failed.status == qmomkit::CqmomStatus::qmom_failed);
+        QMOMKIT_VERIFY_CHECK(failed.failed_phase_space_dimension == order[0]);
+        QMOMKIT_VERIFY_CHECK(!failed.message.empty());
+
+        const qmomkit::CqmomPreparedCase prepared_case{three_coordinate_case(order, moments_of(three_coordinates_without_branch))};
+        const qmomkit::CqmomStateCandidate candidate = prepared_case.state_candidate(three_coordinate_case(order, failing).moments);
+        QMOMKIT_VERIFY_CHECK(candidate.status == qmomkit::StateCandidateStatus::reconstruction_failed);
+        QMOMKIT_VERIFY_CHECK(candidate.reconstruction_status == qmomkit::CqmomStatus::qmom_failed);
+        QMOMKIT_VERIFY_CHECK(candidate.message == failed.message);
+
+        const qmomkit::CqmomState state = prepared_case.initial_state();
+        const qmomkit::CqmomPhaseSpaceEvolutionResult evolved = qmomkit::advance_cqmom_moment_source(state, 0.0, 1.0, source_from_to(state, failing));
+        QMOMKIT_VERIFY_CHECK(evolved.status == qmomkit::PhaseSpaceEvolutionStatus::inversion_failed);
+        QMOMKIT_VERIFY_CHECK(evolved.diagnostics.failed_stage == qmomkit::PhaseSpaceEvolutionStage::post_source_inversion);
+        QMOMKIT_VERIFY_CHECK(evolved.diagnostics.post_source_cqmom_status == qmomkit::CqmomStatus::qmom_failed);
+        QMOMKIT_VERIFY_CHECK(evolved.state.moment_values() == state.moment_values());
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+void test_fixed_mode_of_three_coordinates_is_refused_by_every_workflow()
+{
+    // As for two chyqmom coordinates, fixed node counts are invalid input for
+    // compute_cqmom and state_candidate, and initial_state throws with the same
+    // message.
+    const std::string message = "The chyqmom family requires adaptive node counts.";
+    const qmomkit::CqmomCase fixed_case = three_coordinate_case({0, 1, 2}, moments_of(three_coordinates_without_branch), false);
+    const qmomkit::CqmomResult open_result = qmomkit::compute_cqmom(fixed_case);
+    QMOMKIT_VERIFY_CHECK(open_result.status == qmomkit::CqmomStatus::invalid_input && open_result.message == message);
+
+    const qmomkit::CqmomPreparedCase prepared_case{fixed_case};
+    const qmomkit::CqmomResult prepared_result = qmomkit::compute_cqmom(prepared_case);
+    QMOMKIT_VERIFY_CHECK(prepared_result.status == qmomkit::CqmomStatus::invalid_input && prepared_result.message == message);
+
+    const qmomkit::CqmomStateCandidate candidate = prepared_case.state_candidate(fixed_case.moments);
+    QMOMKIT_VERIFY_CHECK(candidate.status == qmomkit::StateCandidateStatus::invalid_input);
+    QMOMKIT_VERIFY_CHECK(candidate.reconstruction_status == qmomkit::CqmomStatus::invalid_input);
+    QMOMKIT_VERIFY_CHECK(candidate.message == message);
+
+    for (const auto& initial_state :
+         {std::function<void()>([&] { (void)fixed_case.initial_state(); }), std::function<void()>([&] { (void)prepared_case.initial_state(); })})
+    {
+        bool threw = false;
+        try
+        {
+            initial_state();
+        }
+        catch (const std::runtime_error& error)
+        {
+            threw = true;
+            QMOMKIT_VERIFY_CHECK(std::string(error.what()) == "CQMOM initial state quadrature reconstruction failed: " + message);
+        }
+        QMOMKIT_VERIFY_CHECK(threw);
+    }
+}
+
+void test_strang_step_of_three_coordinates_matches_the_split_step_built_by_hand()
+{
+    // Drag toward the carrier velocity (U, V, W) with relaxation time tau moves
+    // a node as u(t) = U + (u(0) - U) exp(-t / tau), and v and w likewise. A
+    // Strang step advects the nodes over half the time step, advances the
+    // sixteen moments of the advected nodes with the diffusion source over the
+    // time step, reconstructs from them and advects the nodes over the other
+    // half. The same step built by hand from the exact drag and the exact
+    // change of the moments must agree to 1e-10 in every conditioning order,
+    // as for two chyqmom coordinates, with the largest error observed 2e-12.
+    // The records of the post-source reconstruction report the flags of the
+    // reconstruction built by hand. Two of the twelve combinations of points
+    // and orders take a projection there, so that the flags are not all false.
+    // The diffusion moves the statistics off the projection in the other
+    // combinations, including those in which the points project before the
+    // step.
+    const std::vector<double> carriers{0.25, -0.5, 0.75};
+    const double relaxation_time = 0.5;
+    const double diffusivity = 0.05;
+    const double time_step = 0.1;
+    const auto drag = [&](const double coordinate, const double carrier, const double duration)
+    { return carrier + ((coordinate - carrier) * std::exp(-duration / relaxation_time)); };
+    const qmomkit::PhaseSpaceVelocity velocity =
+        [&](double, const std::vector<double>& coordinates, std::vector<double>& velocities, const std::size_t dimensions)
+    {
+        for (std::size_t entry = 0; entry < coordinates.size(); ++entry)
+        {
+            velocities[entry] = (carriers[entry % dimensions] - coordinates[entry]) / relaxation_time;
+        }
+    };
+    qmomkit::CqmomPhaseSpaceEvolutionOptions options;
+    options.node_options.adaptive_options.relative_tolerance = 1.0e-12;
+    options.node_options.adaptive_options.absolute_tolerance = 1.0e-14;
+    constexpr double tolerance = 1.0e-10;
+
+    std::size_t projected = 0;
+    for (const ThreeCoordinatePoints* points : {&three_coordinates_without_branch, &three_coordinates_with_projection})
+    {
+        std::vector<std::size_t> order{0, 1, 2};
+        do
+        {
+            qmomkit::CqmomCase cqmom_case = three_coordinate_case(order, moments_of(*points));
+            cqmom_case.diagnostic_level = qmomkit::CqmomDiagnosticLevel::basic;
+            const qmomkit::CqmomPreparedCase prepared_case{cqmom_case};
+            const qmomkit::CqmomState state = prepared_case.initial_state();
+            const qmomkit::CqmomPhaseSpaceEvolutionResult result =
+                qmomkit::advance_cqmom_phase_space(state, 0.0, time_step, velocity, three_coordinate_velocity_diffusion(diffusivity), options);
+            QMOMKIT_VERIFY_CHECK(result.ok());
+
+            // The first half of the drag and the moments of the moved nodes.
+            const qmomkit::CqmomQuadrature& initial = state.quadrature();
+            std::vector<std::vector<double>> moved = initial.abscissas();
+            for (std::size_t node = 0; node < initial.weights().size(); ++node)
+            {
+                for (std::size_t axis = 0; axis < 3; ++axis)
+                {
+                    moved[axis][node] = drag(moved[axis][node], carriers[axis], 0.5 * time_step);
+                }
+            }
+            const qmomkit::MultiIndexTable indices = qmomkit::create_cqmom_moment_layout(three_coordinate_hierarchy(order)).required_indices;
+            std::vector<double> advected(indices.size(), 0.0);
+            for (std::size_t i = 0; i < indices.size(); ++i)
+            {
+                advected[i] = raw_moment(initial.weights(), moved, indices[i]);
+            }
+
+            // The source over the time step and the reconstruction.
+            qmomkit::CqmomCase post_source_case =
+                three_coordinate_case_of_moments(order, three_coordinate_diffused_moments(indices, advected, diffusivity, time_step));
+            post_source_case.diagnostic_level = qmomkit::CqmomDiagnosticLevel::basic;
+            const qmomkit::CqmomResult post_source = qmomkit::compute_cqmom(post_source_case);
+            QMOMKIT_VERIFY_CHECK(post_source.ok());
+            const std::vector<qmomkit::CqmomDiagnostics>& records = result.diagnostics.post_source_cqmom_diagnostics;
+            QMOMKIT_VERIFY_CHECK(records.size() == post_source.diagnostics.size());
+            for (std::size_t record = 0; record < records.size(); ++record)
+            {
+                const qmomkit::CqmomDiagnostics& actual = records[record];
+                const qmomkit::CqmomDiagnostics& expected = post_source.diagnostics[record];
+                QMOMKIT_VERIFY_CHECK(actual.conditioning_level == expected.conditioning_level);
+                QMOMKIT_VERIFY_CHECK(actual.chyqmom_limited == expected.chyqmom_limited && actual.chyqmom_projected == expected.chyqmom_projected);
+                QMOMKIT_VERIFY_CHECK(actual.chyqmom_third_limited == expected.chyqmom_third_limited &&
+                                     actual.chyqmom_third_projected == expected.chyqmom_third_projected);
+                QMOMKIT_VERIFY_CHECK(actual.chyqmom_correlation_limited == expected.chyqmom_correlation_limited);
+            }
+            projected += (records.front().chyqmom_projected || records.front().chyqmom_third_projected) ? 1 : 0;
+
+            // The second half of the drag.
+            const qmomkit::CqmomQuadrature& actual = result.state.quadrature();
+            const std::vector<double>& weights = post_source.quadrature.weights();
+            QMOMKIT_VERIFY_CHECK(actual.weights().size() == weights.size());
+            QMOMKIT_VERIFY_CHECK(actual.terminal_paths() == post_source.quadrature.terminal_paths());
+            std::vector<std::vector<double>> expected = post_source.quadrature.abscissas();
+            for (std::size_t node = 0; node < weights.size(); ++node)
+            {
+                QMOMKIT_VERIFY_NEAR(actual.weights()[node], weights[node], tolerance);
+                for (std::size_t axis = 0; axis < 3; ++axis)
+                {
+                    expected[axis][node] = drag(expected[axis][node], carriers[axis], 0.5 * time_step);
+                    QMOMKIT_VERIFY_NEAR(actual.abscissas()[axis][node], expected[axis][node], tolerance);
+                }
+            }
+            for (std::size_t i = 0; i < indices.size(); ++i)
+            {
+                const double moment = raw_moment(weights, expected, indices[i]);
+                QMOMKIT_VERIFY_NEAR(result.state.moment_values()[i], moment, tolerance * (1.0 + std::abs(moment)));
+            }
+            check_same_counts(result.state, qmomkit::CqmomPreparedCase{post_source_case}.initial_state());
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+    QMOMKIT_VERIFY_CHECK(projected == 2);
+}
+
+void test_node_counts_of_three_coordinates_are_not_limited_by_growth()
+{
+    // A state of two weighted points holds two nodes at the root and one in
+    // every branch of v and of w. Within one source step, diffusion with D t = 1
+    // makes the moments interior and keeps the statistics off eta = 1 + q^2,
+    // which the projection still puts them on in some conditioning orders for
+    // D t = 0.5. Every branch then holds three nodes, as the reconstruction of
+    // the post-source moments does, in every conditioning order, so each
+    // branch of v and of w grows from one node to three.
+    const ThreeCoordinatePoints two_points{{0.375, 0.625}, {-1.0, 1.5}, {2.0, -0.75}, {0.5, -1.25}};
+    const double diffusivity = 1.0;
+    const double time_step = 1.0;
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::CqmomPreparedCase prepared_case{three_coordinate_case(order, moments_of(two_points))};
+        const qmomkit::CqmomState state = prepared_case.initial_state();
+        const std::vector<qmomkit::CqmomActiveBranchCount>& before = state.active_branch_counts();
+        QMOMKIT_VERIFY_CHECK(before.size() == 5);
+        for (const qmomkit::CqmomActiveBranchCount& count : before)
+        {
+            QMOMKIT_VERIFY_CHECK(count.active_node_count == (count.conditioning_level == 0 ? 2 : 1));
+        }
+
+        const qmomkit::CqmomPhaseSpaceEvolutionResult result =
+            qmomkit::advance_cqmom_moment_source(state, 0.0, time_step, three_coordinate_velocity_diffusion(diffusivity));
+        QMOMKIT_VERIFY_CHECK(result.ok());
+        const std::vector<qmomkit::CqmomActiveBranchCount>& after = result.state.active_branch_counts();
+        QMOMKIT_VERIFY_CHECK(after.size() == 13);
+        QMOMKIT_VERIFY_CHECK(
+            std::all_of(after.begin(), after.end(), [](const qmomkit::CqmomActiveBranchCount& count) { return count.active_node_count == 3; }));
+
+        const qmomkit::CqmomCase post_source_case = three_coordinate_case_of_moments(
+            order, three_coordinate_diffused_moments(qmomkit::create_cqmom_moment_layout(three_coordinate_hierarchy(order)).required_indices,
+                                                     state.moment_values(), diffusivity, time_step));
+        check_same_counts(result.state, qmomkit::CqmomPreparedCase{post_source_case}.initial_state());
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+void test_open_and_prepared_cases_agree_for_three_chyqmom_coordinates()
+{
+    // In every conditioning order, the open and the prepared case give the
+    // same quadrature and the same initial state, with 27 nodes in the order
+    // u, v, w, in which the points take no branch.
+    std::vector<std::size_t> order{0, 1, 2};
+    do
+    {
+        const qmomkit::CqmomCase cqmom_case = three_coordinate_case(order, moments_of(three_coordinates_without_branch));
+        const qmomkit::CqmomPreparedCase prepared_case{cqmom_case};
+        const qmomkit::CqmomResult open = qmomkit::compute_cqmom(cqmom_case);
+        QMOMKIT_VERIFY_CHECK(open.ok() && (order != std::vector<std::size_t>{0, 1, 2} || open.quadrature.total_nodes() == 27));
+        check_identical(qmomkit::compute_cqmom(prepared_case), open);
+        check_identical(prepared_case.initial_state(), cqmom_case.initial_state());
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -427,5 +814,11 @@ int main(const int argc, char** argv)
             {"strang_step_matches_the_split_step_built_by_hand", test_strang_step_matches_the_split_step_built_by_hand},
             {"block_node_counts_are_not_limited_by_growth", test_block_node_counts_are_not_limited_by_growth},
             {"open_and_prepared_cases_agree_for_chyqmom_coordinates", test_open_and_prepared_cases_agree_for_chyqmom_coordinates},
+            {"three_coordinate_first_level_failure_propagates_as_qmom_failed", test_three_coordinate_first_level_failure_propagates_as_qmom_failed},
+            {"fixed_mode_of_three_coordinates_is_refused_by_every_workflow", test_fixed_mode_of_three_coordinates_is_refused_by_every_workflow},
+            {"strang_step_of_three_coordinates_matches_the_split_step_built_by_hand",
+             test_strang_step_of_three_coordinates_matches_the_split_step_built_by_hand},
+            {"node_counts_of_three_coordinates_are_not_limited_by_growth", test_node_counts_of_three_coordinates_are_not_limited_by_growth},
+            {"open_and_prepared_cases_agree_for_three_chyqmom_coordinates", test_open_and_prepared_cases_agree_for_three_chyqmom_coordinates},
         });
 }

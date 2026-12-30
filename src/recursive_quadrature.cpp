@@ -784,38 +784,85 @@ ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& fir
     // partial covariance C_{0,1,1} - C_{1,1,0} C_{1,0,1} / C_{2,0,0}, which
     // needs no square roots, with the covariances computed as in the 2D child
     // statistics. With a first level of one node, u has no covariance with v
-    // or w.
+    // or w. numerator_bound over-estimates the rounding of the numerator from
+    // absolute values, as the 2D child statistics bound the rounding of their
+    // determinant. A covariance such as C_{0,1,1} = M_{0,1,1} / M_{0,0,0} -
+    // mean_v mean_w rounds by at most a multiple of epsilon times
+    // |M_{0,1,1} / M_{0,0,0}| + |mean_v mean_w|, and C_{2,0,0} by a multiple
+    // of epsilon times C_{2,0,0} + 2 mean_u^2. The rounding of the last term,
+    // C_{1,1,0} C_{1,0,1} / C_{2,0,0}, is that of each of its three factors
+    // times the magnitude of the other two. A product of the absolute-value
+    // bounds of two factors would grow with the fourth power of the distance
+    // of the means from zero and swamp the bound far from zero.
     const ThreeNodeStatistics& first = first_level.statistics;
     const std::vector<double>& weights = first_level.quadrature.weights;
     const double zeroth = second_moments[0];
     const double second_mean = result.second.marginal.mean;
     const double third_mean = result.third.marginal.mean;
     double numerator = (pair_cross_moment / zeroth) - (second_mean * third_mean);
+    double numerator_bound = std::abs(pair_cross_moment / zeroth) + std::abs(second_mean * third_mean);
     if (weights.size() > 1)
     {
         const double second_covariance = (second_cross_moment / zeroth) - (first.mean * second_mean);
         const double third_covariance = (third_cross_moment / zeroth) - (first.mean * third_mean);
         numerator -= (second_covariance * third_covariance) / first.variance;
+        const double second_cross_bound = std::abs(second_cross_moment / zeroth) + std::abs(first.mean * second_mean);
+        const double third_cross_bound = std::abs(third_cross_moment / zeroth) + std::abs(first.mean * third_mean);
+        const double first_bound = first.variance + (2.0 * first.mean * first.mean);
+        numerator_bound +=
+            (((second_cross_bound * std::abs(third_covariance)) + (std::abs(second_covariance) * third_cross_bound)) / first.variance) +
+            (std::abs(second_covariance * third_covariance) * first_bound / (first.variance * first.variance));
     }
 
     // The denominator is zero when the product of the two conditional
     // variances is zero at every node. The degenerate cases and the limiter of
     // the 2D child statistics set a zero variance exactly, so that a test for
     // exactly zero finds them, and the correlation then stays 0, as Appendix
-    // A.2 sets it for conditional variances close to zero. A quotient beyond
-    // +1 or -1 gives kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the
-    // correlation +1 or -1 exactly.
+    // A.2 sets it for conditional variances close to zero. A positive
+    // denominator therefore comes with positive marginal variances of v and
+    // w, by which the bound below divides.
     double denominator = 0.0;
     for (std::size_t node = 0; node < weights.size(); ++node)
     {
         const double weight = weights[node] / zeroth;
         denominator += weight * std::sqrt(result.second.children[node].variance * result.third.children[node].variance);
     }
+
+    // On a plane w = c_0 + c_2 v, the conditional variances of w are c_2^2
+    // times those of v, and the quotient of Patel, Desjardins & Fox (2019,
+    // eq. 30) is +1 or -1 in exact arithmetic. Its computed value can lie a few
+    // epsilon on either side, and below one the middle level would take its
+    // general case with 1 - rho^2 of the order of epsilon. A quotient within
+    // the rounding bound of +1 or -1 is therefore set to +1 or -1 exactly, and
+    // correlation_limited stays false. On such a plane, the line that the
+    // middle level then takes changes no moment beyond rounding. For points
+    // within the bound of such a plane without lying on it, the line changes
+    // the third and fourth moments of w by a relative amount of the order of
+    // the square root of the bound divided by the denominator. That is about
+    // as much as the projection of the general case would change them, but
+    // without a flag. The bound adds the
+    // rounding of the numerator and that of the denominator through the
+    // variances of v and w, which scale the denominator. Each is bounded from
+    // absolute values with the multiplier of the 2D child statistics. The bound
+    // leaves out the rounding that the determinants of the pairs (u, v) and
+    // (u, w) pass to the denominator. That rounding grows without limit where
+    // u and v lie close to a line, and a bound that included it would set +1
+    // or -1 there also for a w unrelated to v, which would change M_{0,0,3}
+    // and M_{0,0,4}. A quotient beyond +1 or -1 by more than the bound gives
+    // kappa_vw = 1 / |quotient| < 1 in eq. 30, which makes the correlation +1
+    // or -1 exactly.
     if (denominator > 0.0)
     {
-        const double quotient = numerator / denominator;
-        result.correlation_limited = std::abs(quotient) > 1.0;
-        result.correlation = result.correlation_limited ? std::copysign(1.0, quotient) : quotient;
+        constexpr double roundoff_multiplier = 100.0;
+        const double second_variance = result.second.marginal.variance;
+        const double third_variance = result.third.marginal.variance;
+        const double second_relative_bound = (second_variance + (2.0 * second_mean * second_mean)) / second_variance;
+        const double third_relative_bound = (third_variance + (2.0 * third_mean * third_mean)) / third_variance;
+        const double bound = roundoff_multiplier * std::numeric_limits<double>::epsilon() *
+                             (numerator_bound + (denominator * (second_relative_bound + third_relative_bound)));
+        const double excess = std::abs(numerator) - denominator;
+        result.correlation_limited = excess > bound;
+        result.correlation = excess >= -bound ? std::copysign(1.0, numerator) : numerator / denominator;
     }
     return result;
 }
@@ -995,14 +1042,20 @@ using internal::BranchMomentSlice;
 using internal::DenseMatrix;
 using internal::LinearSolveResult;
 
-// What a branch of a later level of a CHyQMOM block receives from its parent
-// instead of a moment slice: the statistics from which
+// A branch of a later chyqmom level receives from its parent, instead of a
+// moment slice, the statistics of its own coordinate, from which
 // three_node_hyqmom_from_statistics builds its rule, and whether they lie on
-// eta = 1 + q^2.
+// eta = 1 + q^2. A branch of the second of three chyqmom levels also receives
+// the statistics of the next coordinate at its parent's node, whether they lie
+// on eta = 1 + q^2, and the conditional correlation of its own and the next
+// coordinate, from which it computes the statistics of its children.
 struct BlockChild
 {
     internal::ThreeNodeStatistics statistics;
     bool on_boundary = false;
+    internal::ThreeNodeStatistics next_statistics;
+    bool next_on_boundary = false;
+    double correlation = 0.0;
 };
 
 struct BranchState
@@ -2223,17 +2276,23 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
         const QmomFamily family = coordinate_family(request.hierarchy, phase_space_dimension);
         const std::size_t node_count = request.hierarchy.node_counts()[phase_space_dimension];
         const double coordinate_scale = level == 0 ? 0.0 : coordinate_scales[phase_space_dimension];
-        // The levels of chyqmom coordinates are block levels. The first block
-        // level reconstructs its coordinate from moments, and every later one
-        // from the statistics that its parent passed. A block level whose next
-        // coordinate is in the block computes the statistics of its children
-        // instead of their conditional moments.
+        // CHyQMOM reconstructs the levels of the chyqmom coordinates. The first
+        // of them reconstructs its coordinate from moments, and every later one
+        // from the statistics that its parent passed. A chyqmom level whose
+        // next coordinate is also a chyqmom coordinate computes the statistics
+        // of its children instead of their conditional moments. With three
+        // chyqmom coordinates, the first level computes those of the second
+        // and the third coordinate and their conditional correlation (Patel,
+        // Desjardins & Fox 2019, section 4.1), and the second level those of
+        // the third coordinate at its nodes (Appendix A.3).
         const bool block_level = family == QmomFamily::chyqmom;
         const bool first_block_level =
             block_level &&
             (level == 0 || coordinate_family(request.hierarchy, request.hierarchy.conditioning_order()[level - 1]) != QmomFamily::chyqmom);
         const bool block_parent = block_level && level + 1 < dimensions &&
                                   coordinate_family(request.hierarchy, request.hierarchy.conditioning_order()[level + 1]) == QmomFamily::chyqmom;
+        const bool pair_parent = first_block_level && level + 2 < dimensions &&
+                                 coordinate_family(request.hierarchy, request.hierarchy.conditioning_order()[level + 2]) == QmomFamily::chyqmom;
         std::vector<BranchState> next_branches;
         if (level + 1 < dimensions)
         {
@@ -2301,8 +2360,9 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             std::size_t requested_base_node_count = 0;
             std::size_t generalized_base_node_count = 0;
             std::vector<double> classical_abscissas;
-            // Set for the first block level only: the three-node HyQMOM of its
-            // coordinate, from which the statistics of its children start.
+            // Where a chyqmom level computes the statistics of its children,
+            // block_rule holds the three-node HyQMOM rule of its coordinate with
+            // the statistics it rests on, from which those statistics start.
             internal::ThreeNodeHyqmom block_rule;
             const std::optional<AbscissaBounds> support_interval = support_interval_for_dimension(request.coordinate_support, phase_space_dimension);
             if (block_level)
@@ -2315,6 +2375,10 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 else
                 {
                     quadrature = internal::three_node_hyqmom_from_statistics(branch.block_child.statistics, branch.block_child.on_boundary);
+                    if (block_parent)
+                    {
+                        block_rule = internal::ThreeNodeHyqmom{quadrature, branch.block_child.statistics};
+                    }
                 }
             }
             else if (family == QmomFamily::generalized)
@@ -2449,44 +2513,104 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
             ConditionalSliceResult conditional_slices;
             internal::ChyqmomChildStatistics block_children;
-            if (block_parent)
+            // Where the first of three chyqmom levels computes the statistics
+            // of its children, third_children and correlation hold the
+            // statistics of the third coordinate and the conditional
+            // correlation.
+            internal::ChyqmomChildStatistics third_children;
+            double correlation = 0.0;
+            if (block_parent && first_block_level)
             {
-                // In a block of two coordinates, the block parent is the first
-                // block level. Its slice holds, in conditioning order, the
-                // moments M_{0,0}, ..., M_{0,4} of the second coordinate and the
-                // cross moment M_{1,1}, from which CHyQMOM computes the
+                // The slice of the first chyqmom level holds, in conditioning
+                // order, the moments M_{0,0}, ..., M_{0,4} of each further
+                // chyqmom coordinate and the cross moment of every pair of
+                // chyqmom coordinates, from which CHyQMOM computes the
                 // statistics of the children.
                 const BranchMomentLayout& layout = *branch.moment_slice.layout;
-                MultiIndex index(layout.extents.size(), 0);
-                std::vector<double> second_moments(layout.extents[1]);
-                for (std::size_t order = 0; order < second_moments.size(); ++order)
+                const auto coordinate_moments = [&branch, &layout](const std::size_t axis)
                 {
-                    index[1] = order;
-                    second_moments[order] = branch.moment_slice.values[local_branch_offset(layout, index)];
+                    MultiIndex index(layout.extents.size(), 0);
+                    std::vector<double> moments(layout.extents[axis]);
+                    for (std::size_t order = 0; order < moments.size(); ++order)
+                    {
+                        index[axis] = order;
+                        moments[order] = branch.moment_slice.values[local_branch_offset(layout, index)];
+                    }
+                    return MomentSet(std::move(moments));
+                };
+                const auto cross_moment = [&branch, &layout](const std::size_t first_axis, const std::size_t second_axis)
+                {
+                    MultiIndex index(layout.extents.size(), 0);
+                    index[first_axis] = 1;
+                    index[second_axis] = 1;
+                    return branch.moment_slice.values[local_branch_offset(layout, index)];
+                };
+                if (pair_parent)
+                {
+                    internal::ChyqmomPairStatistics pair =
+                        internal::compute_chyqmom_pair_statistics(block_rule, coordinate_moments(1), coordinate_moments(2), cross_moment(0, 1),
+                                                                  cross_moment(0, 2), cross_moment(1, 2), wheeler_options);
+                    block_children = std::move(pair.second);
+                    third_children = std::move(pair.third);
+                    correlation = pair.correlation;
+                    branch_diagnostics.chyqmom_correlation_limited = pair.correlation_limited;
                 }
-                index[0] = 1;
-                index[1] = 1;
-                const double cross_moment = branch.moment_slice.values[local_branch_offset(layout, index)];
-                block_children =
-                    internal::compute_chyqmom_child_statistics(block_rule, MomentSet(std::move(second_moments)), cross_moment, wheeler_options);
-                if (block_children.status != QuadratureStatus::success)
+                else
                 {
-                    // The statistics fail only when the rule of the second
-                    // coordinate's marginal fails. That marginal is conditioned
-                    // on no node of this branch, so its record has the level of
-                    // the second coordinate and the path of this branch as its
-                    // parent path.
+                    block_children =
+                        internal::compute_chyqmom_child_statistics(block_rule, coordinate_moments(1), cross_moment(0, 1), wheeler_options);
+                }
+                // The statistics fail only when the rule of the marginal of a
+                // further chyqmom coordinate fails, first that of the second
+                // coordinate, then that of the third. That marginal is
+                // conditioned on no node of this branch, so its record has the
+                // level of its coordinate and the path of this branch as its
+                // parent path.
+                const auto record_marginal_failure = [&](const internal::ChyqmomChildStatistics& statistics, const std::size_t marginal_level)
+                {
                     RecursiveQuadratureBranchDiagnostics marginal_diagnostics{};
-                    marginal_diagnostics.conditioning_level = level + 1;
-                    marginal_diagnostics.phase_space_dimension = request.hierarchy.conditioning_order()[level + 1];
+                    marginal_diagnostics.conditioning_level = marginal_level;
+                    marginal_diagnostics.phase_space_dimension = request.hierarchy.conditioning_order()[marginal_level];
                     marginal_diagnostics.requested_node_count = request.hierarchy.maximum_node_counts()[marginal_diagnostics.phase_space_dimension];
                     marginal_diagnostics.adaptive_branch_counts_enabled = wheeler_options.adaptive;
-                    marginal_diagnostics.wheeler_status = block_children.status;
-                    marginal_diagnostics.message = block_children.message;
+                    marginal_diagnostics.wheeler_status = statistics.status;
+                    marginal_diagnostics.message = statistics.message;
                     publish_branch_diagnostics(marginal_diagnostics);
-                    record_failure(result, RecursiveQuadratureStatus::wheeler_failed, branch.path, level + 1, block_children.message);
+                    record_failure(result, RecursiveQuadratureStatus::wheeler_failed, branch.path, marginal_level, statistics.message);
+                };
+                if (block_children.status != QuadratureStatus::success)
+                {
+                    record_marginal_failure(block_children, level + 1);
                     return result;
                 }
+                if (third_children.status != QuadratureStatus::success)
+                {
+                    record_marginal_failure(third_children, level + 2);
+                    return result;
+                }
+                branch_diagnostics.chyqmom_limited = block_children.limited;
+                branch_diagnostics.chyqmom_projected = block_children.projected;
+                branch_diagnostics.chyqmom_third_limited = third_children.limited;
+                branch_diagnostics.chyqmom_third_projected = third_children.projected;
+            }
+            else if (block_parent)
+            {
+                // The second of three chyqmom levels computes the statistics of
+                // the third coordinate at its nodes from the statistics that its
+                // parent passed. They are the 2D child statistics of the second
+                // and the third coordinate with the conditional correlation rho
+                // (Patel, Desjardins & Fox 2019, Appendix A.3), computed from the
+                // covariance rho (C_{2,0|a} C_{0,2|a})^(1/2) and the determinant
+                // C_{2,0|a} C_{0,2|a} (1 - rho) (1 + rho). The determinant is
+                // exactly zero where |rho| = 1, which the call treats as a
+                // perfect correlation. The rule from statistics has weights that
+                // sum to one.
+                const internal::ThreeNodeStatistics& third = branch.block_child.next_statistics;
+                const double rho = branch.block_child.correlation;
+                const double variance_product = block_rule.statistics.variance * third.variance;
+                block_children = internal::compute_chyqmom_child_statistics(block_rule, 1.0, third, branch.block_child.next_on_boundary,
+                                                                            rho * std::sqrt(variance_product),
+                                                                            variance_product * (1.0 - rho) * (1.0 + rho), std::abs(rho) == 1.0);
                 branch_diagnostics.chyqmom_limited = block_children.limited;
                 branch_diagnostics.chyqmom_projected = block_children.projected;
             }
@@ -2557,7 +2681,14 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 {
                     if (block_parent)
                     {
-                        child.block_child = BlockChild{block_children.children[node], block_children.on_boundary};
+                        child.block_child.statistics = block_children.children[node];
+                        child.block_child.on_boundary = block_children.on_boundary;
+                        if (pair_parent)
+                        {
+                            child.block_child.next_statistics = third_children.children[node];
+                            child.block_child.next_on_boundary = third_children.on_boundary;
+                            child.block_child.correlation = correlation;
+                        }
                     }
                     else
                     {

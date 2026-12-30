@@ -38,15 +38,21 @@
 //     branch, the implemented flatness of the middle level differs by more
 //     than 0.1 from the flatness of 2019 eq. A.29 as printed, so a return to
 //     the misprint would fail this case;
-//   - degenerate_inputs_take_their_branch: five exactly degenerate shapes of
+//   - degenerate_inputs_take_their_branch: six exactly degenerate shapes of
 //     weighted points, a constant u, a constant v, a constant w, points on a
-//     line and points on a plane w = c_0 + c_1 u + c_2 v with c_1 nonzero, at
-//     offsets from 0 to 1000 standard deviations, in units from 1e-6 to 1e6
-//     and with M_{0,0,0} from 1e-20 to 1e20, give finite points and the
-//     degenerate statistics, and without offset the sixteen moments that
-//     their branches keep. A plane with c_1 = 0 makes the two conditional
-//     variances proportional, so that the quotient of eq. 30 is one only up
-//     to rounding, and is left out;
+//     line, points on a plane w = c_0 + c_1 u + c_2 v with c_1 nonzero and
+//     points on a plane w = c_0 + c_2 v, at offsets from 0 to 1000 standard
+//     deviations, in units from 1e-6 to 1e6 and with M_{0,0,0} from 1e-20 to
+//     1e20, and 100 random planes w = c_0 + c_2 v, each at one of these
+//     offsets, units and M_{0,0,0}, half of them with the offset on v alone
+//     and w of mean zero, give finite points and the degenerate statistics,
+//     and without offset the sixteen moments that their branches keep. A
+//     plane w = c_0 + c_2 v makes the two conditional variances
+//     proportional, so that the quotient of eq. 30 is +1 or -1 up to rounding,
+//     and the correlation must be +1 or -1 exactly without
+//     correlation_limited. A plane w = c_0 + c_2 v disturbed so that the
+//     quotient lies 1e-8 below one in magnitude must keep the quotient as its
+//     correlation;
 //   - order_inside_the_block_keeps_the_sixteen_moments: for the seeded inputs
 //     in each of the six conditioning orders, the composed points reproduce
 //     the sixteen moments where no projection acts and the correlation is not
@@ -72,7 +78,9 @@
 //   nodes. The script asserts that every decision of the seven sets of
 //   weighted points lies at least 1e-3 from its threshold, so that rounding
 //   cannot take another branch. The seeded mixtures have binary means,
-//   Cholesky factors and weights.
+//   Cholesky factors and weights. The correlation of the disturbed plane is
+//   the quotient of eq. 30 in the paper's form, and the script asserts that
+//   it lies 1e-8 below one in magnitude to within 1e-11.
 //
 // Error metric and pass criteria
 //   Positions relative to the standard deviation of their coordinate,
@@ -81,15 +89,16 @@
 //   flatness relative to 1 + |reference|, a central moment C_{i,j,k} relative
 //   to sigma_u^i sigma_v^j sigma_w^k, and a raw moment M_{i,j,k} relative to
 //   M_{0,0,0} (|mean_u| + sigma_u)^i (|mean_v| + sigma_v)^j
-//   (|mean_w| + sigma_w)^k, each with the tolerance 1e-12 of the
-//   two-dimensional CHyQMOM cases of README.md. The skewness and flatness of
-//   the middle level at different nodes of u are compared to 1e-11, since
-//   their rounding grows where v and w are strongly correlated given u, and
-//   random weighted points spread them by up to 6.3e-13. The largest errors
-//   observed are 1.6e-14 for the Gaussians, 2.4e-15 for the paper's form,
-//   5.6e-15 for the sixteen moments of the seeded inputs, 1.5e-15 for the
-//   degenerate inputs, 7.9e-15 for the six orders, and 9.4e-16 for the middle
-//   level across the nodes of u.
+//   (|mean_w| + sigma_w)^k, and the correlation absolutely, each with the
+//   tolerance 1e-12 of the two-dimensional CHyQMOM cases of README.md. The
+//   skewness and flatness of the middle level at different nodes of u are
+//   compared to 1e-11, since their rounding grows where v and w are strongly
+//   correlated given u, and random weighted points spread them by up to
+//   6.3e-13. The largest errors observed are 1.6e-14 for the Gaussians,
+//   2.4e-15 for the paper's form, 5.6e-15 for the sixteen moments of the
+//   seeded inputs, 1.2e-14 for the degenerate inputs, 5.6e-16 for the
+//   correlation of the disturbed plane, 7.9e-15 for the six orders, and
+//   9.4e-16 for the middle level across the nodes of u.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_chyqmom_pair_statistics_"
@@ -190,7 +199,8 @@ enum class DegenerateShape
     v_constant,
     w_constant,
     points_on_a_line,
-    points_on_a_plane
+    points_on_a_plane,
+    points_on_a_plane_of_v
 };
 
 struct DegenerateCase
@@ -486,7 +496,12 @@ void verify_degenerate_inputs_take_their_branch()
                                  uncorrelated);
             break;
         case DegenerateShape::points_on_a_plane:
-            QMOMKIT_VERIFY_CHECK(std::abs(block.pair.correlation) == 1.0 && block.pair.correlation_limited);
+        case DegenerateShape::points_on_a_plane_of_v:
+            // A plane with c_1 nonzero gives a quotient of Patel, Desjardins &
+            // Fox (2019, eq. 30) beyond one, and a plane with c_1 = 0 one
+            // within the rounding bound of one.
+            QMOMKIT_VERIFY_CHECK(std::abs(block.pair.correlation) == 1.0 &&
+                                 block.pair.correlation_limited == (degenerate.shape == DegenerateShape::points_on_a_plane));
             for (const qmomkit::internal::ChyqmomChildStatistics& middle : block.middle)
             {
                 QMOMKIT_VERIFY_CHECK(std::all_of(middle.children.begin(), middle.children.end(), zero_variance));
@@ -498,6 +513,14 @@ void verify_degenerate_inputs_take_their_branch()
             verify_kept_moments(block, degenerate.moments);
         }
     }
+
+    // A plane w = c_0 + c_2 v disturbed so that the quotient of Patel,
+    // Desjardins & Fox (2019, eq. 30) lies 1e-8 below one in magnitude keeps
+    // its quotient as the correlation.
+    const Block near = compose_block(near_plane);
+    QMOMKIT_VERIFY_CHECK(!near.pair.correlation_limited);
+    QMOMKIT_VERIFY_NEAR(near.pair.correlation, near_plane_correlation, tolerance);
+    verify_kept_moments(near, near_plane);
 }
 
 // The moments of the block in another conditioning order, in which

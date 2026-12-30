@@ -35,7 +35,7 @@ deliberate fault:
 - `cqmom_hyperbolic_insufficient_moments`: extent 4 on a hyperbolic axis with
   node count two, whose moment of order 4 is missing;
 - `cqmom_chyqmom_one_coordinate`\*: `qmom_family = classical, chyqmom`, one
-  chyqmom coordinate instead of two;
+  chyqmom coordinate instead of two or three;
 - `cqmom_chyqmom_abscissa_bounds`\*: bounds on a chyqmom coordinate, reported
   at the line of `support_lower`;
 - `cqmom_chyqmom_fixed`\*: `adaptive = false` with two chyqmom coordinates,

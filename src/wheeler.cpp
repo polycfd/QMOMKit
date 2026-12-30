@@ -1010,11 +1010,11 @@ Quadrature1D compute_hyperbolic_conditional_quadrature(const MomentSet& moments,
     return gauss_rule(moments, reconstruction.recurrence, node_count + 1);
 }
 
-ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options)
+ThreeNodeHyqmom compute_three_node_hyqmom(const MomentSet& moments, const WheelerOptions& options, const double coordinate_scale)
 {
     performance::record_wheeler_call();
     constexpr std::size_t node_count = 2;
-    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, 0.0, HyperbolicClosure::node_at_mean);
+    HyperbolicRecurrence reconstruction = hyperbolic_recurrence(moments, node_count, options, coordinate_scale, HyperbolicClosure::node_at_mean);
     if (reconstruction.outcome.has_value())
     {
         ThreeNodeHyqmom result{std::move(*reconstruction.outcome), {}};

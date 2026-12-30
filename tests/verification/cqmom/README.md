@@ -341,10 +341,11 @@ arithmetic and rounds it to double once.
 ### CHyQMOM coordinates
 
 `verification_cqmom_chyqmom_coordinates_*` (`chyqmom_coordinates.cpp`):
-a hierarchy of two `chyqmom` coordinates through `compute_cqmom`, a prepared
-case and its states. The script `chyqmom_coordinates.py` takes the inputs
-and the child statistics of the papers' form from
-`chyqmom_child_statistics.py`.
+a hierarchy of two or three `chyqmom` coordinates through `compute_cqmom`, a
+prepared case and its states. The script `chyqmom_coordinates.py` takes the
+inputs and the child statistics of the papers' form from
+`chyqmom_child_statistics.py`, and the inputs of three coordinates and the
+paper's form from `chyqmom_pair_statistics.py`.
 
 - `correlated_gaussians_reproduce_the_central_moments`: the four correlated
   Gaussians, in both conditioning orders. The terminal quadrature must
@@ -368,6 +369,25 @@ and the child statistics of the papers' form from
   $M_{1,2}$ of the two quadratures must agree where the papers' form limits in
   neither order, since both orders close them alike, and each of $M_{2,2}$,
   $M_{3,1}$ and $M_{1,3}$ must differ for more than half of the inputs.
+- `trivariate_gaussians_reproduce_the_central_moments`: the four trivariate
+  Gaussians, in all six conditioning orders. The terminal quadrature must
+  reproduce every central moment of total degree at most 5.
+- `terminal_nodes_of_three_coordinates_match_the_papers_form`: the seven sets
+  of weighted points of the pair statistics. The terminal weights and
+  abscissas must equal those of the paper's form at 50 digits, the record of
+  the first level must report the paper's flags of the statistics of $v$ and
+  of $w$ and of the correlation, and the records of the second level those of
+  the middle level.
+- `states_store_the_sixteen_moments`: the 200 seeded mixtures of the pair
+  statistics. A state must store the moments of its quadrature, which are the
+  sixteen moments except those that a projection or a correlation set to
+  $\pm 1$ of the paper's form changes, and the records must report these
+  branches exactly where the paper's form takes them.
+- `order_inside_three_coordinates_keeps_the_sixteen_moments`: the seeded
+  mixtures in each of the six conditioning orders. The records must report the
+  branches that change moments exactly where the paper's form takes them in
+  that order, and where it takes none, the state must store the sixteen
+  moments, which must hold for at least half of the combinations.
 
 ### Abscissa bounds
 
@@ -399,7 +419,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
 | CHyQMOM child statistics | $10^{-12}$ | means and variances relative to the standard deviation and variance of $v$, skewness and flatness relative to $1 + \lvert e\rvert$, central moments relative to $\sigma_u^i \sigma_v^j$, raw moments relative to $M_{0,0} (\lvert\bar u\rvert + \sigma_u)^i (\lvert\bar v\rvert + \sigma_v)^j$ | as for two dimensions; observed $4.5 \times 10^{-15}$ |
 | CHyQMOM pair statistics | $10^{-12}$; skewness and flatness of the middle level across the nodes of $u$ $10^{-11}$ | positions relative to the standard deviation of their coordinate, weights relative to $M_{0,0,0}$, statistics, central and raw moments as for the child statistics, in three coordinates, and the correlation absolutely | as for two dimensions; observed $1.6 \times 10^{-14}$. The middle level's skewness and flatness spread by up to $6.3 \times 10^{-13}$ on random weighted points, $9.4 \times 10^{-16}$ on the seeded inputs |
-| CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics | as for two dimensions; observed $5.8 \times 10^{-15}$ |
+| CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$ or $M_{0,0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics, in two or three coordinates | as for two dimensions; observed $5.8 \times 10^{-15}$ for two coordinates and $2.2 \times 10^{-14}$ for three |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |
 | `failure_paths` | none | the expected exception | |

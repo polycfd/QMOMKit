@@ -1,6 +1,6 @@
-// Two-dimensional CHyQMOM through the public CQMOM workflow, against
-// analytical moments of correlated Gaussians and references computed from the
-// papers' formulas at 50 digits.
+// Two- and three-dimensional CHyQMOM through the public CQMOM workflow,
+// against analytical moments of correlated Gaussians and references computed
+// from the papers' formulas at 50 digits.
 //
 // What is verified
 //   That a CQMOM hierarchy of two chyqmom coordinates, reconstructed through
@@ -39,6 +39,37 @@
 //     which the limiter breaks. The moments of fourth order M_{2,2}, M_{3,1}
 //     and M_{1,3} close differently in the two orders (2018, section 4.4), and
 //     each differs for more than half of the inputs.
+//   That a CQMOM hierarchy of three chyqmom coordinates, reconstructed likewise,
+//   gives the quadrature of 3D CHyQMOM (Patel, Desjardins & Fox 2019, section
+//   4.1 and Appendix A) and stores the moments that this quadrature
+//   reproduces:
+//   - trivariate_gaussians_reproduce_the_central_moments: for four trivariate
+//     Gaussians, in all six conditioning orders, the terminal quadrature
+//     reproduces every central moment of total degree at most 5;
+//   - terminal_nodes_of_three_coordinates_match_the_papers_form: for seven sets
+//     of weighted points that take no branch, the limiter of v, the limiter of
+//     w, the limiter of the middle level, the projection of v, the projection
+//     of the middle level and a conditional correlation set to +1 or -1, the
+//     terminal weights and abscissas equal those of the paper's form. The
+//     record of the first level reports the paper's flags of the statistics of
+//     v and of w and of the correlation, and the records of the second level
+//     report the limiter and the projection of the middle level exactly where
+//     the paper's form takes them;
+//   - states_store_the_sixteen_moments: for 200 seeded mixtures of two
+//     trivariate Gaussians in the order u, v, w, the moments that a state
+//     stores equal those of its quadrature. They equal the sixteen moments of
+//     eq. 26, except those that the branches of the paper's form change: a
+//     projection of v changes M_{0,3,0} and M_{0,4,0}, a projection of w or of
+//     the middle level M_{0,0,3} and M_{0,0,4}, and a correlation set to +1 or
+//     -1 these and M_{0,1,1}. At least one of these changes exactly where the
+//     paper's form takes such a branch, which the records report there and
+//     nowhere else. At least one input and at most half take one, so the case
+//     cannot pass vacuously;
+//   - order_inside_three_coordinates_keeps_the_sixteen_moments: for the seeded
+//     mixtures in each of the six conditioning orders, the records report the
+//     branches that change moments exactly where the paper's form takes them
+//     in that order, and where it takes none, the state stores the sixteen
+//     moments, which holds for at least half of the combinations.
 //
 // How the reference is constructed
 //   The script chyqmom_coordinates.py, beside this file, generated
@@ -51,7 +82,13 @@
 //   child statistics of chyqmom_child_statistics.py. The script gives the
 //   seeded mixtures the limited and projected flags of the papers' form with u
 //   first and with v first. The two weighted points have binary weights and
-//   abscissas, so their moments are exact in double precision.
+//   abscissas, so their moments are exact in double precision. The inputs of
+//   three chyqmom coordinates and the paper's form come from
+//   chyqmom_pair_statistics.py, which computes them likewise and evaluates the
+//   terminal points of the paper's form at 50 digits, with the departures of
+//   the implementation that chyqmom_pair_statistics.cpp states. The script
+//   gives the seeded mixtures the flags of the paper's form in each of the six
+//   conditioning orders.
 //
 // Error metric and pass criteria
 //   A central moment C_{i,j} relative to sigma_u^i sigma_v^j, a raw moment
@@ -66,7 +103,13 @@
 //   order differs between the orders when the difference exceeds 1e-3 of its
 //   scale. Five of the 200 seeded inputs project with u first, 180 project in
 //   neither order, and 165 of these are limited in neither order. M_{2,2},
-//   M_{3,1} and M_{1,3} differ for 131, 149 and 146 of the 180.
+//   M_{3,1} and M_{1,3} differ for 131, 149 and 146 of the 180. For three
+//   coordinates, the moments and positions are measured likewise, in three
+//   coordinates, with the same tolerance. The largest errors observed are
+//   2.2e-14 for the trivariate Gaussians, 2.4e-15 for the paper's form,
+//   5.9e-15 for the stored moments and 8.9e-15 for the six orders. Four of the
+//   200 seeded inputs take a branch that changes moments in the order u, v, w,
+//   and 1167 of the 1200 combinations of inputs and orders take none.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_chyqmom_coordinates_"
@@ -81,6 +124,8 @@
 #include "qmomkit/qmomkit.hpp"
 #include "test_case_dispatch.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -133,6 +178,70 @@ struct SeededCase
     bool projected_u_first = false;
     bool limited_v_first = false;
     bool projected_v_first = false;
+};
+
+// The sixteen moments of three chyqmom coordinates (Patel, Desjardins & Fox
+// 2019, eq. 26): M_{0,0,0}, ..., M_{4,0,0} of u, M_{0,0,0}, ..., M_{0,4,0} of
+// v, M_{0,0,0}, ..., M_{0,0,4} of w, and the cross moments M_{1,1,0},
+// M_{1,0,1} and M_{0,1,1}.
+struct ThreeCoordinateMoments
+{
+    std::vector<double> first;
+    std::vector<double> second;
+    std::vector<double> third;
+    double second_cross = 0.0;
+    double third_cross = 0.0;
+    double pair_cross = 0.0;
+};
+
+struct OrderedMoment
+{
+    int u = 0;
+    int v = 0;
+    int w = 0;
+    double value = 0.0;
+};
+
+struct TrivariateGaussianCase
+{
+    std::array<double, 3> sigma{};
+    ThreeCoordinateMoments moments;
+    // The central moments C_{i,j,k} of total degree at most 5.
+    std::vector<OrderedMoment> central;
+};
+
+// The flags of the paper's form in a conditioning order: the limiter and the
+// projection of the statistics of the second and of the third coordinate at
+// the first level, a conditional correlation set to +1 or -1, and the
+// limiter and the projection of the middle level at any node of the first.
+struct ThreeCoordinateFlags
+{
+    bool second_limited = false;
+    bool second_projected = false;
+    bool third_limited = false;
+    bool third_projected = false;
+    bool correlation_limited = false;
+    bool middle_limited = false;
+    bool middle_projected = false;
+};
+
+struct ThreeCoordinatePointSetCase
+{
+    const char* name = "";
+    ThreeCoordinateMoments moments;
+    ThreeCoordinateFlags flags;
+    // The terminal points of the paper's form as u, v, w and the weight, the
+    // first level in increasing order of u, the nodes of v at each node of u
+    // in increasing order of v, and the nodes of w likewise.
+    std::vector<std::array<double, 4>> points;
+};
+
+struct ThreeCoordinateSeededCase
+{
+    ThreeCoordinateMoments moments;
+    // The flags of the paper's form in each conditioning order, the orders in
+    // the sequence of std::next_permutation from 0, 1, 2.
+    std::vector<ThreeCoordinateFlags> flags_by_order;
 };
 
 #include "chyqmom_coordinates.inc"
@@ -232,6 +341,150 @@ void verify_stored_moments(const qmomkit::CqmomState& state, const std::vector<d
         QMOMKIT_VERIFY_CHECK(stored.has_value());
         QMOMKIT_VERIFY_NEAR(*stored, input_moment(first, second, cross, order_u, order_v), tolerance * moment_scale(first, second, order_u, order_v));
     }
+}
+
+// The sixteen moments as orders (i, j, k) of u, v and w.
+const std::vector<std::array<int, 3>> sixteen_moments{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 0}, {0, 1, 0}, {0, 2, 0}, {0, 3, 0},
+                                                      {0, 4, 0}, {0, 0, 1}, {0, 0, 2}, {0, 0, 3}, {0, 0, 4}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
+
+qmomkit::PhaseSpaceHierarchy three_coordinate_hierarchy(const std::vector<std::size_t>& order)
+{
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(3)};
+    for (qmomkit::CoordinateFamily& coordinate : families.coordinates)
+    {
+        coordinate.family = qmomkit::QmomFamily::chyqmom;
+    }
+    return qmomkit::PhaseSpaceHierarchy({2, 2, 2}, order, families);
+}
+
+// M_{i,j,k} of the sixteen moments, in phase-space order.
+double input_moment(const ThreeCoordinateMoments& moments, const std::array<int, 3>& order)
+{
+    const auto [i, j, k] = order;
+    if (j == 0 && k == 0)
+    {
+        return moments.first[static_cast<std::size_t>(i)];
+    }
+    if (i == 0 && k == 0)
+    {
+        return moments.second[static_cast<std::size_t>(j)];
+    }
+    if (i == 0 && j == 0)
+    {
+        return moments.third[static_cast<std::size_t>(k)];
+    }
+    if (k == 0)
+    {
+        return moments.second_cross;
+    }
+    return j == 0 ? moments.third_cross : moments.pair_cross;
+}
+
+// The layout of three chyqmom coordinates holds exactly the sixteen moments,
+// each written in phase-space order, in every conditioning order, so the
+// moment data of a case are the input moments.
+qmomkit::CqmomCase three_coordinate_case(const std::vector<std::size_t>& order, const ThreeCoordinateMoments& moments,
+                                         const qmomkit::CqmomDiagnosticLevel diagnostic_level = qmomkit::CqmomDiagnosticLevel::none)
+{
+    const qmomkit::CqmomMomentLayout layout = qmomkit::create_cqmom_moment_layout(three_coordinate_hierarchy(order));
+    std::vector<double> values;
+    for (const qmomkit::MultiIndexView index : layout.required_indices)
+    {
+        values.push_back(input_moment(moments, {static_cast<int>(index[0]), static_cast<int>(index[1]), static_cast<int>(index[2])}));
+    }
+    return qmomkit::CqmomCase{qmomkit::CqmomMomentData{layout, std::move(values)}, {}, qmomkit::QmomOptions{}, diagnostic_level};
+}
+
+double raw_moment(const qmomkit::CqmomQuadrature& quadrature, const std::array<int, 3>& order)
+{
+    double sum = 0.0;
+    for (std::size_t node = 0; node < quadrature.weights().size(); ++node)
+    {
+        double contribution = quadrature.weights()[node];
+        for (std::size_t d = 0; d < 3; ++d)
+        {
+            contribution *= std::pow(quadrature.abscissas()[d][node], order[d]);
+        }
+        sum += contribution;
+    }
+    return sum;
+}
+
+double central_moment(const qmomkit::CqmomQuadrature& quadrature, const std::array<int, 3>& order)
+{
+    const double total = raw_moment(quadrature, {0, 0, 0});
+    const std::array<double, 3> mean{raw_moment(quadrature, {1, 0, 0}) / total, raw_moment(quadrature, {0, 1, 0}) / total,
+                                     raw_moment(quadrature, {0, 0, 1}) / total};
+    double sum = 0.0;
+    for (std::size_t node = 0; node < quadrature.weights().size(); ++node)
+    {
+        double contribution = quadrature.weights()[node];
+        for (std::size_t d = 0; d < 3; ++d)
+        {
+            contribution *= std::pow(quadrature.abscissas()[d][node] - mean[d], order[d]);
+        }
+        sum += contribution;
+    }
+    return sum / total;
+}
+
+std::array<double, 3> standard_deviations(const ThreeCoordinateMoments& moments)
+{
+    return {standard_deviation(moments.first), standard_deviation(moments.second), standard_deviation(moments.third)};
+}
+
+double moment_scale(const ThreeCoordinateMoments& moments, const std::array<int, 3>& order)
+{
+    const std::array<const std::vector<double>*, 3> marginals{&moments.first, &moments.second, &moments.third};
+    double scale = moments.first[0];
+    for (std::size_t d = 0; d < 3; ++d)
+    {
+        const std::vector<double>& marginal = *marginals[d];
+        scale *= std::pow(std::abs(marginal[1] / marginal[0]) + standard_deviation(marginal), order[d]);
+    }
+    return scale;
+}
+
+// Whether a moment changes on the branches that the flags of a conditioning
+// order mark: a projection of the statistics of the second coordinate changes
+// its moments of orders 3 and 4, a projection of those of the third or of the
+// middle level the moments of orders 3 and 4 of the third, and a correlation
+// set to +1 or -1 these and the cross moment of the second and the third
+// coordinate. The limiters change no moment.
+bool changed_by_branches(const ThreeCoordinateFlags& flags, const std::vector<std::size_t>& conditioning_order, const std::array<int, 3>& order)
+{
+    const std::size_t first = conditioning_order[0];
+    const std::size_t second = conditioning_order[1];
+    const std::size_t third = conditioning_order[2];
+    const bool higher_of_second = order[first] == 0 && order[third] == 0 && order[second] >= 3;
+    const bool higher_of_third = order[first] == 0 && order[second] == 0 && order[third] >= 3;
+    const bool cross_of_second_and_third = order[first] == 0 && order[second] == 1 && order[third] == 1;
+    return (flags.second_projected && higher_of_second) ||
+           ((flags.third_projected || flags.middle_projected || flags.correlation_limited) && higher_of_third) ||
+           (flags.correlation_limited && cross_of_second_and_third);
+}
+
+bool changes_a_moment(const ThreeCoordinateFlags& flags)
+{
+    return flags.second_projected || flags.third_projected || flags.middle_projected || flags.correlation_limited;
+}
+
+// Checks that the records of a reconstruction report the projections and the
+// conditional correlation set to +1 or -1 exactly where the paper's form takes
+// them: the record of the first coordinate for the first level, and the
+// records of the second coordinate together for the middle level.
+void verify_moment_changing_flags(const qmomkit::CqmomResult& result, const ThreeCoordinateFlags& flags)
+{
+    QMOMKIT_VERIFY_CHECK(!result.diagnostics.empty() && result.diagnostics.front().conditioning_level == 0);
+    const qmomkit::CqmomDiagnostics& record = result.diagnostics.front();
+    QMOMKIT_VERIFY_CHECK(record.chyqmom_projected == flags.second_projected && record.chyqmom_third_projected == flags.third_projected);
+    QMOMKIT_VERIFY_CHECK(record.chyqmom_correlation_limited == flags.correlation_limited);
+    bool middle_projected = false;
+    for (const qmomkit::CqmomDiagnostics& branch_record : result.diagnostics)
+    {
+        middle_projected = middle_projected || (branch_record.conditioning_level == 1 && branch_record.chyqmom_projected);
+    }
+    QMOMKIT_VERIFY_CHECK(middle_projected == flags.middle_projected);
 }
 
 void verify_correlated_gaussians_reproduce_the_central_moments()
@@ -405,6 +658,133 @@ void verify_order_inside_the_block_keeps_the_ten_moments()
     }
 }
 
+void verify_trivariate_gaussians_reproduce_the_central_moments()
+{
+    for (const TrivariateGaussianCase& gaussian : trivariate_gaussian_cases)
+    {
+        std::vector<std::size_t> order{0, 1, 2};
+        do
+        {
+            const qmomkit::CqmomResult result = qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{three_coordinate_case(order, gaussian.moments)});
+            QMOMKIT_VERIFY_CHECK(result.ok() && result.quadrature.weights().size() == 27);
+            for (const OrderedMoment& central : gaussian.central)
+            {
+                QMOMKIT_VERIFY_NEAR(central_moment(result.quadrature, {central.u, central.v, central.w}), central.value,
+                                    tolerance * std::pow(gaussian.sigma[0], central.u) * std::pow(gaussian.sigma[1], central.v) *
+                                        std::pow(gaussian.sigma[2], central.w));
+            }
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+}
+
+void verify_terminal_nodes_of_three_coordinates_match_the_papers_form()
+{
+    for (const ThreeCoordinatePointSetCase& point_set : three_coordinate_point_set_cases)
+    {
+        const qmomkit::CqmomResult result = qmomkit::compute_cqmom(
+            qmomkit::CqmomPreparedCase{three_coordinate_case({0, 1, 2}, point_set.moments, qmomkit::CqmomDiagnosticLevel::detailed)});
+        QMOMKIT_VERIFY_CHECK(result.ok());
+        const qmomkit::CqmomQuadrature& quadrature = result.quadrature;
+        QMOMKIT_VERIFY_CHECK(quadrature.weights().size() == point_set.points.size());
+        const std::array<double, 3> sigma = standard_deviations(point_set.moments);
+        for (std::size_t node = 0; node < point_set.points.size(); ++node)
+        {
+            const std::array<double, 4>& point = point_set.points[node];
+            QMOMKIT_VERIFY_NEAR(quadrature.weights()[node], point[3], tolerance * point_set.moments.first[0]);
+            for (std::size_t d = 0; d < 3; ++d)
+            {
+                QMOMKIT_VERIFY_NEAR(quadrature.abscissas()[d][node], point[d], tolerance * sigma[d]);
+            }
+        }
+        const ThreeCoordinateFlags& flags = point_set.flags;
+        const qmomkit::CqmomDiagnostics& record = result.diagnostics.front();
+        QMOMKIT_VERIFY_CHECK(record.conditioning_level == 0);
+        QMOMKIT_VERIFY_CHECK(record.chyqmom_limited == flags.second_limited && record.chyqmom_projected == flags.second_projected);
+        QMOMKIT_VERIFY_CHECK(record.chyqmom_third_limited == flags.third_limited && record.chyqmom_third_projected == flags.third_projected);
+        QMOMKIT_VERIFY_CHECK(record.chyqmom_correlation_limited == flags.correlation_limited);
+        bool middle_limited = false;
+        bool middle_projected = false;
+        for (const qmomkit::CqmomDiagnostics& branch_record : result.diagnostics)
+        {
+            if (branch_record.conditioning_level == 1)
+            {
+                middle_limited = middle_limited || branch_record.chyqmom_limited;
+                middle_projected = middle_projected || branch_record.chyqmom_projected;
+            }
+        }
+        QMOMKIT_VERIFY_CHECK(middle_limited == flags.middle_limited && middle_projected == flags.middle_projected);
+    }
+}
+
+void verify_states_store_the_sixteen_moments()
+{
+    const std::vector<std::size_t> order{0, 1, 2};
+    std::size_t changing = 0;
+    for (const ThreeCoordinateSeededCase& seeded : three_coordinate_seeded_cases)
+    {
+        const ThreeCoordinateFlags& flags = seeded.flags_by_order.front();
+        const qmomkit::CqmomPreparedCase prepared{three_coordinate_case(order, seeded.moments, qmomkit::CqmomDiagnosticLevel::basic)};
+        const qmomkit::CqmomResult result = qmomkit::compute_cqmom(prepared);
+        QMOMKIT_VERIFY_CHECK(result.ok());
+        verify_moment_changing_flags(result, flags);
+        changing += changes_a_moment(flags) ? 1 : 0;
+
+        const qmomkit::CqmomState state = prepared.initial_state();
+        bool branches_changed_a_moment = false;
+        for (const std::array<int, 3>& moment : sixteen_moments)
+        {
+            const std::optional<double> stored = state.moment(
+                qmomkit::MultiIndex{static_cast<std::size_t>(moment[0]), static_cast<std::size_t>(moment[1]), static_cast<std::size_t>(moment[2])});
+            QMOMKIT_VERIFY_CHECK(stored.has_value());
+            const double bound = tolerance * moment_scale(seeded.moments, moment);
+            QMOMKIT_VERIFY_NEAR(*stored, raw_moment(state.quadrature(), moment), bound);
+            const double input = input_moment(seeded.moments, moment);
+            if (changed_by_branches(flags, order, moment))
+            {
+                branches_changed_a_moment = branches_changed_a_moment || std::abs(*stored - input) > bound;
+                continue;
+            }
+            QMOMKIT_VERIFY_NEAR(*stored, input, bound);
+        }
+        QMOMKIT_VERIFY_CHECK(branches_changed_a_moment == changes_a_moment(flags));
+    }
+    QMOMKIT_VERIFY_CHECK(changing > 0 && 2 * changing <= three_coordinate_seeded_cases.size());
+}
+
+void verify_order_inside_three_coordinates_keeps_the_sixteen_moments()
+{
+    std::size_t combinations = 0;
+    std::size_t compared = 0;
+    for (const ThreeCoordinateSeededCase& seeded : three_coordinate_seeded_cases)
+    {
+        std::vector<std::size_t> order{0, 1, 2};
+        std::size_t order_index = 0;
+        do
+        {
+            const ThreeCoordinateFlags& flags = seeded.flags_by_order[order_index++];
+            ++combinations;
+            const qmomkit::CqmomPreparedCase prepared{three_coordinate_case(order, seeded.moments, qmomkit::CqmomDiagnosticLevel::basic)};
+            const qmomkit::CqmomResult result = qmomkit::compute_cqmom(prepared);
+            QMOMKIT_VERIFY_CHECK(result.ok());
+            verify_moment_changing_flags(result, flags);
+            if (changes_a_moment(flags))
+            {
+                continue;
+            }
+            ++compared;
+            const qmomkit::CqmomState state = prepared.initial_state();
+            for (const std::array<int, 3>& moment : sixteen_moments)
+            {
+                const std::optional<double> stored = state.moment(qmomkit::MultiIndex{
+                    static_cast<std::size_t>(moment[0]), static_cast<std::size_t>(moment[1]), static_cast<std::size_t>(moment[2])});
+                QMOMKIT_VERIFY_CHECK(stored.has_value());
+                QMOMKIT_VERIFY_NEAR(*stored, input_moment(seeded.moments, moment), tolerance * moment_scale(seeded.moments, moment));
+            }
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+    QMOMKIT_VERIFY_CHECK(2 * compared >= combinations);
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -417,5 +797,9 @@ int main(const int argc, char** argv)
             {"states_store_the_ten_moments", verify_states_store_the_ten_moments},
             {"two_weighted_points_are_recovered", verify_two_weighted_points_are_recovered},
             {"order_inside_the_block_keeps_the_ten_moments", verify_order_inside_the_block_keeps_the_ten_moments},
+            {"trivariate_gaussians_reproduce_the_central_moments", verify_trivariate_gaussians_reproduce_the_central_moments},
+            {"terminal_nodes_of_three_coordinates_match_the_papers_form", verify_terminal_nodes_of_three_coordinates_match_the_papers_form},
+            {"states_store_the_sixteen_moments", verify_states_store_the_sixteen_moments},
+            {"order_inside_three_coordinates_keeps_the_sixteen_moments", verify_order_inside_three_coordinates_keeps_the_sixteen_moments},
         });
 }

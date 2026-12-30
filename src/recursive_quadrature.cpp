@@ -710,9 +710,9 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
 }
 
 ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
-                                                        const double cross_moment, const WheelerOptions& options)
+                                                        const double cross_moment, const WheelerOptions& options, const double second_scale)
 {
-    const ThreeNodeHyqmom second = compute_three_node_hyqmom(second_moments, options);
+    const ThreeNodeHyqmom second = compute_three_node_hyqmom(second_moments, options, second_scale);
     if (!second.quadrature.ok())
     {
         ChyqmomChildStatistics result;
@@ -760,19 +760,20 @@ ChyqmomChildStatistics compute_chyqmom_child_statistics(const ThreeNodeHyqmom& f
 
 ChyqmomPairStatistics compute_chyqmom_pair_statistics(const ThreeNodeHyqmom& first_level, const MomentSet& second_moments,
                                                       const MomentSet& third_moments, const double second_cross_moment,
-                                                      const double third_cross_moment, const double pair_cross_moment, const WheelerOptions& options)
+                                                      const double third_cross_moment, const double pair_cross_moment, const WheelerOptions& options,
+                                                      const double second_scale, const double third_scale)
 {
     // The conditional means, variances, skewness and flatness of v and of w at
     // the nodes of u (Patel, Desjardins & Fox 2019, eqs. 28, 29, 31 and 32) are
     // the 2D child statistics of the pairs (u, v) and (u, w), with the
     // projection of the skewness and flatness of each.
     ChyqmomPairStatistics result;
-    result.second = compute_chyqmom_child_statistics(first_level, second_moments, second_cross_moment, options);
+    result.second = compute_chyqmom_child_statistics(first_level, second_moments, second_cross_moment, options, second_scale);
     if (result.second.status != QuadratureStatus::success)
     {
         return result;
     }
-    result.third = compute_chyqmom_child_statistics(first_level, third_moments, third_cross_moment, options);
+    result.third = compute_chyqmom_child_statistics(first_level, third_moments, third_cross_moment, options, third_scale);
     if (result.third.status != QuadratureStatus::success)
     {
         return result;

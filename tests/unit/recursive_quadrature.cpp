@@ -4262,6 +4262,95 @@ void test_chyqmom_pair_statistics_are_exact_under_power_of_two_scaling()
     }
 }
 
+// The moments m_0, ..., m_4 of a coordinate with m_2 raised by 4 eps s^2 and
+// m_4 by 4 eps s^4, as a solve leaves the conditional moments of a coordinate
+// of scale s.
+qmomkit::MomentSet disturbed_as_by_a_solve(const qmomkit::MomentSet& moments, const double scale)
+{
+    constexpr double epsilon = std::numeric_limits<double>::epsilon();
+    std::vector<double> values = moments.values();
+    values[2] += 4.0 * epsilon * scale * scale;
+    values[4] += 4.0 * epsilon * std::pow(scale, 4);
+    return qmomkit::MomentSet(values);
+}
+
+bool chyqmom_children_have_zero_variances(const qmomkit::internal::ChyqmomChildStatistics& statistics)
+{
+    return std::all_of(statistics.children.begin(), statistics.children.end(),
+                       [](const qmomkit::internal::ThreeNodeStatistics& child) { return child.variance == 0.0; });
+}
+
+bool chyqmom_children_have_positive_variances(const qmomkit::internal::ChyqmomChildStatistics& statistics)
+{
+    return std::all_of(statistics.children.begin(), statistics.children.end(),
+                       [](const qmomkit::internal::ThreeNodeStatistics& child) { return child.variance > 0.0; });
+}
+
+void test_chyqmom_child_statistics_at_the_second_scale_give_the_mean_for_a_constant()
+{
+    // The second coordinate of chyqmom_3d_points_with_constant_v is constant
+    // at 3/4, and its moments are disturbed as a solve leaves them at the
+    // scale s = 64. As data, the rule of the second coordinate holds nodes made
+    // of rounding, and every child takes their variance of 3.6e-12. At the
+    // scale s, that rule has one node, so the marginal has variance zero and
+    // every child lies at the mean 3/4 with variance zero.
+    const double scale = 64.0;
+    const ChyqmomPoints3D points = chyqmom_3d_points_with_constant_v();
+    const ChyqmomMoments moments = chyqmom_moments({points.weights, points.u, points.v});
+    const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(moments.first, {});
+    assert(first_level.quadrature.ok());
+    const qmomkit::MomentSet second = disturbed_as_by_a_solve(moments.second, scale);
+
+    const qmomkit::internal::ChyqmomChildStatistics data =
+        qmomkit::internal::compute_chyqmom_child_statistics(first_level, second, moments.cross, {});
+    assert(data.status == qmomkit::QuadratureStatus::success && data.marginal.variance > 0.0);
+    assert(chyqmom_children_have_positive_variances(data));
+
+    const qmomkit::internal::ChyqmomChildStatistics conditional =
+        qmomkit::internal::compute_chyqmom_child_statistics(first_level, second, moments.cross, {}, scale);
+    assert(conditional.status == qmomkit::QuadratureStatus::success && conditional.marginal.variance == 0.0);
+    assert(conditional.children.size() == first_level.quadrature.weights.size());
+    assert(chyqmom_children_have_zero_variances(conditional));
+    for (const qmomkit::internal::ThreeNodeStatistics& child : conditional.children)
+    {
+        assert(child.mean == 0.75);
+    }
+}
+
+void test_chyqmom_pair_statistics_pass_each_scale_to_its_coordinate()
+{
+    // The points of chyqmom_3d_points_with_constant_v have a constant v, and
+    // those of chyqmom_3d_points_with_constant_w a constant w. The moments of v
+    // and of w are disturbed as a solve leaves them at the scale s = 64.
+    // second_scale reaches the rule of v only, which then has one node, so
+    // that the children of v have variance zero, and third_scale reaches the
+    // rule of w only. Given to the other coordinate, the scale leaves the
+    // children of the constant one with the variances of nodes made of
+    // rounding.
+    const double scale = 64.0;
+    const auto pair_statistics = [scale](const ChyqmomPoints3D& points, const double second_scale, const double third_scale)
+    {
+        const ChyqmomMoments uv = chyqmom_moments({points.weights, points.u, points.v});
+        const ChyqmomMoments uw = chyqmom_moments({points.weights, points.u, points.w});
+        const ChyqmomMoments vw = chyqmom_moments({points.weights, points.v, points.w});
+        const qmomkit::internal::ThreeNodeHyqmom first_level = qmomkit::internal::compute_three_node_hyqmom(uv.first, {});
+        assert(first_level.quadrature.ok());
+        qmomkit::internal::ChyqmomPairStatistics result = qmomkit::internal::compute_chyqmom_pair_statistics(
+            first_level, disturbed_as_by_a_solve(uv.second, scale), disturbed_as_by_a_solve(uw.second, scale), uv.cross, uw.cross, vw.cross, {},
+            second_scale, third_scale);
+        assert(result.second.status == qmomkit::QuadratureStatus::success && result.third.status == qmomkit::QuadratureStatus::success);
+        return result;
+    };
+
+    const ChyqmomPoints3D constant_v = chyqmom_3d_points_with_constant_v();
+    assert(chyqmom_children_have_zero_variances(pair_statistics(constant_v, scale, 0.0).second));
+    assert(chyqmom_children_have_positive_variances(pair_statistics(constant_v, 0.0, scale).second));
+
+    const ChyqmomPoints3D constant_w = chyqmom_3d_points_with_constant_w();
+    assert(chyqmom_children_have_zero_variances(pair_statistics(constant_w, 0.0, scale).third));
+    assert(chyqmom_children_have_positive_variances(pair_statistics(constant_w, scale, 0.0).third));
+}
+
 // The full tensor of moments, to order 4 in each coordinate, of the points,
 // with u as phase-space dimension 0 and v as dimension 1.
 std::vector<double> chyqmom_tensor(const ChyqmomPoints& points)
@@ -5027,6 +5116,9 @@ int main(const int argc, char** argv)
             {"chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one", test_chyqmom_pair_correlation_within_rounding_of_one_is_set_to_one},
             {"chyqmom_pair_statistics_report_failures_in_order", test_chyqmom_pair_statistics_report_failures_in_order},
             {"chyqmom_pair_statistics_are_exact_under_power_of_two_scaling", test_chyqmom_pair_statistics_are_exact_under_power_of_two_scaling},
+            {"chyqmom_child_statistics_at_the_second_scale_give_the_mean_for_a_constant",
+             test_chyqmom_child_statistics_at_the_second_scale_give_the_mean_for_a_constant},
+            {"chyqmom_pair_statistics_pass_each_scale_to_its_coordinate", test_chyqmom_pair_statistics_pass_each_scale_to_its_coordinate},
             {"chyqmom_block_composes_the_three_node_rules", test_chyqmom_block_composes_the_three_node_rules},
             {"chyqmom_degenerate_branches_hold_fewer_nodes", test_chyqmom_degenerate_branches_hold_fewer_nodes},
             {"chyqmom_first_level_failure_is_reported_in_the_first_coordinate", test_chyqmom_first_level_failure_is_reported_in_the_first_coordinate},

@@ -759,6 +759,65 @@ void test_cqmom_diagnostics_carry_the_chyqmom_flags()
     }
 }
 
+void test_cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates()
+{
+    // With three chyqmom coordinates, the public record of the first in
+    // conditioning order reports the limiter of the statistics of the third
+    // coordinate, for the weighted points whose third coordinate takes it in
+    // the order 0, 1, 2, the projection of those statistics, for the points
+    // whose second coordinate takes it in the order 0, 1, 2 and that are taken
+    // in the order 0, 2, 1, and a conditional correlation set to +1 or -1, for
+    // points on the plane w = 1/4 - u/2 + 2 v.
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(3)};
+    for (qmomkit::CoordinateFamily& coordinate : families.coordinates)
+    {
+        coordinate.family = qmomkit::QmomFamily::chyqmom;
+    }
+    struct FlagCase
+    {
+        std::vector<std::size_t> order;
+        std::vector<double> weights;
+        std::vector<std::vector<double>> abscissas;
+        bool third_limited = false;
+        bool third_projected = false;
+        bool correlation_limited = false;
+    };
+    const std::vector<FlagCase> cases{
+        {{0, 1, 2},
+         {0.5, 0.875, 0.25, 0.125, 1.0, 1.0},
+         {{-1.0, -0.25, 0.5, -2.0, 1.0, -1.5}, {-2.5, 0.75, 2.0, -1.5, -2.0, 0.25}, {-1.75, -1.5, -2.25, 2.75, -1.25, -0.25}},
+         true,
+         false,
+         false},
+        {{0, 2, 1},
+         {0.625, 1.0, 0.125, 1.0, 1.0, 0.5},
+         {{2.5, -1.25, 0.5, -1.5, -1.25, 2.75}, {-2.25, 0.5, -0.5, -2.0, 0.0, -1.5}, {1.75, 2.75, -1.0, 1.0, -3.0, 1.75}},
+         false,
+         true,
+         false},
+        {{0, 1, 2},
+         {0.625, 0.125, 0.125, 0.125},
+         {{-0.75, 0.5, 1.0, 2.25}, {-1.75, -1.0, -0.25, -3.0}, {-2.875, -2.0, -0.75, -6.875}},
+         false,
+         false,
+         true},
+    };
+    for (const FlagCase& flag_case : cases)
+    {
+        const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2, 2}, flag_case.order, families);
+        const std::vector<std::size_t> extents = hierarchy.moment_extents();
+        const qmomkit::RawMomentTensor moments{extents, raw_moments_from_terminals(extents, flag_case.weights, flag_case.abscissas)};
+        const qmomkit::CqmomResult detailed = qmomkit::compute_cqmom(
+            cqmom_case_from_tensor(hierarchy, moments, {}, qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed));
+        assert(detailed.ok() && detailed.diagnostics.size() > 1);
+        const qmomkit::CqmomDiagnostics& record = detailed.diagnostics.front();
+        assert(record.conditioning_level == 0);
+        assert(record.chyqmom_third_limited == flag_case.third_limited);
+        assert(record.chyqmom_third_projected == flag_case.third_projected);
+        assert(record.chyqmom_correlation_limited == flag_case.correlation_limited);
+    }
+}
+
 void test_cqmom_moment_layout_two_dimensional_reduced_set()
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
@@ -3488,6 +3547,7 @@ int main(const int argc, char** argv)
             {"cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate",
              test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate},
             {"cqmom_diagnostics_carry_the_chyqmom_flags", test_cqmom_diagnostics_carry_the_chyqmom_flags},
+            {"cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates", test_cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates},
             {"cqmom_case_public_api_rejects_missing_values", test_cqmom_case_public_api_rejects_missing_values},
             {"cqmom_case_public_api_rejects_non_finite_values", test_cqmom_case_public_api_rejects_non_finite_values},
             {"cqmom_case_public_api_rejects_invalid_options", test_cqmom_case_public_api_rejects_invalid_options},

@@ -147,14 +147,29 @@ struct CqmomDiagnostics
     std::size_t bounded_accepted_fallback_node_count = 0;
     std::vector<double> bounded_returned_nodes;
     std::vector<double> bounded_returned_weights;
-    // Set on the record of the first `chyqmom` coordinate in conditioning
-    // order. `chyqmom_limited` is true when the limiter of the conditional
-    // variances of the children acted, which changes none of the moments.
-    // `chyqmom_projected` is true when the shared skewness and flatness of the
-    // children were projected onto eta = 1 + q^2, which changes the third and
-    // fourth moments of the second coordinate in conditioning order.
+    // The flags of CHyQMOM. `chyqmom_limited` and `chyqmom_projected` describe
+    // the statistics that the branch of the record computed for the next
+    // `chyqmom` coordinate in conditioning order. The record of the first
+    // `chyqmom` coordinate carries them for the statistics of the second, and
+    // with three `chyqmom` coordinates, each record of the second carries them
+    // for the statistics of the third. `chyqmom_limited` is true when the
+    // limiter of the conditional variances acted, which changes none of the
+    // moments. `chyqmom_projected` is true when the shared skewness and
+    // flatness were projected onto eta = 1 + q^2, which changes the third and
+    // fourth moments of the coordinate whose statistics were projected. With
+    // three `chyqmom` coordinates, the record of the first also carries
+    // `chyqmom_third_limited` and `chyqmom_third_projected` for the statistics
+    // of the third coordinate that it computed, and
+    // `chyqmom_correlation_limited` when the quotient that gives the
+    // conditional correlation of the second and third coordinates exceeded one
+    // in magnitude by more than its rounding bound, so that the correlation was
+    // set to +1 or -1, which changes the cross moment of the two coordinates
+    // and the third and fourth moments of the third.
     bool chyqmom_limited = false;
     bool chyqmom_projected = false;
+    bool chyqmom_third_limited = false;
+    bool chyqmom_third_projected = false;
+    bool chyqmom_correlation_limited = false;
 };
 
 /**

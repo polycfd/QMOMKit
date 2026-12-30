@@ -2546,6 +2546,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                     block_children = std::move(pair.second);
                     third_children = std::move(pair.third);
                     correlation = pair.correlation;
+                    branch_diagnostics.chyqmom_correlation_limited = pair.correlation_limited;
                 }
                 else
                 {
@@ -2582,6 +2583,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
                 branch_diagnostics.chyqmom_limited = block_children.limited;
                 branch_diagnostics.chyqmom_projected = block_children.projected;
+                branch_diagnostics.chyqmom_third_limited = third_children.limited;
+                branch_diagnostics.chyqmom_third_projected = third_children.projected;
             }
             else if (block_parent)
             {

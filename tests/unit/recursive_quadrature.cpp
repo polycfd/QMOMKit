@@ -4764,6 +4764,85 @@ void test_chyqmom_three_coordinates_flags_follow_the_statistics_they_mark()
     }
 }
 
+void test_chyqmom_three_coordinates_third_flags_are_those_of_the_swapped_order()
+{
+    // In the conditioning order (a, b, c), the statistics of the third
+    // coordinate at the nodes of the first are the 2D child statistics of the
+    // pair (a, c), which the order (a, c, b) computes as those of its second
+    // coordinate. The record of the first coordinate therefore carries in
+    // chyqmom_third_limited and chyqmom_third_projected the flags that the
+    // order (a, c, b) carries in chyqmom_limited and chyqmom_projected, for the
+    // points of every branch and the plane w = 1/4 + 2 v, in every conditioning
+    // order. Each of the two flags is set for at least one input.
+    std::vector<ChyqmomPoints3D> inputs{chyqmom_3d_points_on_a_rising_plane_of_v()};
+    for (const Chyqmom3DBranchCase& branch_case : chyqmom_3d_branch_cases())
+    {
+        inputs.push_back(branch_case.points);
+    }
+    bool third_limited_set = false;
+    bool third_projected_set = false;
+    for (const ChyqmomPoints3D& points : inputs)
+    {
+        const std::vector<double> tensor = chyqmom_3d_tensor(points);
+        std::vector<std::size_t> order{0, 1, 2};
+        do
+        {
+            const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order);
+            const qmomkit::internal::RecursiveQuadratureResult swapped = reconstruct_chyqmom_3d(tensor, {order[0], order[2], order[1]});
+            assert(result.ok() && swapped.ok());
+            const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record = result.diagnostics.front();
+            const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& swapped_record = swapped.diagnostics.front();
+            assert(record.conditioning_level == 0 && swapped_record.conditioning_level == 0);
+            assert(record.chyqmom_third_limited == swapped_record.chyqmom_limited);
+            assert(record.chyqmom_third_projected == swapped_record.chyqmom_projected);
+            third_limited_set = third_limited_set || record.chyqmom_third_limited;
+            third_projected_set = third_projected_set || record.chyqmom_third_projected;
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+    assert(third_limited_set && third_projected_set);
+}
+
+void test_chyqmom_three_coordinates_correlation_flag_marks_a_correlation_beyond_its_bound()
+{
+    // On the plane w = 1/4 - u/2 + 2 v, the quotient of eq. 30 (Patel,
+    // Desjardins & Fox 2019) exceeds one in magnitude by more than its rounding
+    // bound in every conditioning order, and the record of the first coordinate
+    // carries chyqmom_correlation_limited. The points of the other branches,
+    // and the plane w = 1/4 + 2 v, whose quotient lies within its rounding
+    // bound of one, do not set it. No record other than that of the first
+    // coordinate carries any of the three flags that only three chyqmom
+    // coordinates set.
+    std::vector<std::pair<ChyqmomPoints3D, bool>> inputs{{chyqmom_3d_points_on_a_rising_plane(), true},
+                                                         {chyqmom_3d_points_on_a_rising_plane_of_v(), false}};
+    const std::vector<Chyqmom3DBranchCase> branch_cases = chyqmom_3d_branch_cases();
+    // The last of the branch cases is the plane w = 1/4 - u/2 + 2 v.
+    for (std::size_t index = 0; index + 1 < branch_cases.size(); ++index)
+    {
+        inputs.emplace_back(branch_cases[index].points, false);
+    }
+    for (const auto& [points, correlation_limited] : inputs)
+    {
+        const std::vector<double> tensor = chyqmom_3d_tensor(points);
+        std::vector<std::size_t> order{0, 1, 2};
+        do
+        {
+            const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_3d(tensor, order);
+            assert(result.ok());
+            for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record : result.diagnostics)
+            {
+                if (record.conditioning_level == 0)
+                {
+                    assert(record.chyqmom_correlation_limited == correlation_limited);
+                }
+                else
+                {
+                    assert(!record.chyqmom_third_limited && !record.chyqmom_third_projected && !record.chyqmom_correlation_limited);
+                }
+            }
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -4940,5 +5019,9 @@ int main(const int argc, char** argv)
              test_chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate},
             {"chyqmom_three_coordinates_ignore_previous_active_counts", test_chyqmom_three_coordinates_ignore_previous_active_counts},
             {"chyqmom_three_coordinates_flags_follow_the_statistics_they_mark", test_chyqmom_three_coordinates_flags_follow_the_statistics_they_mark},
+            {"chyqmom_three_coordinates_third_flags_are_those_of_the_swapped_order",
+             test_chyqmom_three_coordinates_third_flags_are_those_of_the_swapped_order},
+            {"chyqmom_three_coordinates_correlation_flag_marks_a_correlation_beyond_its_bound",
+             test_chyqmom_three_coordinates_correlation_flag_marks_a_correlation_beyond_its_bound},
         });
 }

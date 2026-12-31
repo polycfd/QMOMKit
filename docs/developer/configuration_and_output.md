@@ -181,8 +181,12 @@ a `generalized` coordinate with the `normal` continuation, at the line of
 case built in code. It reports `chyqmom` coordinates that break the rules of
 `internal::chyqmom_block_error` at the line of `qmom_family`, and
 `adaptive = false` with `chyqmom` coordinates, which `internal::chyqmom_error`
-refuses, at the line of `[qmom] adaptive`. A case built in code meets the first
-refusal in the hierarchy constructor and the second in its reconstruction
+refuses, at the line of `[qmom] adaptive`. The rules of
+`internal::chyqmom_block_error` refer to the conditioning order, so the parser
+checks them only when `conditioning_order` is a permutation, and a file with
+another order reports only the error of the order. A case built in code meets
+the first refusal in the hierarchy constructor and the second in its
+reconstruction
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 `parse_generalized_options` reads the `[phase_space]` keys of the generalized
 family, `generalized_node_counts`, required and above `node_counts`,

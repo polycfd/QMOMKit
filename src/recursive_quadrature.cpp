@@ -2390,7 +2390,10 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             {
                 if (first_block_level)
                 {
-                    block_rule = internal::compute_three_node_hyqmom(MomentSet(std::move(moment_sequence)), wheeler_options);
+                    // Below the root, the first chyqmom level inverts conditional
+                    // moments, so its rule takes the coordinate scale, as the
+                    // rule of every other family does there.
+                    block_rule = internal::compute_three_node_hyqmom(MomentSet(std::move(moment_sequence)), wheeler_options, coordinate_scale);
                     quadrature = block_rule.quadrature;
                 }
                 else
@@ -2566,11 +2569,16 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                     index[second_axis] = 1;
                     return branch.moment_slice.values[local_branch_offset(layout, index)];
                 };
+                // The rules of the marginals of the further chyqmom coordinates
+                // take the coordinate scales of those coordinates, as the rule
+                // of the first takes its own, and 0 at the root.
+                const auto scale_at_level = [&](const std::size_t chyqmom_level)
+                { return level == 0 ? 0.0 : coordinate_scales[request.hierarchy.conditioning_order()[chyqmom_level]]; };
                 if (pair_parent)
                 {
-                    internal::ChyqmomPairStatistics pair =
-                        internal::compute_chyqmom_pair_statistics(block_rule, coordinate_moments(1), coordinate_moments(2), cross_moment(0, 1),
-                                                                  cross_moment(0, 2), cross_moment(1, 2), wheeler_options);
+                    internal::ChyqmomPairStatistics pair = internal::compute_chyqmom_pair_statistics(
+                        block_rule, coordinate_moments(1), coordinate_moments(2), cross_moment(0, 1), cross_moment(0, 2), cross_moment(1, 2),
+                        wheeler_options, scale_at_level(level + 1), scale_at_level(level + 2));
                     block_children = std::move(pair.second);
                     third_children = std::move(pair.third);
                     correlation = pair.correlation;
@@ -2578,8 +2586,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
                 else
                 {
-                    block_children =
-                        internal::compute_chyqmom_child_statistics(block_rule, coordinate_moments(1), cross_moment(0, 1), wheeler_options);
+                    block_children = internal::compute_chyqmom_child_statistics(block_rule, coordinate_moments(1), cross_moment(0, 1),
+                                                                                wheeler_options, scale_at_level(level + 1));
                 }
                 // The statistics fail only when the rule of the marginal of a
                 // further chyqmom coordinate fails, first that of the second

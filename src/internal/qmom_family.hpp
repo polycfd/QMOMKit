@@ -75,15 +75,20 @@ namespace qmomkit::internal
     return nullptr;
 }
 
-// Why the chyqmom coordinates of a CQMOM hierarchy with the given families and
-// node counts break the rules of CHyQMOM, or nullptr when they follow them or
-// when there are none. The families hold one entry per node count, or none.
-// The chyqmom coordinates, which CHyQMOM reconstructs together (Fox, Laurent &
-// Vie 2018, section 4; Patel, Desjardins & Fox 2019, section 4.1), are two or
-// three, every coordinate of the hierarchy, each with node count 2, that is
-// moments to fourth order and three nodes per direction.
-// The parser checks a file with it before the hierarchy exists.
-[[nodiscard]] inline const char* chyqmom_block_error(const HierarchyFamilies& families, const std::vector<std::size_t>& node_counts)
+// Why the chyqmom coordinates of a CQMOM hierarchy with the given families,
+// node counts and conditioning order break the rules of CHyQMOM, or nullptr
+// when they follow them or when there are none. The families hold one entry
+// per node count, or none, and the conditioning order is a permutation of the
+// phase-space dimensions. The chyqmom coordinates, which CHyQMOM reconstructs
+// together (Fox, Laurent & Vie 2018, section 4; Patel, Desjardins & Fox 2019,
+// section 4.1), are two or three, each with node count 2, that is moments to
+// fourth order and three nodes per direction. They are the last coordinates in
+// conditioning order, and every coordinate before them is classical, so that
+// the conditional solve of the last classical coordinate gives each of its
+// nodes the moments that CHyQMOM reads. The parser checks a file with it
+// before the hierarchy exists.
+[[nodiscard]] inline const char* chyqmom_block_error(const HierarchyFamilies& families, const std::vector<std::size_t>& node_counts,
+                                                     const std::vector<std::size_t>& conditioning_order)
 {
     std::size_t block_size = 0;
     for (std::size_t dimension = 0; dimension < families.coordinates.size(); ++dimension)
@@ -102,9 +107,24 @@ namespace qmomkit::internal
     {
         return "A CQMOM hierarchy must have two or three chyqmom coordinates or none.";
     }
-    if (block_size != 0 && block_size != node_counts.size())
+    if (block_size == 0)
     {
-        return "The chyqmom coordinates must be every coordinate of the hierarchy.";
+        return nullptr;
+    }
+    const std::size_t first_chyqmom_level = conditioning_order.size() - block_size;
+    for (std::size_t level = first_chyqmom_level; level < conditioning_order.size(); ++level)
+    {
+        if (families.coordinates[conditioning_order[level]].family != QmomFamily::chyqmom)
+        {
+            return "The chyqmom coordinates must be the last coordinates in conditioning order.";
+        }
+    }
+    for (std::size_t level = 0; level < first_chyqmom_level; ++level)
+    {
+        if (families.coordinates[conditioning_order[level]].family != QmomFamily::classical)
+        {
+            return "The coordinates before the chyqmom coordinates must be classical.";
+        }
     }
     return nullptr;
 }

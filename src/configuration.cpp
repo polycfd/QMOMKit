@@ -2516,8 +2516,10 @@ ConfigurationResult<ParsedCqmomCaseSettings> parse_cqmom_case_settings(ParsedFil
         // adaptive node counts. A file reports coordinates that break a rule at
         // the line of qmom_family and fixed node counts at the line of [qmom]
         // adaptive. For a case built in code, the hierarchy refuses the first
-        // and the reconstruction the second.
-        if (const char* error = internal::chyqmom_block_error(*families, node_counts); error != nullptr)
+        // and the reconstruction the second. The rules refer to the
+        // conditioning order, so a file whose conditioning order is not a
+        // permutation reports only that error.
+        if (const char* error = permutation ? internal::chyqmom_block_error(*families, node_counts, conditioning_order) : nullptr; error != nullptr)
         {
             add_error(parsed, ConfigurationErrorCode::invalid_configuration, source_name, find_entry(parsed, "phase_space.qmom_family")->line, error);
         }

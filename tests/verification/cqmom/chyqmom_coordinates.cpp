@@ -70,6 +70,30 @@
 //     branches that change moments exactly where the paper's form takes them
 //     in that order, and where it takes none, the state stores the sixteen
 //     moments, which holds for at least half of the combinations.
+//   That a CQMOM hierarchy with one or two classical coordinates before the
+//   chyqmom coordinates gives at each parent node the quadrature of CHyQMOM
+//   for the conditional moments of that node:
+//   - joint_gaussians_under_a_classical_coordinate_reproduce_the_moments: for
+//     two joint Gaussians of a classical coordinate of node count 4 and two
+//     chyqmom coordinates, and two with three, the moments of the chyqmom
+//     coordinates conditioned on the classical one are polynomials in it of
+//     degree at most 4, which the conditional solve on its four nodes gives
+//     exactly, and each node holds a conditional Gaussian, whose moments
+//     CHyQMOM reproduces to total degree 5. The terminal quadrature therefore
+//     reproduces every joint moment of order at most 5 in the chyqmom
+//     coordinates and at most 7 in all;
+//   - terminal_nodes_under_a_classical_coordinate_match_the_papers_form: for
+//     the point sets above as clusters at values near zero of one classical
+//     coordinate, the four sets of two coordinates under a node count of 4,
+//     four sets of three under a node count of 4 and the other three under a
+//     node count of 3, the terminal points at each parent node equal those of
+//     the papers' form for the moments of its cluster, at the cluster's value,
+//     and the records of that parent node report the papers' flags of the
+//     cluster;
+//   - terminal_nodes_under_two_classical_coordinates_match_the_papers_form: as
+//     the previous case, for four clusters on a grid of two classical
+//     coordinates of node count 2, with two and with three chyqmom
+//     coordinates.
 //
 // How the reference is constructed
 //   The script chyqmom_coordinates.py, beside this file, generated
@@ -88,7 +112,12 @@
 //   terminal points of the paper's form at 50 digits, with the departures of
 //   the implementation that chyqmom_pair_statistics.cpp states. The script
 //   gives the seeded mixtures the flags of the paper's form in each of the six
-//   conditioning orders.
+//   conditioning orders. The script also gives the raw moments of the joint
+//   Gaussians, from Stein's lemma in exact rational arithmetic, rounded to
+//   double once, and the terminal points and the flags of the papers' form of
+//   each cluster at 50 digits, from the functions above. The clusters have
+//   binary weights, abscissas and parent values, from which this case computes
+//   their moments.
 //
 // Error metric and pass criteria
 //   A central moment C_{i,j} relative to sigma_u^i sigma_v^j, a raw moment
@@ -109,7 +138,17 @@
 //   2.2e-14 for the trivariate Gaussians, 2.4e-15 for the paper's form,
 //   5.9e-15 for the stored moments and 8.9e-15 for the six orders. Four of the
 //   200 seeded inputs take a branch that changes moments in the order u, v, w,
-//   and 1167 of the 1200 combinations of inputs and orders take none.
+//   and 1167 of the 1200 combinations of inputs and orders take none. Under
+//   classical coordinates, a joint moment is measured relative to the product
+//   of the mean's magnitude plus the standard deviation to the power of each
+//   order, a terminal weight relative to the total weight, a position of a
+//   chyqmom coordinate relative to the standard deviation of that coordinate
+//   in its cluster, and a parent position relative to the larger of 1 and the
+//   parent's value, with the same tolerance. The conditional moments carry the
+//   rounding of the conditional solve, which the rules amplify near their
+//   branches. The largest errors observed are 7.2e-15 for the joint
+//   Gaussians, 6.5e-14 for the clusters under one classical coordinate and
+//   1.3e-14 under two.
 //
 // Reproduce
 //   ctest -R "^verification_cqmom_chyqmom_coordinates_"
@@ -242,6 +281,51 @@ struct ThreeCoordinateSeededCase
     // The flags of the paper's form in each conditioning order, the orders in
     // the sequence of std::next_permutation from 0, 1, 2.
     std::vector<ThreeCoordinateFlags> flags_by_order;
+};
+
+// A moment of a classical coordinate and up to three chyqmom coordinates, as
+// the orders of the coordinates in phase-space order, unused orders zero.
+struct ParentMoment
+{
+    std::array<int, 4> orders{};
+    double value = 0.0;
+};
+
+// A joint Gaussian of a classical coordinate x, phase-space dimension 0, and
+// two or three chyqmom coordinates, with the moments that a layout under a
+// classical coordinate of node count 4 reads and the joint moments that the
+// terminal quadrature reproduces.
+struct JointGaussianCase
+{
+    std::size_t chyqmom_count = 0;
+    std::vector<double> mean;
+    std::vector<double> sigma;
+    std::vector<ParentMoment> inputs;
+    std::vector<ParentMoment> reproduced;
+};
+
+// A cluster of weighted points of the chyqmom coordinates at given values of
+// the classical coordinates before them. The weights include the weight of
+// the cluster. The terminal points of the papers' form for the cluster's
+// moments hold the chyqmom abscissas and the weight, in the order of the
+// reconstruction. With two chyqmom coordinates, the flags of the third
+// coordinate, of the correlation and of the middle level are false.
+struct ParentCluster
+{
+    std::vector<double> parent;
+    std::vector<double> weights;
+    std::vector<std::vector<double>> abscissas;
+    ThreeCoordinateFlags flags;
+    std::vector<std::vector<double>> points;
+};
+
+// Clusters under one or two classical coordinates, in the order of the
+// parent nodes: by the value of the first parent, then of the second.
+struct ClusterCase
+{
+    std::vector<std::size_t> parent_node_counts;
+    std::size_t chyqmom_count = 0;
+    std::vector<ParentCluster> clusters;
 };
 
 #include "chyqmom_coordinates.inc"
@@ -785,6 +869,212 @@ void verify_order_inside_three_coordinates_keeps_the_sixteen_moments()
     QMOMKIT_VERIFY_CHECK(2 * compared >= combinations);
 }
 
+// A hierarchy of classical coordinates with the given node counts, the first
+// phase-space dimensions, before two or three chyqmom coordinates, in
+// phase-space order.
+qmomkit::PhaseSpaceHierarchy hierarchy_under_parents(const std::vector<std::size_t>& parent_node_counts, const std::size_t chyqmom_count)
+{
+    const std::size_t dimensions = parent_node_counts.size() + chyqmom_count;
+    qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(dimensions)};
+    std::vector<std::size_t> node_counts(dimensions, 2);
+    std::vector<std::size_t> order(dimensions);
+    for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+    {
+        const bool parent = dimension < parent_node_counts.size();
+        families.coordinates[dimension].family = parent ? qmomkit::QmomFamily::classical : qmomkit::QmomFamily::chyqmom;
+        node_counts[dimension] = parent ? parent_node_counts[dimension] : 2;
+        order[dimension] = dimension;
+    }
+    return {node_counts, order, families};
+}
+
+qmomkit::CqmomCase case_of_tensor(const qmomkit::PhaseSpaceHierarchy& hierarchy, const std::vector<std::size_t>& extents,
+                                  const std::vector<double>& values)
+{
+    qmomkit::CqmomCase cqmom_case{
+        qmomkit::extract_cqmom_moments(qmomkit::RawMomentTensor{extents, values}, qmomkit::create_cqmom_moment_layout(hierarchy))};
+    cqmom_case.diagnostic_level = qmomkit::CqmomDiagnosticLevel::detailed;
+    return cqmom_case;
+}
+
+void verify_joint_gaussians_under_a_classical_coordinate_reproduce_the_moments()
+{
+    // The moments of the velocities conditioned on x are polynomials in x of
+    // degree at most 4, which the conditional solve on the four nodes of x
+    // gives exactly, and each node of x holds a conditional Gaussian, whose
+    // moments CHyQMOM reproduces to total degree 5.
+    for (const JointGaussianCase& gaussian : joint_gaussian_cases)
+    {
+        const std::size_t dimensions = 1 + gaussian.chyqmom_count;
+        std::vector<std::size_t> extents(dimensions, 5);
+        extents[0] = 8;
+        std::vector<double> values(qmomkit::product_extents(extents), 0.0);
+        for (const ParentMoment& moment : gaussian.inputs)
+        {
+            const qmomkit::MultiIndex index(moment.orders.begin(), moment.orders.begin() + static_cast<std::ptrdiff_t>(dimensions));
+            values[qmomkit::flatten_multi_index(index, extents)] = moment.value;
+        }
+        const qmomkit::CqmomResult result =
+            qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{case_of_tensor(hierarchy_under_parents({4}, gaussian.chyqmom_count), extents, values)});
+        QMOMKIT_VERIFY_CHECK(result.ok());
+        const qmomkit::CqmomQuadrature& quadrature = result.quadrature;
+        for (const ParentMoment& moment : gaussian.reproduced)
+        {
+            double sum = 0.0;
+            double scale = 1.0;
+            for (std::size_t node = 0; node < quadrature.weights().size(); ++node)
+            {
+                double contribution = quadrature.weights()[node];
+                for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+                {
+                    contribution *= std::pow(quadrature.abscissas()[dimension][node], moment.orders[dimension]);
+                }
+                sum += contribution;
+            }
+            for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+            {
+                scale *= std::pow(std::abs(gaussian.mean[dimension]) + gaussian.sigma[dimension], moment.orders[dimension]);
+            }
+            QMOMKIT_VERIFY_NEAR(sum, moment.value, tolerance * scale);
+        }
+    }
+}
+
+// Checks that the reconstruction of the clusters under their classical
+// coordinates holds at each parent node the terminal points of the papers'
+// form of its cluster, at the cluster's parent values, and that the records
+// of that parent node report the papers' flags of the cluster.
+void verify_clusters_match_the_papers_form(const ClusterCase& cluster_case)
+{
+    const std::size_t parents = cluster_case.parent_node_counts.size();
+    const std::size_t dimensions = parents + cluster_case.chyqmom_count;
+    std::vector<std::size_t> extents(dimensions, 5);
+    for (std::size_t parent = 0; parent < parents; ++parent)
+    {
+        extents[parent] = 2 * cluster_case.parent_node_counts[parent];
+    }
+    std::vector<double> values(qmomkit::product_extents(extents), 0.0);
+    double total = 0.0;
+    for (const ParentCluster& cluster : cluster_case.clusters)
+    {
+        for (std::size_t point = 0; point < cluster.weights.size(); ++point)
+        {
+            total += cluster.weights[point];
+            for (std::size_t flat = 0; flat < values.size(); ++flat)
+            {
+                const qmomkit::MultiIndex index = qmomkit::unflatten_multi_index(flat, extents);
+                double contribution = cluster.weights[point];
+                for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+                {
+                    const double abscissa = dimension < parents ? cluster.parent[dimension] : cluster.abscissas[dimension - parents][point];
+                    contribution *= std::pow(abscissa, static_cast<int>(index[dimension]));
+                }
+                values[flat] += contribution;
+            }
+        }
+    }
+    const qmomkit::CqmomResult result = qmomkit::compute_cqmom(qmomkit::CqmomPreparedCase{
+        case_of_tensor(hierarchy_under_parents(cluster_case.parent_node_counts, cluster_case.chyqmom_count), extents, values)});
+    QMOMKIT_VERIFY_CHECK(result.ok());
+    const qmomkit::CqmomQuadrature& quadrature = result.quadrature;
+
+    // The parent nodes are those of the clusters in order, the first parent's
+    // index running slowest.
+    std::vector<std::size_t> matched(cluster_case.clusters.size(), 0);
+    for (std::size_t node = 0; node < quadrature.weights().size(); ++node)
+    {
+        const qmomkit::ConditioningPathView path = quadrature.terminal_paths()[node];
+        std::size_t index = path.begin()[0];
+        if (parents == 2)
+        {
+            index = (index * cluster_case.parent_node_counts[1]) + path.begin()[1];
+        }
+        QMOMKIT_VERIFY_CHECK(index < cluster_case.clusters.size());
+        const ParentCluster& cluster = cluster_case.clusters[index];
+        QMOMKIT_VERIFY_CHECK(matched[index] < cluster.points.size());
+        const std::vector<double>& point = cluster.points[matched[index]++];
+        QMOMKIT_VERIFY_NEAR(quadrature.weights()[node], point[cluster_case.chyqmom_count], tolerance * total);
+        for (std::size_t parent = 0; parent < parents; ++parent)
+        {
+            QMOMKIT_VERIFY_NEAR(quadrature.abscissas()[parent][node], cluster.parent[parent],
+                                tolerance * std::max(1.0, std::abs(cluster.parent[parent])));
+        }
+        for (std::size_t coordinate = 0; coordinate < cluster_case.chyqmom_count; ++coordinate)
+        {
+            double weight = 0.0;
+            double first = 0.0;
+            double second = 0.0;
+            for (std::size_t point_index = 0; point_index < cluster.weights.size(); ++point_index)
+            {
+                const double abscissa = cluster.abscissas[coordinate][point_index];
+                weight += cluster.weights[point_index];
+                first += cluster.weights[point_index] * abscissa;
+                second += cluster.weights[point_index] * abscissa * abscissa;
+            }
+            const double sigma = std::sqrt((second / weight) - ((first / weight) * (first / weight)));
+            QMOMKIT_VERIFY_NEAR(quadrature.abscissas()[parents + coordinate][node], point[coordinate], tolerance * sigma);
+        }
+    }
+    for (std::size_t index = 0; index < cluster_case.clusters.size(); ++index)
+    {
+        const ParentCluster& cluster = cluster_case.clusters[index];
+        QMOMKIT_VERIFY_CHECK(matched[index] == cluster.points.size());
+        std::vector<std::size_t> parent_path{index};
+        if (parents == 2)
+        {
+            parent_path = {index / cluster_case.parent_node_counts[1], index % cluster_case.parent_node_counts[1]};
+        }
+        const qmomkit::ConditioningPath path(parent_path);
+        bool found = false;
+        bool middle_limited = false;
+        bool middle_projected = false;
+        for (const qmomkit::CqmomDiagnostics& record : result.diagnostics)
+        {
+            const std::vector<std::size_t>& record_path = record.parent_path.node_indices_by_level();
+            if (record.conditioning_level == parents && record.parent_path == path)
+            {
+                const ThreeCoordinateFlags& flags = cluster.flags;
+                QMOMKIT_VERIFY_CHECK(record.chyqmom_limited == flags.second_limited && record.chyqmom_projected == flags.second_projected);
+                QMOMKIT_VERIFY_CHECK(record.chyqmom_third_limited == flags.third_limited && record.chyqmom_third_projected == flags.third_projected);
+                QMOMKIT_VERIFY_CHECK(record.chyqmom_correlation_limited == flags.correlation_limited);
+                found = true;
+            }
+            else if (record.conditioning_level == parents + 1 && std::equal(parent_path.begin(), parent_path.end(), record_path.begin()))
+            {
+                middle_limited = middle_limited || record.chyqmom_limited;
+                middle_projected = middle_projected || record.chyqmom_projected;
+            }
+        }
+        QMOMKIT_VERIFY_CHECK(found);
+        if (cluster_case.chyqmom_count == 3)
+        {
+            QMOMKIT_VERIFY_CHECK(middle_limited == cluster.flags.middle_limited && middle_projected == cluster.flags.middle_projected);
+        }
+    }
+}
+
+void verify_terminal_nodes_under_a_classical_coordinate_match_the_papers_form()
+{
+    for (const ClusterCase& cluster_case : cluster_cases)
+    {
+        if (cluster_case.parent_node_counts.size() == 1)
+        {
+            verify_clusters_match_the_papers_form(cluster_case);
+        }
+    }
+}
+
+void verify_terminal_nodes_under_two_classical_coordinates_match_the_papers_form()
+{
+    for (const ClusterCase& cluster_case : cluster_cases)
+    {
+        if (cluster_case.parent_node_counts.size() == 2)
+        {
+            verify_clusters_match_the_papers_form(cluster_case);
+        }
+    }
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -801,5 +1091,11 @@ int main(const int argc, char** argv)
             {"terminal_nodes_of_three_coordinates_match_the_papers_form", verify_terminal_nodes_of_three_coordinates_match_the_papers_form},
             {"states_store_the_sixteen_moments", verify_states_store_the_sixteen_moments},
             {"order_inside_three_coordinates_keeps_the_sixteen_moments", verify_order_inside_three_coordinates_keeps_the_sixteen_moments},
+            {"joint_gaussians_under_a_classical_coordinate_reproduce_the_moments",
+             verify_joint_gaussians_under_a_classical_coordinate_reproduce_the_moments},
+            {"terminal_nodes_under_a_classical_coordinate_match_the_papers_form",
+             verify_terminal_nodes_under_a_classical_coordinate_match_the_papers_form},
+            {"terminal_nodes_under_two_classical_coordinates_match_the_papers_form",
+             verify_terminal_nodes_under_two_classical_coordinates_match_the_papers_form},
         });
 }

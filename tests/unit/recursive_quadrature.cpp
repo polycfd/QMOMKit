@@ -5402,6 +5402,102 @@ void test_chyqmom_under_a_classical_parent_takes_the_coordinate_scales()
     }
 }
 
+// The flags of the branch of the first chyqmom level with the given path, and
+// whether a record of the second level below it carries chyqmom_limited or
+// chyqmom_projected, the flags of the middle level with three chyqmom
+// coordinates.
+struct ChyqmomBranchFlags
+{
+    bool limited = false;
+    bool projected = false;
+    bool third_limited = false;
+    bool third_projected = false;
+    bool correlation_limited = false;
+    bool middle_limited = false;
+    bool middle_projected = false;
+
+    bool operator==(const ChyqmomBranchFlags& other) const
+    {
+        return limited == other.limited && projected == other.projected && third_limited == other.third_limited &&
+               third_projected == other.third_projected && correlation_limited == other.correlation_limited &&
+               middle_limited == other.middle_limited && middle_projected == other.middle_projected;
+    }
+};
+
+ChyqmomBranchFlags chyqmom_branch_flags(const qmomkit::internal::RecursiveQuadratureResult& result, const qmomkit::ConditioningPath& path)
+{
+    ChyqmomBranchFlags flags;
+    bool found = false;
+    for (const qmomkit::internal::RecursiveQuadratureBranchDiagnostics& record : result.diagnostics)
+    {
+        if (record.path == path)
+        {
+            flags.limited = record.chyqmom_limited;
+            flags.projected = record.chyqmom_projected;
+            flags.third_limited = record.chyqmom_third_limited;
+            flags.third_projected = record.chyqmom_third_projected;
+            flags.correlation_limited = record.chyqmom_correlation_limited;
+            found = true;
+        }
+        else if (record.path.size() == path.size() + 1 &&
+                 std::equal(path.node_indices_by_level().begin(), path.node_indices_by_level().end(), record.path.node_indices_by_level().begin()))
+        {
+            flags.middle_limited = flags.middle_limited || record.chyqmom_limited;
+            flags.middle_projected = flags.middle_projected || record.chyqmom_projected;
+        }
+    }
+    assert(found);
+    return flags;
+}
+
+void test_chyqmom_under_a_classical_parent_flags_each_parent_node()
+{
+    // Under a classical parent, the record of each branch of the first chyqmom
+    // level carries the flags of the statistics that it computed from the
+    // conditional moments of its own parent node, and with three chyqmom
+    // coordinates, the records of the second level below it carry the flags
+    // of the middle level there. Each parent node holds a cluster whose points
+    // take a branch, and the flags at the node are those that the chyqmom
+    // coordinates alone give the cluster's points, among them the flag of the
+    // branch that the cluster takes. In each pair, the two parent nodes
+    // differ: no branch and the limiter, the projection and no branch, no
+    // branch and a correlation set to +1 or -1, and the limiter of the third
+    // coordinate and the projection of the middle level.
+    const std::vector<Chyqmom3DBranchCase> branch_cases = chyqmom_3d_branch_cases();
+    const std::vector<std::vector<ChyqmomCluster>> pairs{
+        {{-0.5, 0.5, chyqmom_points_in_three_coordinates(chyqmom_points_without_branch())},
+         {1.0, 0.25, chyqmom_points_in_three_coordinates(chyqmom_points_with_limiter())}},
+        {{-0.5, 0.5, chyqmom_points_in_three_coordinates(chyqmom_points_with_projection())},
+         {1.0, 0.25, chyqmom_points_in_three_coordinates(chyqmom_points_without_branch())}},
+        {{-0.5, 0.5, branch_cases[0].points}, {1.0, 0.25, branch_cases[6].points}},
+        {{-0.5, 0.5, branch_cases[2].points}, {1.0, 0.25, branch_cases[5].points}},
+    };
+    for (std::size_t pair = 0; pair < pairs.size(); ++pair)
+    {
+        const std::size_t chyqmom_count = pair < 2 ? 2 : 3;
+        std::vector<std::size_t> order(1 + chyqmom_count);
+        std::iota(order.begin(), order.end(), 0);
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_under_a_parent(
+            chyqmom_cluster_tensor(pairs[pair], chyqmom_extents_under_a_parent(2, chyqmom_count)), 2, chyqmom_count, order);
+        assert(result.ok());
+        std::vector<ChyqmomBranchFlags> flags_by_node;
+        for (std::size_t node = 0; node < 2; ++node)
+        {
+            const ChyqmomPoints3D& points = pairs[pair][node].points;
+            const qmomkit::internal::RecursiveQuadratureResult alone =
+                chyqmom_count == 2 ? reconstruct_chyqmom_block(chyqmom_tensor({points.weights, points.u, points.v}), {0, 1})
+                                   : reconstruct_chyqmom_3d(chyqmom_3d_tensor(points), {0, 1, 2});
+            flags_by_node.push_back(chyqmom_branch_flags(result, qmomkit::ConditioningPath({node})));
+            assert(flags_by_node.back() == chyqmom_branch_flags(alone, qmomkit::ConditioningPath()));
+        }
+        assert(!(flags_by_node[0] == flags_by_node[1]));
+        assert(pair != 0 || (!flags_by_node[0].limited && flags_by_node[1].limited));
+        assert(pair != 1 || (flags_by_node[0].projected && !flags_by_node[1].projected));
+        assert(pair != 2 || (!flags_by_node[0].correlation_limited && flags_by_node[1].correlation_limited));
+        assert(pair != 3 || (flags_by_node[0].third_limited && !flags_by_node[0].middle_projected && flags_by_node[1].middle_projected));
+    }
+}
+
 void test_chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes()
 {
     // A constant u gives a first level of one node, a constant v branches of v
@@ -5787,6 +5883,7 @@ int main(const int argc, char** argv)
             {"chyqmom_under_a_classical_parent_is_the_composition", test_chyqmom_under_a_classical_parent_is_the_composition},
             {"chyqmom_under_a_reduced_classical_parent_holds_fewer_branches", test_chyqmom_under_a_reduced_classical_parent_holds_fewer_branches},
             {"chyqmom_under_a_classical_parent_takes_the_coordinate_scales", test_chyqmom_under_a_classical_parent_takes_the_coordinate_scales},
+            {"chyqmom_under_a_classical_parent_flags_each_parent_node", test_chyqmom_under_a_classical_parent_flags_each_parent_node},
             {"chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes", test_chyqmom_three_coordinates_degenerate_branches_hold_fewer_nodes},
             {"chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate",
              test_chyqmom_three_coordinates_first_level_failure_is_reported_in_the_first_coordinate},

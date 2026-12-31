@@ -678,6 +678,74 @@ void test_chyqmom_three_coordinates_record_three_wheeler_calls_when_enabled()
     assert(counters.linear_algebra.vandermonde_solves == 0);
 }
 
+void test_chyqmom_under_a_classical_parent_records_its_wheeler_calls_when_enabled()
+{
+    // Under a classical parent of node count 2, a reconstruction inverts the
+    // parent's moments, solves one conditional system for the moments of
+    // CHyQMOM at the parent's two nodes, and at each of them inverts the
+    // moments of the first chyqmom coordinate and those of the marginals of
+    // the further ones: one Wheeler call for the parent and two or three for
+    // each parent node.
+    for (const std::size_t chyqmom_count : {std::size_t{2}, std::size_t{3}})
+    {
+        qmomkit::HierarchyFamilies families{std::vector<qmomkit::CoordinateFamily>(1 + chyqmom_count)};
+        for (qmomkit::CoordinateFamily& coordinate : families.coordinates)
+        {
+            coordinate.family = qmomkit::QmomFamily::chyqmom;
+        }
+        families.coordinates[0].family = qmomkit::QmomFamily::classical;
+        const std::vector<std::size_t> node_counts(1 + chyqmom_count, 2);
+        std::vector<std::size_t> order(1 + chyqmom_count);
+        for (std::size_t level = 0; level < order.size(); ++level)
+        {
+            order[level] = level;
+        }
+        const qmomkit::PhaseSpaceHierarchy hierarchy(node_counts, order, families);
+        // Two clusters of four weighted points, at the parent values -1/2
+        // and 1.
+        const std::vector<double> weights{0.625, 0.125, 0.125, 0.125, 0.125, 0.5, 0.125, 0.25};
+        const std::vector<std::vector<double>> points{{-0.5, -0.5, -0.5, -0.5, 1.0, 1.0, 1.0, 1.0},
+                                                      {-0.75, 0.5, 1.0, 2.25, 0.75, -2.5, -1.5, 3.0},
+                                                      {-1.75, -1.0, -0.25, -3.0, -0.75, 1.5, 2.75, -2.0},
+                                                      {-2.75, -1.25, -3.0, -3.0, -2.5, -2.75, -3.0, -3.0}};
+        const std::vector<std::size_t> extents = hierarchy.moment_extents();
+        std::vector<double> values(qmomkit::product_extents(extents), 0.0);
+        for (std::size_t flat = 0; flat < values.size(); ++flat)
+        {
+            const qmomkit::MultiIndex index = qmomkit::unflatten_multi_index(flat, extents);
+            for (std::size_t point = 0; point < weights.size(); ++point)
+            {
+                double contribution = weights[point];
+                for (std::size_t dimension = 0; dimension < index.size(); ++dimension)
+                {
+                    contribution *= std::pow(points[dimension][point], static_cast<int>(index[dimension]));
+                }
+                values[flat] += contribution;
+            }
+        }
+        const qmomkit::CqmomCase cqmom_case{
+            qmomkit::extract_cqmom_moments(qmomkit::RawMomentTensor{extents, values}, qmomkit::create_cqmom_moment_layout(hierarchy))};
+
+        qmomkit::internal::performance::CounterSession session;
+        {
+            qmomkit::internal::performance::CounterScope scope(session);
+            const qmomkit::CqmomResult result = qmomkit::compute_cqmom(cqmom_case);
+            assert(result.ok());
+        }
+
+        const qmomkit::internal::performance::PerformanceCounters counters = session.snapshot();
+#if defined(QMOMKIT_ENABLE_PERFORMANCE_INSTRUMENTATION)
+        assert(counters.reconstruction.cqmom_reconstructions == 1);
+        assert(counters.reconstruction.wheeler_calls == 1 + (2 * chyqmom_count));
+        assert(counters.linear_algebra.vandermonde_solves == 1);
+#else
+        assert(counters.reconstruction.cqmom_reconstructions == 0);
+        assert(counters.reconstruction.wheeler_calls == 0);
+        assert(counters.linear_algebra.vandermonde_solves == 0);
+#endif
+    }
+}
+
 void test_hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled()
 {
     // The speeds invert the stored moments once, whether they give the n + 1
@@ -1268,6 +1336,8 @@ int main(const int argc, char** argv)
             {"chyqmom_pair_statistics_record_two_wheeler_calls_when_enabled", test_chyqmom_pair_statistics_record_two_wheeler_calls_when_enabled},
             {"chyqmom_three_coordinates_record_three_wheeler_calls_when_enabled",
              test_chyqmom_three_coordinates_record_three_wheeler_calls_when_enabled},
+            {"chyqmom_under_a_classical_parent_records_its_wheeler_calls_when_enabled",
+             test_chyqmom_under_a_classical_parent_records_its_wheeler_calls_when_enabled},
             {"hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled",
              test_hyqmom_characteristic_speeds_record_one_wheeler_call_when_enabled},
             {"cqmom_source_update_reuses_stage_layout_when_enabled", test_cqmom_source_update_reuses_stage_layout_when_enabled},

@@ -19,19 +19,21 @@ and this project adheres to
   `removed_number_density`. The Monte Carlo companion removes samples at such a
   boundary with `remove_samples_at_or_below`. A new example evolves evaporating
   spray droplets with GQMOM and classical QMOM beside a Monte Carlo reference.
-- CHyQMOM (Fox, Laurent & Vié, 2018; Patel, Desjardins & Fox, 2019) for a
-  CQMOM hierarchy of two or three coordinates, selected with the new
-  `QmomFamily::chyqmom` for every coordinate in `HierarchyFamilies` or with
-  `qmom_family = chyqmom, chyqmom` or `chyqmom, chyqmom, chyqmom`. The
-  hierarchy can have no other coordinates. Each coordinate has node count 2
-  and holds up to three nodes in each branch, reconstructed from ten or sixteen
-  moments. `CqmomDiagnostics::chyqmom_limited` and `chyqmom_projected` report
-  whether the limiter or the projection of CHyQMOM acted, and for three
-  coordinates `chyqmom_third_limited`, `chyqmom_third_projected` and
-  `chyqmom_correlation_limited` report those of the third coordinate and a
-  conditional correlation set to +1 or -1. A new example evolves sand grains
-  under quadratic drag, gravity and turbulent dispersion beside a Monte Carlo
-  reference.
+- CHyQMOM (Fox, Laurent & Vié, 2018; Patel, Desjardins & Fox, 2019) for two or
+  three coordinates of a CQMOM hierarchy, selected with the new
+  `QmomFamily::chyqmom` in `HierarchyFamilies` or with `chyqmom` entries in
+  `qmom_family`, such as `qmom_family = chyqmom, chyqmom`. The `chyqmom`
+  coordinates come last in the conditioning order, and only classical
+  coordinates, such as a particle size, may come before them. Each coordinate
+  has node count 2 and holds up to three nodes in each branch, reconstructed
+  from ten or sixteen moments. `CqmomDiagnostics::chyqmom_limited` and
+  `chyqmom_projected` report whether the limiter or the projection of CHyQMOM
+  acted, and for three coordinates `chyqmom_third_limited`,
+  `chyqmom_third_projected` and `chyqmom_correlation_limited` report those of
+  the third coordinate and a conditional correlation set to +1 or -1. Two new
+  examples evolve sand grains under quadratic drag, gravity and turbulent
+  dispersion beside a Monte Carlo reference, the second with grains of different
+  sizes.
 
 ### Changed
 

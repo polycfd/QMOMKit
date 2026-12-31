@@ -50,6 +50,7 @@ configuration, so their output is written under the build directory.
 `gqmom_1d_droplet_evaporation_with-mc`,
 `cqmom_2d_hyperbolic_drag_dispersion_with-mc`,
 `chyqmom_2d_quadratic_drag_with-mc`,
+`chyqmom_3d_polydisperse_sand_drag_with-mc`,
 `cqmom_2d_generalized_catalyst_deactivation_with-mc` and
 `cqmom_3d_catalyst_deactivation_drag_with-mc` copy their configuration files
 and take the one to run as a command-line argument.

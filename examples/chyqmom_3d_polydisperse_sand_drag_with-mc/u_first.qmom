@@ -1,0 +1,59 @@
+# Three-dimensional case in (d, u, v), the diameter of a sand grain in m and
+# its horizontal and vertical velocity in m/s. v_first.qmom is the same case
+# with the two velocity components in the other order.
+
+# The number of coordinates decides the method. One coordinate uses QMOM, and
+# several use CQMOM. Coordinate names are labels only, and QMOMKit reads no
+# physics from them.
+[phase_space]
+names = d, u, v
+# The node count of each coordinate.
+node_counts = 3, 2, 2
+# The diameter is a classical coordinate with three nodes. At each node of the
+# diameter, CHyQMOM reconstructs both velocity components together from the
+# ten conditional moments of order 0 to 4 that it reads, with up to three
+# nodes per velocity component. CHyQMOM uses node count 2 for each coordinate.
+qmom_family = classical, chyqmom, chyqmom
+# The diameter comes first, since the chyqmom coordinates must come last.
+# CHyQMOM then reconstructs u first and the conditional statistics of v at
+# each node of u. v_first.qmom takes v before u.
+conditioning_order = 0, 1, 2
+
+[initial]
+# The marginals are normalized individually, then combined and scaled once by
+# the number density below, in grains per cubic meter. The grains do not
+# interact, so the number density only scales the moments.
+type = independent_product
+number_density = 1.0
+# The raw moments the sample provides, up to these orders per coordinate. The
+# diameter with three nodes needs its moments up to order 5, and CHyQMOM reads
+# the moments of each velocity component up to order 4.
+maximum_orders = 5, 4, 4
+
+# Grain diameters with the median exp(mu_log) = 2 mm.
+[initial.dimension.0]
+family = lognormal
+mu_log = -6.214608098422191
+sigma_log = 0.3
+
+# Grains thrown forward at 8 m/s on average, whatever their size.
+[initial.dimension.1]
+family = normal
+mean = 8.0
+standard_deviation = 2.0
+
+# And upward at 8 m/s on average, independently of their size and of their
+# forward velocity.
+[initial.dimension.2]
+family = normal
+mean = 8.0
+standard_deviation = 2.0
+
+# The output interval in seconds. The QMOMKit run names its moment and
+# quadrature files after this file, and the Monte Carlo run writes
+# moment_history_mc.txt.
+[output]
+directory = output
+write_moments = true
+write_quadrature = true
+interval = 0.1

@@ -1241,6 +1241,31 @@ void test_open_and_prepared_cases_agree_under_a_classical_parent()
     }
 }
 
+void test_state_candidate_under_a_classical_parent_is_the_initial_state_of_its_moments()
+{
+    // A prepared case under a classical parent creates the state of other
+    // moments, those of its clusters with their weights exchanged, as the
+    // initial state of a case of those moments, bit for bit, in every order of
+    // the chyqmom coordinates.
+    for (const std::size_t chyqmom_count : {std::size_t{2}, std::size_t{3}})
+    {
+        std::vector<Cluster> exchanged = two_clusters();
+        std::swap(exchanged[0].weight, exchanged[1].weight);
+        std::vector<std::size_t> order = identity_order(chyqmom_count);
+        do
+        {
+            const qmomkit::CqmomPreparedCase prepared_case{case_under_a_parent(2, order, moments_under_a_parent(two_clusters(), 2, chyqmom_count))};
+            const qmomkit::CqmomCase other = case_under_a_parent(2, order, moments_under_a_parent(exchanged, 2, chyqmom_count));
+            const qmomkit::CqmomStateCandidate candidate = prepared_case.state_candidate(other.moments);
+            QMOMKIT_VERIFY_CHECK(candidate.ok());
+            QMOMKIT_VERIFY_CHECK(candidate.reconstruction_status == qmomkit::CqmomStatus::success);
+            QMOMKIT_VERIFY_CHECK(!candidate.realizability.has_value());
+            QMOMKIT_VERIFY_CHECK(candidate.state->moment_values() != prepared_case.initial_state().moment_values());
+            check_identical(*candidate.state, other.initial_state());
+        } while (std::next_permutation(order.begin() + 1, order.end()));
+    }
+}
+
 } // namespace
 
 int main(const int argc, char** argv)
@@ -1268,5 +1293,7 @@ int main(const int argc, char** argv)
             {"classical_parent_grows_by_one_node_while_chyqmom_branches_are_not_limited",
              test_classical_parent_grows_by_one_node_while_chyqmom_branches_are_not_limited},
             {"open_and_prepared_cases_agree_under_a_classical_parent", test_open_and_prepared_cases_agree_under_a_classical_parent},
+            {"state_candidate_under_a_classical_parent_is_the_initial_state_of_its_moments",
+             test_state_candidate_under_a_classical_parent_is_the_initial_state_of_its_moments},
         });
 }

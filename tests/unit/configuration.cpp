@@ -1025,7 +1025,7 @@ void test_cqmom_file_declares_chyqmom_coordinates_under_a_classical_coordinate()
     }
 }
 
-void test_cqmom_file_checks_the_chyqmom_rules_only_for_a_valid_conditioning_order()
+void test_cqmom_file_with_an_invalid_conditioning_order_reports_only_that_error()
 {
     // The rules of the chyqmom coordinates refer to the conditioning order, so
     // a file whose conditioning order repeats an index or names one beyond the
@@ -5579,8 +5579,8 @@ int main(const int argc, char** argv)
             {"cqmom_initial_condition_reads_the_moments_of_chyqmom_coordinates",
              test_cqmom_initial_condition_reads_the_moments_of_chyqmom_coordinates},
             {"cqmom_file_reports_the_rules_of_chyqmom_coordinates", test_cqmom_file_reports_the_rules_of_chyqmom_coordinates},
-            {"cqmom_file_checks_the_chyqmom_rules_only_for_a_valid_conditioning_order",
-             test_cqmom_file_checks_the_chyqmom_rules_only_for_a_valid_conditioning_order},
+            {"cqmom_file_with_an_invalid_conditioning_order_reports_only_that_error",
+             test_cqmom_file_with_an_invalid_conditioning_order_reports_only_that_error},
             {"cqmom_initial_condition_parser_accepts_the_qmom_family_key", test_cqmom_initial_condition_parser_accepts_the_qmom_family_key},
             {"qmom_distribution_initialization_matches_direct_api", test_qmom_distribution_initialization_matches_direct_api},
             {"all_supported_distribution_families_parse", test_all_supported_distribution_families_parse},

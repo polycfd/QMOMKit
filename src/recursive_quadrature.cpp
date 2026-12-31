@@ -1840,27 +1840,13 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
     // moment extent, which bounds the code used to test for duplicates.
     const std::vector<std::size_t> index_bounds = hierarchy.moment_extents();
     std::vector<std::size_t> seen_codes;
-    const auto add_unique = [&indices, &seen_codes, &index_bounds](const MultiIndex& phase_space_index)
-    {
-        const std::optional<std::size_t> code = internal::multi_index_code(phase_space_index, index_bounds);
-        if (code.has_value())
-        {
-            if (internal::insert_unique_code(seen_codes, *code))
-            {
-                indices.push_back(phase_space_index);
-            }
-        }
-        else if (std::find(indices.begin(), indices.end(), phase_space_index) == indices.end())
-        {
-            indices.push_back(phase_space_index);
-        }
-    };
     for (std::size_t level = 0; level < dimensions; ++level)
     {
         // Required moments are enumerated in conditioning order for one
         // recursive level at a time: previous axes span the parent orders of
         // their coordinate, the active axis spans the moments its family reads,
-        // and later axes stay at order zero until they become active.
+        // and later axes stay at order zero until they become active. The first
+        // chyqmom level differs, as described below.
         const bool chyqmom_level = internal::coordinate_family(hierarchy, order[level]) == QmomFamily::chyqmom;
         std::vector<std::size_t> ordered_ranges(dimensions, 1);
         for (std::size_t axis = 0; axis < dimensions; ++axis)
@@ -1880,9 +1866,11 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
         if (chyqmom_level)
         {
             // CHyQMOM reconstructs the chyqmom coordinates, which are the last
-            // in conditioning order, from a set of moments of its own rather
-            // than from conditional moments. Their first level therefore holds
-            // that set for every combination of the parent orders, so that the
+            // in conditioning order, from a set of moments of its own,
+            // conditioned on a node of the parents where there are parents,
+            // and its later levels receive child statistics instead of
+            // conditional moments. The first chyqmom level therefore holds that
+            // set for every combination of the parent orders, so that the
             // conditional solve of the last parent gives each of its nodes the
             // set, and the later chyqmom levels need no moments of their own.
             const std::vector<MultiIndex> chyqmom_indices = chyqmom_moment_indices(hierarchy);
@@ -1896,7 +1884,7 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
                     {
                         phase_space_index[dimension] += prefix[dimension];
                     }
-                    add_unique(phase_space_index);
+                    internal::append_unique_index(indices, seen_codes, index_bounds, std::move(phase_space_index));
                 }
             }
             break;
@@ -1906,7 +1894,7 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
             const MultiIndex ordered_index = unflatten_multi_index(flat_index, ordered_ranges);
             // Public layouts store phase-space-order indices even though the
             // recursive enumeration is performed in conditioning order.
-            add_unique(from_ordered_index(ordered_index, order));
+            internal::append_unique_index(indices, seen_codes, index_bounds, from_ordered_index(ordered_index, order));
         }
     }
 

@@ -12,7 +12,8 @@ node_counts = 3, 2, 2
 # The diameter is a classical coordinate with three nodes. At each node of the
 # diameter, CHyQMOM reconstructs both velocity components together from the
 # ten conditional moments of order 0 to 4 that it reads, with up to three
-# nodes per velocity component. CHyQMOM uses node count 2 for each coordinate.
+# nodes per velocity component. CHyQMOM uses node count 2 for each velocity
+# component.
 qmom_family = classical, chyqmom, chyqmom
 # The diameter comes first, since the chyqmom coordinates must come last.
 # CHyQMOM then reconstructs v first and the conditional statistics of u at

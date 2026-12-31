@@ -221,7 +221,8 @@ def positive_definite(cov):
 
 # The mean and covariance of a classical coordinate x and three chyqmom
 # coordinates u, v and w, with binary entries. Two chyqmom coordinates take
-# the leading block of x, u and v.
+# the leading entries of the mean and the leading three rows and columns of
+# the covariance.
 JOINT_GAUSSIANS = [
     ([F(1, 2), F(1), F(-1, 2), F(1, 4)], [[F(1), F(1, 2), F(-1, 4), F(1, 4)], [F(1, 2), F(1), F(1, 4), F(0)], [F(-1, 4), F(1, 4), F(3, 4), F(1, 8)],
                                           [F(1, 4), F(0), F(1, 8), F(1, 2)]]),

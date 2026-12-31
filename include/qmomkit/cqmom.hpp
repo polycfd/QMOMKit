@@ -153,11 +153,11 @@ struct CqmomDiagnostics
     // `chyqmom` coordinate, one for each node of the coordinates before it,
     // carries them for the statistics of the second, and with three `chyqmom`
     // coordinates, each record of the second carries them for the statistics
-    // of the third. `chyqmom_limited` is true when the
-    // limiter of the conditional variances acted, which changes none of the
-    // moments. `chyqmom_projected` is true when the shared skewness and
-    // flatness were projected onto eta = 1 + q^2, which changes the third and
-    // fourth moments of the coordinate whose statistics were projected. With
+    // of the third. `chyqmom_limited` is true when the limiter of the
+    // conditional variances acted, which changes none of the moments.
+    // `chyqmom_projected` is true when the shared skewness and flatness were
+    // projected onto eta = 1 + q^2, which changes the third and fourth moments
+    // of the coordinate whose statistics were projected. With
     // three `chyqmom` coordinates, each record of the first also carries
     // `chyqmom_third_limited` and `chyqmom_third_projected` for the statistics
     // of the third coordinate that it computed, and

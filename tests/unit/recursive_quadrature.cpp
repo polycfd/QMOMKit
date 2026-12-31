@@ -5328,55 +5328,78 @@ void test_chyqmom_under_a_reduced_classical_parent_holds_fewer_branches()
 void test_chyqmom_under_a_classical_parent_takes_the_coordinate_scales()
 {
     // Below a classical parent, the moments that CHyQMOM reads at a parent node
-    // come from the conditional solve and carry its rounding. The clusters
-    // below have a first chyqmom coordinate on two points, a constant second
-    // one, with two and with three coordinates, or a constant third one. At
-    // the scale 0, the rule of that coordinate's marginal holds a node made of
-    // rounding at one parent node at least. With the coordinate scales, which
-    // the reconstruction passes, every branch of that coordinate holds the
-    // rule of the boundary, two nodes or one, and the reconstruction is the
-    // composition with the scales. Where the third coordinate is constant, the
-    // second varies little, so that the scale of the second would leave the
-    // third with nodes made of rounding. The points were found against the
-    // library.
+    // come from the conditional solve, so its rules take the coordinate scales
+    // s, which raise the rounding bound of sigma(k, k) to at least
+    // 100 epsilon M0 s^(2k). In the first case, the first chyqmom coordinate
+    // lies on two points at the parent value -1, one of them split by 2^-20.
+    // In the others, the coordinate under test lies at 0 plus or minus 2^-23
+    // at the parent value -1 and at 4 at the parent value 1, which sets its
+    // scale. The spread lies about ten times below the floor of the scale and
+    // far above the rounding that the solve leaves. Both clusters weigh 1, so
+    // that the rule of the parent is -1 and 1 exactly and the conditional
+    // moments are the same in every build. With the scales, which the
+    // reconstruction passes, every branch of that coordinate holds the rule of
+    // the boundary, two nodes or one, and the reconstruction is the
+    // composition with the scales. At the scale 0, the rule of the
+    // coordinate's marginal holds more nodes. In the last two cases, v varies
+    // little, so that the scale of v, which a swap of the second and third
+    // scales or a lookup by level instead of phase-space dimension would pass,
+    // also leaves the coordinate under test with more nodes.
     struct ScaleCase
     {
         std::vector<ChyqmomCluster> clusters;
-        std::size_t chyqmom_count;
+        std::vector<std::size_t> order;
         std::size_t level;
         std::size_t boundary_nodes;
+        std::optional<std::size_t> wrong_dimension;
     };
     const auto points_2d = [](std::vector<double> weights, std::vector<double> u, std::vector<double> v)
     { return chyqmom_points_in_three_coordinates({std::move(weights), std::move(u), std::move(v)}); };
+    const double split = std::ldexp(1.0, -20);
+    const double spread = std::ldexp(1.0, -23);
+    const std::vector<double> even{0.5, 0.5, 0.5, 0.5};
+    const std::vector<double> paired{0.25, 0.75, 0.75, 0.25};
+    const std::vector<double> spread_points{spread, spread, -spread, -spread};
+    const std::vector<double> constant{4.0, 4.0, 4.0, 4.0};
+    const std::vector<double> small_at_minus_one{0.125, -0.125, 0.0, 0.0625};
+    const std::vector<double> small_at_one{-0.125, 0.0625, 0.0, 0.125};
     const std::vector<ScaleCase> cases{
-        {{{-0.5, 0.75, points_2d({0.5, 0.625, 0.125, 0.625}, {-0.125, -1.375, -0.125, -1.375}, {1.25, 1.0, 0.75, 0.75})},
-          {1.0, 0.5, points_2d({0.875, 1.0, 0.5, 0.125}, {5.5, 4.375, 5.5, 4.375}, {5.375, 4.875, 5.5, 4.625})}},
+        {{{-1.0, 0.5, points_2d(even, {-0.5, 0.5, -0.5, 0.5 + split}, {0.25, -0.25, 0.5, 0.0})},
+          {1.0, 0.5, points_2d(even, {3.5, 4.5, 3.5, 4.5}, {4.0, 4.5, 5.0, 4.25})}},
+         {0, 1, 2},
+         1,
+         2,
+         std::nullopt},
+        {{{-1.0, 0.5, points_2d(paired, {-1.5, 0.5, -0.5, 1.0}, spread_points)}, {1.0, 0.5, points_2d(even, {3.0, 4.5, 3.5, 5.0}, constant)}},
+         {0, 1, 2},
+         2,
+         1,
+         std::nullopt},
+        {{{-1.0, 0.5, {paired, {-1.5, 0.5, -0.5, 1.0}, spread_points, {-3.0, -4.5, -3.5, -2.5}}},
+          {1.0, 0.5, {even, {3.0, 4.5, 3.5, 5.0}, constant, {1.5, 0.5, 2.0, 1.0}}}},
+         {0, 1, 2, 3},
+         2,
+         1,
+         std::nullopt},
+        {{{-1.0, 0.5, {paired, {-1.5, 0.5, -0.5, 1.0}, small_at_minus_one, spread_points}},
+          {1.0, 0.5, {even, {3.0, 4.5, 3.5, 5.0}, small_at_one, constant}}},
+         {0, 1, 2, 3},
+         3,
+         1,
+         2},
+        {{{-1.0, 0.5, points_2d(paired, spread_points, small_at_minus_one)}, {1.0, 0.5, points_2d(even, constant, small_at_one)}},
+         {0, 2, 1},
          2,
          1,
          2},
-        {{{-0.5, 0.625, points_2d({0.25, 1.0, 0.875, 0.125}, {-6.0, -5.625, -4.5, -5.25}, {-0.25, -0.25, -0.25, -0.25})},
-          {1.0, 0.375, points_2d({0.25, 0.625, 1.0, 0.75}, {0.25, 0.0, -0.25, 1.125}, {5.5, 5.5, 5.5, 5.5})}},
-         2,
-         2,
-         1},
-        {{{-0.5, 0.625, {{0.25, 1.0, 0.875, 0.125}, {-6.0, -5.625, -4.5, -5.25}, {-0.25, -0.25, -0.25, -0.25}, {6.0, 5.875, 7.25, 5.625}}},
-          {1.0, 0.375, {{0.25, 0.625, 1.0, 0.75}, {0.25, 0.0, -0.25, 1.125}, {5.5, 5.5, 5.5, 5.5}, {-4.0, -4.625, -4.0, -5.25}}}},
-         3,
-         2,
-         1},
-        {{{-0.5, 0.625, {{0.75, 0.125, 0.75, 0.25}, {2.875, 3.5, 2.0, 2.5}, {0.375, 0.625, 0.25, 0.25}, {-0.625, -0.625, -0.625, -0.625}}},
-          {1.0, 0.75, {{0.75, 0.25, 0.5, 0.625}, {-2.125, -3.5, -2.75, -2.0}, {-0.5, 0.25, 0.0, 0.375}, {7.375, 7.375, 7.375, 7.375}}}},
-         3,
-         3,
-         1},
     };
     for (const ScaleCase& scale_case : cases)
     {
-        std::vector<std::size_t> order(1 + scale_case.chyqmom_count);
-        std::iota(order.begin(), order.end(), 0);
-        const std::vector<double> tensor = chyqmom_cluster_tensor(scale_case.clusters, chyqmom_extents_under_a_parent(2, scale_case.chyqmom_count));
-        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_under_a_parent(tensor, 2, scale_case.chyqmom_count, order);
-        assert_chyqmom_under_a_parent_is_the_composition(result, tensor, 2, order);
+        const std::size_t chyqmom_count = scale_case.order.size() - 1;
+        const std::vector<std::size_t> extents = chyqmom_extents_under_a_parent(2, chyqmom_count);
+        const std::vector<double> tensor = chyqmom_cluster_tensor(scale_case.clusters, extents);
+        const qmomkit::internal::RecursiveQuadratureResult result = reconstruct_chyqmom_under_a_parent(tensor, 2, chyqmom_count, scale_case.order);
+        assert_chyqmom_under_a_parent_is_the_composition(result, tensor, 2, scale_case.order);
         std::size_t branches = 0;
         for (const qmomkit::CqmomActiveBranchCount& count : result.active_branch_counts)
         {
@@ -5388,17 +5411,28 @@ void test_chyqmom_under_a_classical_parent_takes_the_coordinate_scales()
         }
         assert(branches > 0);
 
-        const ChyqmomConditionalMoments conditional = chyqmom_conditional_moments(tensor, 2, order);
+        const ChyqmomConditionalMoments conditional = chyqmom_conditional_moments(tensor, 2, scale_case.order);
         assert(conditional.parent.weights.size() == 2);
-        std::size_t nodes_at_scale_zero = 0;
-        for (std::size_t node = 0; node < 2; ++node)
+        const std::vector<double> scales = qmomkit::internal::cqmom_coordinate_scales(qmomkit::extract_cqmom_moments(
+            {extents, tensor}, qmomkit::create_cqmom_moment_layout(chyqmom_hierarchy_under_a_parent(2, scale_case.order))));
+        const auto marginal_nodes = [&](const double scale)
         {
-            const qmomkit::internal::ThreeNodeHyqmom rule = qmomkit::internal::compute_three_node_hyqmom(
-                chyqmom_conditional_marginal(conditional, node, scale_case.level - 1), qmomkit::WheelerOptions{true}, 0.0);
-            assert(rule.quadrature.ok());
-            nodes_at_scale_zero += rule.quadrature.weights.size();
+            std::size_t nodes = 0;
+            for (std::size_t node = 0; node < 2; ++node)
+            {
+                const qmomkit::internal::ThreeNodeHyqmom rule = qmomkit::internal::compute_three_node_hyqmom(
+                    chyqmom_conditional_marginal(conditional, node, scale_case.level - 1), qmomkit::WheelerOptions{true}, scale);
+                assert(rule.quadrature.ok());
+                nodes += rule.quadrature.weights.size();
+            }
+            return nodes;
+        };
+        assert(marginal_nodes(scales[scale_case.order[scale_case.level]]) == 2 * scale_case.boundary_nodes);
+        assert(marginal_nodes(0.0) > 2 * scale_case.boundary_nodes);
+        if (scale_case.wrong_dimension.has_value())
+        {
+            assert(marginal_nodes(scales[*scale_case.wrong_dimension]) > 2 * scale_case.boundary_nodes);
         }
-        assert(nodes_at_scale_zero > 2 * scale_case.boundary_nodes);
     }
 }
 

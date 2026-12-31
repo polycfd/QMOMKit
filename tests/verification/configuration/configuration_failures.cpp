@@ -210,6 +210,16 @@ int main(const int argc, char** argv)
         // reported at the line of qmom_family when a file declares one.
         {"cqmom_chyqmom_one_coordinate.qmom", Loader::cqmom, "A CQMOM hierarchy must have two or three chyqmom coordinates or none.", 3},
 
+        // The chyqmom coordinates are the last coordinates in conditioning
+        // order, reported at the line of qmom_family when a file puts them
+        // before a classical coordinate.
+        {"cqmom_chyqmom_not_last.qmom", Loader::cqmom, "The chyqmom coordinates must be the last coordinates in conditioning order.", 3},
+
+        // The coordinates before the chyqmom coordinates are classical,
+        // reported at the line of qmom_family when a file declares a
+        // hyperbolic one.
+        {"cqmom_chyqmom_hyperbolic_parent.qmom", Loader::cqmom, "The coordinates before the chyqmom coordinates must be classical.", 3},
+
         // CHyQMOM is defined on the real line, so a chyqmom coordinate takes
         // no abscissa bounds, reported at the line of support_lower.
         {"cqmom_chyqmom_abscissa_bounds.qmom", Loader::cqmom, "The chyqmom family takes no abscissa bounds.", 4},

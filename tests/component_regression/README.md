@@ -61,7 +61,7 @@ All names start with `component_regression_`.
   initial state, and replacing their moments with
   `config::with_initial_moments` gives the quadrature of a case built from
   those moments, bit for bit.
-- `cqmom_chyqmom_coordinates_*` (5): a hierarchy of two `chyqmom`
+- `cqmom_chyqmom_coordinates_*` (16): a hierarchy of two `chyqmom`
   coordinates. A first level that fails on $M_{0,0} < 0$ reaches
   `compute_cqmom(...)`, `state_candidate(...)` and the post-source
   reconstruction as `qmom_failed` in the first coordinate. Fixed node counts are
@@ -71,7 +71,16 @@ All names start with `component_regression_`.
   exact change of the ten moments and the reconstruction from these moments,
   with and without the projection. After one source step that makes the moments interior,
   each child of a state of two weighted points grows from one node to three.
-  `CqmomCase` and `CqmomPreparedCase` agree bit for bit.
+  `CqmomCase` and `CqmomPreparedCase` agree bit for bit. The same five tests
+  run for three `chyqmom` coordinates. Under a classical coordinate x before
+  two or three `chyqmom` coordinates, a failure of the rule of x reaches the
+  same workflows as `qmom_failed` in x, fixed node counts are refused alike,
+  and a Strang step agrees with the step built by hand in every order of the
+  `chyqmom` coordinates. x grows by at most one node in a source step while the
+  branches of the first `chyqmom` coordinate grow from one node to three. The
+  open and the prepared case agree bit for bit, and the state that
+  `state_candidate(...)` creates from other moments is the initial state of a
+  case of those moments.
 - `qmom_absorbing_lower_boundary_*` (2): QMOM states with `absorbing_lower`
   under constant shrinkage. In a Strang step with constant nucleation above the
   bound, $m_0$ changes by the source's $J\,\Delta t$ and the reported

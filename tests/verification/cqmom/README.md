@@ -341,11 +341,12 @@ arithmetic and rounds it to double once.
 ### CHyQMOM coordinates
 
 `verification_cqmom_chyqmom_coordinates_*` (`chyqmom_coordinates.cpp`):
-a hierarchy of two or three `chyqmom` coordinates through `compute_cqmom`, a
-prepared case and its states. The script `chyqmom_coordinates.py` takes the
-inputs and the child statistics of the papers' form from
-`chyqmom_child_statistics.py`, and the inputs of three coordinates and the
-paper's form from `chyqmom_pair_statistics.py`.
+a hierarchy of two or three `chyqmom` coordinates, alone or under classical
+coordinates before them, through `compute_cqmom`, a prepared case and its
+states. The script `chyqmom_coordinates.py` takes the inputs and the child
+statistics of the papers' form from `chyqmom_child_statistics.py`, and the
+inputs of three coordinates and the paper's form from
+`chyqmom_pair_statistics.py`.
 
 - `correlated_gaussians_reproduce_the_central_moments`: the four correlated
   Gaussians, in both conditioning orders. The terminal quadrature must
@@ -388,6 +389,25 @@ paper's form from `chyqmom_pair_statistics.py`.
   branches that change moments exactly where the paper's form takes them in
   that order, and where it takes none, the state must store the sixteen
   moments, which must hold for at least half of the combinations.
+- `joint_gaussians_under_a_classical_coordinate_reproduce_the_moments`: two
+  joint Gaussians of a classical coordinate of node count 4 and two `chyqmom`
+  coordinates, and two with three, whose raw moments the script computes with
+  Stein's lemma in exact rational arithmetic. The moments of the `chyqmom`
+  coordinates conditioned on the classical one are polynomials in it of degree
+  at most 4, which the conditional solve on its four nodes gives exactly, and
+  each node holds a conditional Gaussian, whose moments CHyQMOM reproduces to
+  total degree 5. The terminal quadrature must therefore reproduce every joint
+  moment of order at most 5 in the `chyqmom` coordinates and at most 7 in all.
+- `terminal_nodes_under_a_classical_coordinate_match_the_papers_form`: the
+  point sets above as clusters at values near zero of one classical
+  coordinate: the four sets of two coordinates under a node count of 4, four
+  sets of three under a node count of 4 and the other three under a node count
+  of 3. At each parent node, the terminal points must equal those of the
+  papers' form for the moments of its cluster, at the cluster's value, and the
+  records of that parent node must report the papers' flags of the cluster.
+- `terminal_nodes_under_two_classical_coordinates_match_the_papers_form`: as
+  the previous case, for four clusters on a grid of two classical coordinates
+  of node count 2, with two and with three `chyqmom` coordinates.
 
 ### Abscissa bounds
 
@@ -419,7 +439,7 @@ Errors are absolute unless relative, $|a - e| / \max(|e|, 1)$.
 | Generalized coordinates | $10^{-12}$ | positions relative to the largest position of their coordinate, weights relative to the total weight | as for two dimensions; observed $1.1 \times 10^{-15}$ |
 | CHyQMOM child statistics | $10^{-12}$ | means and variances relative to the standard deviation and variance of $v$, skewness and flatness relative to $1 + \lvert e\rvert$, central moments relative to $\sigma_u^i \sigma_v^j$, raw moments relative to $M_{0,0} (\lvert\bar u\rvert + \sigma_u)^i (\lvert\bar v\rvert + \sigma_v)^j$ | as for two dimensions; observed $4.5 \times 10^{-15}$ |
 | CHyQMOM pair statistics | $10^{-12}$; skewness and flatness of the middle level across the nodes of $u$ $10^{-11}$ | positions relative to the standard deviation of their coordinate, weights relative to $M_{0,0,0}$, statistics, central and raw moments as for the child statistics, in three coordinates, and the correlation absolutely | as for two dimensions; observed $1.6 \times 10^{-14}$. The middle level's skewness and flatness spread by up to $6.3 \times 10^{-13}$ on random weighted points, $9.4 \times 10^{-16}$ on the seeded inputs |
-| CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$ or $M_{0,0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics, in two or three coordinates | as for two dimensions; observed $5.8 \times 10^{-15}$ for two coordinates and $2.2 \times 10^{-14}$ for three |
+| CHyQMOM coordinates | $10^{-12}$ | weights relative to $M_{0,0}$ or $M_{0,0,0}$, positions relative to the standard deviation of their coordinate, central and raw moments as for the child statistics, in two or three coordinates; under classical coordinates, weights relative to the total weight, positions relative to the standard deviation of their coordinate in the cluster, parent positions relative to the larger of 1 and the parent's value, and joint moments relative to the product of the mean's magnitude plus the standard deviation to the power of each order | as for two dimensions; observed $5.8 \times 10^{-15}$ for two coordinates and $2.2 \times 10^{-14}$ for three. Under classical coordinates, the conditional moments carry the rounding of the solve, which the rules amplify near their branches: observed $7.2 \times 10^{-15}$ for the joint Gaussians and $6.5 \times 10^{-14}$ for the clusters |
 | Recursive inversion | $10^{-12}$ to $10^{-7}$ per case | positions, weights, moments | safety bounds; the loosest cover 3D moments with errors of $10^{-11}$ |
 | Branch growth | $5 \times 10^{-11}$ | positions, weights, moments | safety bound: SSP-RK3 integrates a constant rate exactly; observed $10^{-16}$ |
 | `failure_paths` | none | the expected exception | |

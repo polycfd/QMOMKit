@@ -931,7 +931,8 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
 // node count N_G of a generalized coordinate, which fixes its node structure,
 // must exceed its node count. The reconstruction checks nu, as for QMOM. The
 // chyqmom coordinates must follow the rules that chyqmom_block_error states.
-[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts)
+[[nodiscard]] HierarchyFamilies validated_families(HierarchyFamilies families, const std::vector<std::size_t>& node_counts,
+                                                   const std::vector<std::size_t>& conditioning_order)
 {
     if (families.coordinates.empty())
     {
@@ -949,7 +950,7 @@ void validate_conditioning_order(const std::vector<std::size_t>& order, const st
             throw std::invalid_argument("The generalized node count of a coordinate must exceed its node count.");
         }
     }
-    if (const char* error = internal::chyqmom_block_error(families, node_counts); error != nullptr)
+    if (const char* error = internal::chyqmom_block_error(families, node_counts, conditioning_order); error != nullptr)
     {
         throw std::invalid_argument(error);
     }
@@ -1756,7 +1757,7 @@ PhaseSpaceHierarchy::PhaseSpaceHierarchy(std::vector<std::size_t> node_counts, s
                                          HierarchyFamilies families)
     : PhaseSpaceHierarchy(std::move(node_counts), std::move(conditioning_order))
 {
-    families_ = validated_families(std::move(families), node_counts_);
+    families_ = validated_families(std::move(families), node_counts_, conditioning_order_);
     if (families_.coordinates.empty())
     {
         return;
@@ -1829,15 +1830,6 @@ MultiIndex PhaseSpaceHierarchy::unflatten_node_index(const std::size_t flat_inde
 CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarchy)
 {
     internal::performance::record_moment_layout_build();
-    // CHyQMOM reconstructs the chyqmom coordinates from a set of moments of its
-    // own rather than from conditional moments.
-    const std::vector<CoordinateFamily>& coordinates = hierarchy.families().coordinates;
-    if (std::any_of(coordinates.begin(), coordinates.end(),
-                    [](const CoordinateFamily& coordinate) { return coordinate.family == QmomFamily::chyqmom; }))
-    {
-        return CqmomMomentLayout{hierarchy, MultiIndexTable(chyqmom_moment_indices(hierarchy))};
-    }
-
     const std::size_t dimensions = hierarchy.number_of_dimensions();
     const std::vector<std::size_t>& order = hierarchy.conditioning_order();
 
@@ -1853,7 +1845,9 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
         // Required moments are enumerated in conditioning order for one
         // recursive level at a time: previous axes span the parent orders of
         // their coordinate, the active axis spans the moments its family reads,
-        // and later axes stay at order zero until they become active.
+        // and later axes stay at order zero until they become active. The first
+        // chyqmom level differs, as described below.
+        const bool chyqmom_level = internal::coordinate_family(hierarchy, order[level]) == QmomFamily::chyqmom;
         std::vector<std::size_t> ordered_ranges(dimensions, 1);
         for (std::size_t axis = 0; axis < dimensions; ++axis)
         {
@@ -1862,31 +1856,45 @@ CqmomMomentLayout create_cqmom_moment_layout(const PhaseSpaceHierarchy& hierarch
             {
                 ordered_ranges[axis] = internal::mixed_parent_order_count(hierarchy, phase_space_dimension);
             }
-            else if (axis == level)
+            else if (axis == level && !chyqmom_level)
             {
                 ordered_ranges[axis] = index_bounds[phase_space_dimension];
             }
         }
 
         const std::size_t level_index_count = product_extents(ordered_ranges);
+        if (chyqmom_level)
+        {
+            // CHyQMOM reconstructs the chyqmom coordinates, which are the last
+            // in conditioning order, from a set of moments of its own,
+            // conditioned on a node of the parents where there are parents,
+            // and its later levels receive child statistics instead of
+            // conditional moments. The first chyqmom level therefore holds that
+            // set for every combination of the parent orders, so that the
+            // conditional solve of the last parent gives each of its nodes the
+            // set, and the later chyqmom levels need no moments of their own.
+            const std::vector<MultiIndex> chyqmom_indices = chyqmom_moment_indices(hierarchy);
+            for (std::size_t flat_index = 0; flat_index < level_index_count; ++flat_index)
+            {
+                const MultiIndex prefix = from_ordered_index(unflatten_multi_index(flat_index, ordered_ranges), order);
+                for (const MultiIndex& chyqmom_index : chyqmom_indices)
+                {
+                    MultiIndex phase_space_index = chyqmom_index;
+                    for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
+                    {
+                        phase_space_index[dimension] += prefix[dimension];
+                    }
+                    internal::append_unique_index(indices, seen_codes, index_bounds, std::move(phase_space_index));
+                }
+            }
+            break;
+        }
         for (std::size_t flat_index = 0; flat_index < level_index_count; ++flat_index)
         {
             const MultiIndex ordered_index = unflatten_multi_index(flat_index, ordered_ranges);
             // Public layouts store phase-space-order indices even though the
             // recursive enumeration is performed in conditioning order.
-            const MultiIndex phase_space_index = from_ordered_index(ordered_index, order);
-            const std::optional<std::size_t> code = internal::multi_index_code(phase_space_index, index_bounds);
-            if (code.has_value())
-            {
-                if (internal::insert_unique_code(seen_codes, *code))
-                {
-                    indices.push_back(phase_space_index);
-                }
-            }
-            else if (std::find(indices.begin(), indices.end(), phase_space_index) == indices.end())
-            {
-                indices.push_back(phase_space_index);
-            }
+            internal::append_unique_index(indices, seen_codes, index_bounds, from_ordered_index(ordered_index, order));
         }
     }
 
@@ -2370,7 +2378,10 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
             {
                 if (first_block_level)
                 {
-                    block_rule = internal::compute_three_node_hyqmom(MomentSet(std::move(moment_sequence)), wheeler_options);
+                    // Below the root, the first chyqmom level inverts conditional
+                    // moments, so its rule takes the coordinate scale, as the
+                    // rule of every other family does there.
+                    block_rule = internal::compute_three_node_hyqmom(MomentSet(std::move(moment_sequence)), wheeler_options, coordinate_scale);
                     quadrature = block_rule.quadrature;
                 }
                 else
@@ -2546,11 +2557,16 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                     index[second_axis] = 1;
                     return branch.moment_slice.values[local_branch_offset(layout, index)];
                 };
+                // The rules of the marginals of the further chyqmom coordinates
+                // take the coordinate scales of those coordinates, as the rule
+                // of the first takes its own, and 0 at the root.
+                const auto scale_at_level = [&](const std::size_t chyqmom_level)
+                { return level == 0 ? 0.0 : coordinate_scales[request.hierarchy.conditioning_order()[chyqmom_level]]; };
                 if (pair_parent)
                 {
-                    internal::ChyqmomPairStatistics pair =
-                        internal::compute_chyqmom_pair_statistics(block_rule, coordinate_moments(1), coordinate_moments(2), cross_moment(0, 1),
-                                                                  cross_moment(0, 2), cross_moment(1, 2), wheeler_options);
+                    internal::ChyqmomPairStatistics pair = internal::compute_chyqmom_pair_statistics(
+                        block_rule, coordinate_moments(1), coordinate_moments(2), cross_moment(0, 1), cross_moment(0, 2), cross_moment(1, 2),
+                        wheeler_options, scale_at_level(level + 1), scale_at_level(level + 2));
                     block_children = std::move(pair.second);
                     third_children = std::move(pair.third);
                     correlation = pair.correlation;
@@ -2558,8 +2574,8 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                 }
                 else
                 {
-                    block_children =
-                        internal::compute_chyqmom_child_statistics(block_rule, coordinate_moments(1), cross_moment(0, 1), wheeler_options);
+                    block_children = internal::compute_chyqmom_child_statistics(block_rule, coordinate_moments(1), cross_moment(0, 1),
+                                                                                wheeler_options, scale_at_level(level + 1));
                 }
                 // The statistics fail only when the rule of the marginal of a
                 // further chyqmom coordinate fails, first that of the second

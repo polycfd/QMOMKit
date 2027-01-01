@@ -818,6 +818,63 @@ void test_cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates()
     }
 }
 
+void test_cqmom_diagnostics_carry_the_chyqmom_flags_of_every_parent_node()
+{
+    // Under a classical parent of node count 2, the public record of each
+    // branch of the first chyqmom coordinate, found by its parent path, carries
+    // the flags of its own parent node. In two coordinates, the weighted points
+    // at the parent value 1 take the limiter and those at -1/2 do not. In
+    // three, the points at 1 lie on the plane w = 1/4 - u/2 + 2 v, which sets
+    // the conditional correlation to +1 or -1, and those at -1/2 do not.
+    using qmomkit::QmomFamily;
+    const auto families_of = [](const std::vector<QmomFamily>& families)
+    {
+        qmomkit::HierarchyFamilies result{std::vector<qmomkit::CoordinateFamily>(families.size())};
+        for (std::size_t dimension = 0; dimension < families.size(); ++dimension)
+        {
+            result.coordinates[dimension].family = families[dimension];
+        }
+        return result;
+    };
+    const std::vector<double> parent{-0.5, -0.5, -0.5, -0.5, 1.0, 1.0, 1.0, 1.0};
+    const std::vector<double> u{-0.75, 0.5, 1.0, 2.25, 0.75, -2.5, -1.5, 3.0};
+    const std::vector<double> v{-1.75, -1.0, -0.25, -3.0, -0.75, 1.5, 2.75, -2.0};
+    const std::vector<double> weights{0.3125, 0.0625, 0.0625, 0.0625, 0.03125, 0.125, 0.03125, 0.0625};
+    const qmomkit::PhaseSpaceHierarchy hierarchy_2d({2, 2, 2}, {0, 1, 2},
+                                                    families_of({QmomFamily::classical, QmomFamily::chyqmom, QmomFamily::chyqmom}));
+    const std::vector<std::size_t> extents_2d = hierarchy_2d.moment_extents();
+    const qmomkit::CqmomResult result_2d =
+        qmomkit::compute_cqmom(cqmom_case_from_tensor(hierarchy_2d, {extents_2d, raw_moments_from_terminals(extents_2d, weights, {parent, u, v})}, {},
+                                                      qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed));
+    assert(result_2d.ok());
+
+    // The points at 1 are those at -1/2, on the plane w = 1/4 - u/2 + 2 v.
+    const std::vector<double> u_3d{-0.75, 0.5, 1.0, 2.25, -0.75, 0.5, 1.0, 2.25};
+    const std::vector<double> v_3d{-1.75, -1.0, -0.25, -3.0, -1.75, -1.0, -0.25, -3.0};
+    const std::vector<double> w_3d{-2.75, -1.25, -3.0, -3.0, -2.875, -2.0, -0.75, -6.875};
+    const std::vector<double> weights_3d{0.3125, 0.0625, 0.0625, 0.0625, 0.15625, 0.03125, 0.03125, 0.03125};
+    const qmomkit::PhaseSpaceHierarchy hierarchy_3d(
+        {2, 2, 2, 2}, {0, 1, 2, 3}, families_of({QmomFamily::classical, QmomFamily::chyqmom, QmomFamily::chyqmom, QmomFamily::chyqmom}));
+    const std::vector<std::size_t> extents_3d = hierarchy_3d.moment_extents();
+    const qmomkit::CqmomResult result_3d = qmomkit::compute_cqmom(
+        cqmom_case_from_tensor(hierarchy_3d, {extents_3d, raw_moments_from_terminals(extents_3d, weights_3d, {parent, u_3d, v_3d, w_3d})}, {},
+                               qmomkit::QmomOptions{true}, qmomkit::CqmomDiagnosticLevel::detailed));
+    assert(result_3d.ok());
+
+    for (const std::size_t node : {std::size_t{0}, std::size_t{1}})
+    {
+        const qmomkit::ConditioningPath path({node});
+        const auto record_2d = std::find_if(result_2d.diagnostics.begin(), result_2d.diagnostics.end(),
+                                            [&path](const qmomkit::CqmomDiagnostics& record) { return record.parent_path == path; });
+        assert(record_2d != result_2d.diagnostics.end() && record_2d->conditioning_level == 1);
+        assert(record_2d->chyqmom_limited == (node == 1));
+        const auto record_3d = std::find_if(result_3d.diagnostics.begin(), result_3d.diagnostics.end(),
+                                            [&path](const qmomkit::CqmomDiagnostics& record) { return record.parent_path == path; });
+        assert(record_3d != result_3d.diagnostics.end() && record_3d->conditioning_level == 1);
+        assert(record_3d->chyqmom_correlation_limited == (node == 1));
+    }
+}
+
 void test_cqmom_moment_layout_two_dimensional_reduced_set()
 {
     const qmomkit::PhaseSpaceHierarchy hierarchy({2, 2});
@@ -3548,6 +3605,7 @@ int main(const int argc, char** argv)
              test_cqmom_coordinate_policy_reads_the_moments_of_a_hyperbolic_coordinate},
             {"cqmom_diagnostics_carry_the_chyqmom_flags", test_cqmom_diagnostics_carry_the_chyqmom_flags},
             {"cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates", test_cqmom_diagnostics_carry_the_flags_of_three_chyqmom_coordinates},
+            {"cqmom_diagnostics_carry_the_chyqmom_flags_of_every_parent_node", test_cqmom_diagnostics_carry_the_chyqmom_flags_of_every_parent_node},
             {"cqmom_case_public_api_rejects_missing_values", test_cqmom_case_public_api_rejects_missing_values},
             {"cqmom_case_public_api_rejects_non_finite_values", test_cqmom_case_public_api_rejects_non_finite_values},
             {"cqmom_case_public_api_rejects_invalid_options", test_cqmom_case_public_api_rejects_invalid_options},

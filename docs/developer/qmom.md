@@ -153,7 +153,9 @@ carry no solve rounding. CQMOM conditional moments do, so their inversion,
 of a `hyperbolic` coordinate
 ([QMOM families](qmom_families.md#hyperbolic-coordinates-in-cqmom)), or the
 GQMOM reconstruction of a `generalized` coordinate
-([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)),
+([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)), or the
+three-node HyQMOM of the `chyqmom` coordinates
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)),
 receives a positive $s$ in adaptive mode
 ([CQMOM](cqmom.md#the-recursion)): `cqmom_coordinate_scales`
 ([`src/coordinate_scales.cpp`](../../src/coordinate_scales.cpp)) takes

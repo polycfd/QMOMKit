@@ -23,8 +23,10 @@ branch of a `generalized` coordinate by GQMOM
 ([QMOM families](qmom_families.md#generalized-coordinates-in-cqmom)). The
 children of a branch that holds a continued GQMOM quadrature are conditioned by
 GCQMOM ([QMOM families](qmom_families.md#children-of-a-generalized-coordinate)).
-Two or three `chyqmom` coordinates, which are every coordinate of the
-hierarchy, are reconstructed together by CHyQMOM
+Two or three `chyqmom` coordinates, the last in conditioning order, are
+reconstructed together by CHyQMOM. Any coordinates before them are
+`classical`, and CHyQMOM then reconstructs the `chyqmom` coordinates at each
+node of the `classical` coordinates
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 A `CqmomCase` holds `QmomOptions`, which carry no family.
 
@@ -99,8 +101,9 @@ The hierarchy holds the family of each coordinate, a `CoordinateFamily` in
 `classical`, `hyperbolic`, and `generalized` at every level of the conditioning
 order. It throws `std::invalid_argument` for a `generalized` coordinate whose
 generalized node count $N_G$ does not exceed its node count and for `chyqmom`
-coordinates that are not two, every coordinate of the hierarchy, each with
-node count 2 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)). The
+coordinates that are not two or three, each with node count 2, the last in
+conditioning order, with only `classical` coordinates before them
+([QMOM families](qmom_families.md#chyqmom-in-cqmom)). The
 reconstruction checks the continuation and $\nu$, as for QMOM. When
 every coordinate is `classical`, the families are empty, also for a hierarchy
 built with `classical` entries, and otherwise they hold one entry per
@@ -165,10 +168,19 @@ $l$ it enumerates, in conditioning order:
 The union over levels, deduplicated in first-occurrence order, is stored in
 phase-space order in `CqmomMomentLayout::required_indices`. Each level adds the
 indices whose order in $c_l$ is positive, so the layout holds
-$S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}P_j\bigr)(S_l-1)$ moments; both the set
+$S_0 + \sum_{l\ge1}\bigl(\prod_{j<l}P_j\bigr)(S_l-1)$ moments. Both the set
 and its size depend on the conditioning order. The layout is the same in
-adaptive mode, where a reduced branch reads only part of it. A hierarchy of
-`chyqmom` coordinates requires the ten or sixteen moments of CHyQMOM instead
+adaptive mode, where a reduced branch reads only part of it. At the level $L$
+of the first `chyqmom` coordinate, the layout instead combines each
+combination of the parent orders of the coordinates before it with the $C=10$
+or $16$ moments of CHyQMOM, and the later levels add nothing. For $L\ge1$, it
+then holds
+
+```math
+S_0 + \sum_{l=1}^{L-1}\Bigl(\prod_{j<l}P_j\Bigr)(S_l-1) + \Bigl(\prod_{j<L}P_j\Bigr)(C-1)
+```
+
+moments, and for $L=0$ the $C$ moments alone
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).
 
 `CqmomMomentData` aligns one value with each required index. It is built with
@@ -207,7 +219,7 @@ branch that returns any other count than its maximum node count fails with
 its moments lie on the boundary of moment space, GQMOM returns the classical
 $N_l$ nodes, and the branch fails with the Wheeler status `not_realizable` and
 a message that says so, unlike fixed GQMOM in QMOM, which returns those nodes.
-A hierarchy of `chyqmom` coordinates requires adaptive mode, and fixed mode is
+A hierarchy with `chyqmom` coordinates requires adaptive mode, and fixed mode is
 `invalid_input` for it.
 In adaptive mode, each branch accepts at most its ceiling, and
 the children of a reduced branch use the child case of the number of parent
@@ -335,12 +347,13 @@ and only for bounds given to its coordinate. The selected solver is the one
 the GCQMOM system, whichever solver was requested. Records of the last level,
 and the records of `chyqmom` coordinates, have no conditional solve, so their
 solver fields keep their defaults, `automatic` and `dense`, which mean nothing
-there. The record of the root branch of a hierarchy of `chyqmom` coordinates
-carries `chyqmom_limited` and `chyqmom_projected`, which tell whether the
-limiter or the projection of its child statistics acted. With three `chyqmom`
-coordinates, the record of each branch of the second carries them for the
-statistics of the third that the branch computed, and the record of the root
-branch also carries `chyqmom_third_limited`, `chyqmom_third_projected` and
+there. The record of each branch of the first `chyqmom` coordinate, one for
+each node of the coordinates before it, carries `chyqmom_limited` and
+`chyqmom_projected`, which tell whether the limiter or the projection of its
+child statistics acted. With three `chyqmom` coordinates, the record of each
+branch of the second carries them for the statistics of the third that the
+branch computed, and the record of each branch of the first also carries
+`chyqmom_third_limited`, `chyqmom_third_projected` and
 `chyqmom_correlation_limited`, for the statistics of the third coordinate that
 it computed and for the conditional correlation
 ([QMOM families](qmom_families.md#chyqmom-in-cqmom)).

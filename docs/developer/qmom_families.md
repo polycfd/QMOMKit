@@ -20,7 +20,7 @@ enters the code and the mathematics of each family other than `classical`.
 | Reconstruction | `compute_qmom_from_moments` ([`src/public_api.cpp`](../../src/public_api.cpp)) | `compute_qmom(const QmomCase&)` and state candidates pass the case's family and its settings, which a state keeps (`QmomState::family()`, `QmomState::generalized_options()`). The `compute_qmom` overloads that take options pass `classical`. `classical` takes the paths of [QMOM](qmom.md), `hyperbolic` calls `compute_hyperbolic_quadrature` and `generalized` calls `compute_generalized_quadrature` for the normal continuation and `compute_bounded_generalized_quadrature` for the gamma, lognormal and beta continuations, each with `node_count` as $N$. `chyqmom` is `invalid_input` ([CHyQMOM](#chyqmom)). Abscissa bounds with `hyperbolic` or the normal continuation are `invalid_input` before any reconstruction. For `generalized`, `internal::takes_abscissa_bounds` ([`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp)) decides which continuations take bounds, for the reconstruction and the configuration alike. |
 | Evolution | `holds_full_quadrature`, `full_quadrature_request`, `reduced_quadrature_request`, `current_reconstruction_request` ([`src/phase_space_evolution.cpp`](../../src/phase_space_evolution.cpp)) | The count rule of [Phase-space evolution](phase_space_evolution.md#node-counts). The family's full quadrature is requested from the family. A reduced quadrature is requested from the classical family for `classical` and `hyperbolic`, and from the family itself for `generalized`. Every request carries the state's abscissa bounds. A growth trial of `generalized` is a single attempt at the base node count it asks for, through `internal::compute_qmom_growth_trial` ([`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp), defined in [`src/public_api.cpp`](../../src/public_api.cpp)). |
 | Configuration | `parse_qmom_family`, `parse_generalized_options`, `infer_qmom_initial_maximum_order`, `create_family_qmom_case`, `parse_cqmom_families`, `parse_cqmom_generalized_options`, `parse_cqmom_case_settings` ([`src/configuration.cpp`](../../src/configuration.cpp)) | `[phase_space] qmom_family`, the `generalized_node_counts`, `generalized_continuation` and `generalized_nu` of the generalized family, the default `[initial] maximum_order` from the moments the family reads, and the case with the family and its moments. In a CQMOM file, the `qmom_family` list and the lists of the generalized keys, with one entry per coordinate, the rules of the `chyqmom` coordinates, and the refusal of bounds on a `hyperbolic` or `chyqmom` coordinate and on a `generalized` coordinate with the `normal` continuation ([Configuration and output](configuration_and_output.md#mapping-to-objects)). A QMOM file refuses `chyqmom`. |
-| CQMOM | `PhaseSpaceHierarchy::families()` ([`include/qmomkit/phase_space_hierarchy.hpp`](../../include/qmomkit/phase_space_hierarchy.hpp)) | The hierarchy holds the family of each coordinate and accepts `classical`, `hyperbolic` and `generalized` at every level of the conditioning order ([Hyperbolic coordinates in CQMOM](#hyperbolic-coordinates-in-cqmom), [Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom), [Children of a generalized coordinate](#children-of-a-generalized-coordinate)), and `chyqmom` for two coordinates that are every coordinate of the hierarchy ([CHyQMOM in CQMOM](#chyqmom-in-cqmom)). |
+| CQMOM | `PhaseSpaceHierarchy::families()` ([`include/qmomkit/phase_space_hierarchy.hpp`](../../include/qmomkit/phase_space_hierarchy.hpp)) | The hierarchy holds the family of each coordinate and accepts `classical`, `hyperbolic` and `generalized` at every level of the conditioning order ([Hyperbolic coordinates in CQMOM](#hyperbolic-coordinates-in-cqmom), [Generalized coordinates in CQMOM](#generalized-coordinates-in-cqmom), [Children of a generalized coordinate](#children-of-a-generalized-coordinate)), and `chyqmom` for two or three coordinates that are the last in conditioning order, with only `classical` coordinates before them ([CHyQMOM in CQMOM](#chyqmom-in-cqmom)). |
 | Characteristic speeds | `compute_hyqmom_characteristic_speeds` ([`src/public_api.cpp`](../../src/public_api.cpp)) | `invalid_input` for every family other than `hyperbolic`, for which they are the [speeds](#characteristic-speeds) of the quadrature reconstructed from the stored moments, with their [weights and the closure moment](#weights-and-closure-moment). |
 
 Every `switch` over `QmomFamily` has a case per family and no `default`, so the
@@ -1008,8 +1008,10 @@ their rules, which the `PhaseSpaceHierarchy` constructor enforces with
   `The node count of a chyqmom coordinate must be 2.`;
 - a hierarchy has two or three `chyqmom` coordinates or none,
   `A CQMOM hierarchy must have two or three chyqmom coordinates or none.`;
-- the `chyqmom` coordinates are every coordinate of the hierarchy,
-  `The chyqmom coordinates must be every coordinate of the hierarchy.`
+- the `chyqmom` coordinates are the last coordinates in conditioning order,
+  `The chyqmom coordinates must be the last coordinates in conditioning order.`;
+- every coordinate before them is `classical`,
+  `The coordinates before the chyqmom coordinates must be classical.`
 
 With node count 2, each coordinate reads moments to order 4 and holds up to
 three nodes. A branch holds one to three nodes, as its moments or statistics
@@ -1018,21 +1020,36 @@ therefore makes fixed mode `invalid_input` before any reconstruction, with the
 message `The chyqmom family requires adaptive node counts.`, and bounds on a
 `chyqmom` coordinate are `invalid_input` as well.
 
-`create_cqmom_moment_layout` lists the ten or sixteen moments of CHyQMOM in
-place of the moments of [Required moments](cqmom.md#required-moments): the
+`chyqmom_moment_indices` lists the ten or sixteen moments of CHyQMOM: the
 zeroth moment, the moments of orders 1 to 4 of each coordinate, with the
 coordinates in conditioning order, and the cross moment of every pair of
 coordinates, with the pairs in conditioning order, each stored in phase-space
-order (`chyqmom_moment_indices`). The child statistics take the place of
-conditional moments, so the children of a `chyqmom` coordinate have no parent
-orders. The root branch layout therefore has no child cases, and its slice
-holds the ten or sixteen moments in conditioning order.
+order. `create_cqmom_moment_layout` lists the moments of the coordinates before
+the `chyqmom` coordinates as in [Required moments](cqmom.md#required-moments).
+At the level of the first `chyqmom` coordinate, it combines each combination
+of the parent orders of the coordinates before it with each of these moments,
+and the later levels add nothing. A hierarchy of `chyqmom` coordinates alone
+thus requires the ten or sixteen moments. One `classical` coordinate of node
+count 2 before the `chyqmom` coordinates raises the count to 22 or 34, and two
+raise it to 46 or 70.
+The child statistics take the place of conditional moments, so the children of
+a `chyqmom` coordinate have no parent orders. The layout of a branch of the
+first `chyqmom` coordinate therefore has no child cases, and its slice holds
+the ten or sixteen moments in conditioning order.
 
-The traversal reconstructs the `chyqmom` coordinates level by level:
+The coordinates before the `chyqmom` coordinates are reconstructed as in
+[CQMOM](cqmom.md#the-recursion). The conditional Vandermonde system of each
+branch of the last of them gives each of its nodes the ten or sixteen moments
+conditioned on the node. Each branch of the first `chyqmom` coordinate, one for
+each node of the coordinates before it, thus receives the moments of CHyQMOM.
+Without coordinates before the `chyqmom` coordinates, the root branch is the
+only branch of the first `chyqmom` coordinate and holds the moments
+themselves. The traversal reconstructs the `chyqmom` coordinates level by
+level:
 
-1. The root branch reconstructs the first coordinate with
-   `compute_three_node_hyqmom` from its moments, with $s=0$, as for data.
-2. From the same slice, the root branch computes the statistics of its
+1. Each branch of the first coordinate reconstructs its coordinate with
+   `compute_three_node_hyqmom` from its moments.
+2. From the same slice, the branch computes the statistics of its
    children in place of the conditional Vandermonde system, with
    `compute_chyqmom_child_statistics` for two coordinates and with
    `compute_chyqmom_pair_statistics` for three. Each branch of the second
@@ -1048,11 +1065,24 @@ The traversal reconstructs the `chyqmom` coordinates level by level:
 4. For three coordinates, each branch of the third coordinate builds its rule
    with `three_node_hyqmom_from_statistics` from the statistics it received.
 
+Conditional moments carry the rounding of the solve that produced them
+([CQMOM](cqmom.md#the-recursion)). Below the root, a branch of the first
+`chyqmom` coordinate therefore passes the scale $s$ of its coordinate to
+`compute_three_node_hyqmom` in step 1, and the scales of the second and the
+third coordinate to the three-node HyQMOM of their marginals inside the
+statistics of step 2 ([QMOM](qmom.md#coordinate-scales)). Each scale adds the
+floor $m_0 s^{2k}$ to the rounding bound $\tau_k$ of the recurrence, as for a
+`hyperbolic` coordinate. The root reconstructs data and passes $s=0$ for every
+coordinate.
+
 These levels ignore the active branch counts of a previous reconstruction.
 Every branch holds as many nodes as its moments or statistics give, in every
 reconstruction, and makes no growth trial. A branch of three nodes has the base
 node count 2, as a `hyperbolic` branch of $N+1$ nodes has $N$, and a branch of
-fewer nodes has their number.
+fewer nodes has their number. The `classical` coordinates before the `chyqmom`
+coordinates keep their active branch counts and grow by at most one node per
+source step, and a change in the count of one of their branches resets the
+counts of the branches below it ([CQMOM](cqmom.md#active-branch-counts)).
 
 The conditioning order decides which coordinate takes the three-node rule of
 its moments and which the child statistics, in two orders for two coordinates
@@ -1067,7 +1097,8 @@ sections 4.3.1 and 4.3.2). The moments of fourth order $M_{2,2}$, $M_{3,1}$ and
 $M_{1,3}$ close differently in the two orders (2018, section 4.4).
 
 A record carries the flags of the child statistics that its branch computed.
-The record of the root branch carries those of the statistics of the second
+The record of each branch of the first coordinate, one for each node of the
+coordinates before it, carries those of the statistics of the second
 coordinate as `CqmomDiagnostics::chyqmom_limited` and `chyqmom_projected`. For
 three coordinates, it also carries those of the statistics of the third
 coordinate as `chyqmom_third_limited` and `chyqmom_third_projected`, and
@@ -1085,8 +1116,10 @@ A failure of the rule of the first coordinate, such as for $M_{0,0}<0$, is
 `qmom_failed` in the first coordinate. A failure of the rule of the marginal of
 the second coordinate inside the child statistics, or of the third coordinate
 inside the pair statistics, is `qmom_failed` in that coordinate, with one
-record at its level whose parent path is the empty path of the root branch,
-since the marginal is conditioned on no node. No valid input reaches these
+record at its level whose parent path is the path of the branch of the first
+coordinate that computed the statistics, since the marginal is conditioned on
+no node of the `chyqmom` coordinates. The path is empty when no coordinates
+precede the `chyqmom` coordinates. No valid input reaches these
 failures. The rule of a marginal fails only for a negative zeroth moment, for a
 zeroth moment below the cutoff or for invalid options, which make the rule of
 the first coordinate fail first, and non-finite moments are refused before the
@@ -1097,12 +1130,33 @@ A state stores the moments of its quadrature
 child statistics were projected stores the third and fourth moments of the
 projected quadrature, and a state of three coordinates whose conditional
 correlation was set to $\pm1$ beyond its rounding bound stores the
-$M_{0,1,1}$, $M_{0,0,3}$ and $M_{0,0,4}$ of its quadrature. Such a state is not
-a fixed point of reconstruction. These moments change the skewness of a
-marginal and with it $b_1$, or the conditional correlation, so the
-reconstruction of the stored moments computes other child statistics and, in
-general, another quadrature. A source step with zero rates can therefore
-change the quadrature of such a state.
+$M_{0,1,1}$, $M_{0,0,3}$ and $M_{0,0,4}$ of its quadrature. Under classical
+coordinates before the `chyqmom` coordinates, a projection or a correlation set
+to $\pm1$ at one parent node changes these moments combined with every parent
+order. Such a state is not a fixed point of reconstruction. These moments
+change the skewness of a marginal and with it $b_1$, or the conditional
+correlation, so the reconstruction of the stored moments computes other child
+statistics and, in general, another quadrature. A source step with zero rates
+can therefore change the quadrature of such a state.
+
+Under classical coordinates before the `chyqmom` coordinates, the moments that
+a branch of the first `chyqmom` coordinate receives come from the conditional
+Vandermonde system and carry the rounding of its solve, which grows with the
+distance of the parent nodes from zero relative to their spread. This rounding
+can exceed the bounds by which CHyQMOM recognizes a perfect correlation or a
+rule of fewer nodes. The conditional moments of an exactly degenerate
+distribution, such as two weighted points in the `chyqmom` coordinates that do
+not depend on the coordinates before them, are then not recognized as
+degenerate. The reconstruction still reproduces the stored moments to within
+the rounding of the solve, but it holds extra nodes of tiny weight and can set
+the flags of the limiter and of the projection. Conditional moments close to
+the boundary of moment space can likewise give distant nodes of tiny weight.
+The child statistics treat a determinant $D$ at or below its rounding bound
+([Child statistics](#child-statistics)), a negative one included, as a perfect
+correlation and set no flag. The conditional moments at a parent node follow
+from the stored moments and the nodes of the parent, so whether they are
+jointly realizable is a property of the data. Where they are not, $D$ can be
+negative, and the child statistics take this path.
 
 The verification cases of
 [`chyqmom_child_statistics.cpp`](../../tests/verification/cqmom/chyqmom_child_statistics.cpp)
@@ -1115,8 +1169,11 @@ rounding bound and the middle level likewise, against trivariate Gaussians and
 the paper's formulas. Those of
 [`chyqmom_coordinates.cpp`](../../tests/verification/cqmom/chyqmom_coordinates.cpp)
 check the reconstruction of two and of three coordinates through
-`compute_cqmom`, a prepared case and its states, in every conditioning
-order.
+`compute_cqmom`, a prepared case and its states, in every conditioning order.
+Under classical coordinates before the `chyqmom` coordinates, these cases check
+joint Gaussians, whose moments the terminal quadrature must reproduce, and
+clusters of weighted points at the values of one or two classical coordinates,
+whose terminal nodes must equal those of the papers' form at each parent node.
 
 ### Where the code lives
 
@@ -1127,10 +1184,10 @@ order.
 | `hyperbolic_recurrence`, `hyperbolic_closure` | [`src/wheeler.cpp`](../../src/wheeler.cpp) | The recurrence with the closure $a_2=a_0$, and the checks and selection shared with the `hyperbolic` family. |
 | `compute_chyqmom_child_statistics` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The child statistics: the degenerate cases, the limiter, the shared skewness and flatness, and the projection, in the overload for statistics, and the rounding bound of the perfect correlation in the overload for moments. |
 | `compute_chyqmom_pair_statistics` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The statistics of the first level of three coordinates: the child statistics of both pairs and the conditional correlation with its rounding bound. |
-| `chyqmom_block_error`, `chyqmom_error` | [`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp) | The rules of the `chyqmom` coordinates and of adaptive mode, for the hierarchy, the reconstruction and the configuration. |
-| `chyqmom_moment_indices`, `create_cqmom_moment_layout` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The ten or sixteen moments. |
+| `chyqmom_block_error`, `chyqmom_error` | [`src/internal/qmom_family.hpp`](../../src/internal/qmom_family.hpp) | The rules of the `chyqmom` coordinates, their place in conditioning order included, and of adaptive mode, for the hierarchy, the reconstruction and the configuration. |
+| `chyqmom_moment_indices`, `create_cqmom_moment_layout` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The ten or sixteen moments, combined with the parent orders of the coordinates before them. |
 | `mixed_parent_order_count`, `validate_coordinate_support`, `branch_base_node_count` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | No parent orders, no abscissa bounds, and the base node count 2 of three nodes. |
-| `compute_recursive_quadrature_from_validated_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The levels of the `chyqmom` coordinates, the middle level of three, the statistics a branch receives (`BlockChild`), and the flags on the records of the branches that computed the statistics. |
+| `compute_recursive_quadrature_from_validated_moment_data` | [`src/recursive_quadrature.cpp`](../../src/recursive_quadrature.cpp) | The levels of the `chyqmom` coordinates, the middle level of three, the coordinate scales below the root, the statistics a branch receives (`BlockChild`), and the flags on the records of the branches that computed the statistics. |
 
 ## Adding a family
 

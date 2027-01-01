@@ -149,15 +149,16 @@ struct CqmomDiagnostics
     std::vector<double> bounded_returned_weights;
     // `chyqmom_limited` and `chyqmom_projected`, the flags of CHyQMOM, describe
     // the statistics that the branch of the record computed for the next
-    // `chyqmom` coordinate in conditioning order. The record of the first
-    // `chyqmom` coordinate carries them for the statistics of the second, and
-    // with three `chyqmom` coordinates, each record of the second carries them
-    // for the statistics of the third. `chyqmom_limited` is true when the
-    // limiter of the conditional variances acted, which changes none of the
-    // moments. `chyqmom_projected` is true when the shared skewness and
-    // flatness were projected onto eta = 1 + q^2, which changes the third and
-    // fourth moments of the coordinate whose statistics were projected. With
-    // three `chyqmom` coordinates, the record of the first also carries
+    // `chyqmom` coordinate in conditioning order. Each record of the first
+    // `chyqmom` coordinate, one for each node of the coordinates before it,
+    // carries them for the statistics of the second, and with three `chyqmom`
+    // coordinates, each record of the second carries them for the statistics
+    // of the third. `chyqmom_limited` is true when the limiter of the
+    // conditional variances acted, which changes none of the moments.
+    // `chyqmom_projected` is true when the shared skewness and flatness were
+    // projected onto eta = 1 + q^2, which changes the third and fourth moments
+    // of the coordinate whose statistics were projected. With
+    // three `chyqmom` coordinates, each record of the first also carries
     // `chyqmom_third_limited` and `chyqmom_third_projected` for the statistics
     // of the third coordinate that it computed, and
     // `chyqmom_correlation_limited` when the quotient that gives the

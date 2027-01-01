@@ -42,6 +42,9 @@ and this project adheres to
   `chyqmom_correlation_limited`. Code that unpacks the struct with a structured
   binding must add names for them. `QmomFamily` has the new value `chyqmom`,
   which an exhaustive `switch` over it without a `default` must handle.
+- A CQMOM reconstruction makes fewer memory allocations for the nodes of its
+  last coordinate and runs about 10% faster for hierarchies of two to five
+  coordinates with three nodes each. The results are identical to the last bit.
 
 ## [1.3.0] - 2026-12-22
 

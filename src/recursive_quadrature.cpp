@@ -2275,7 +2275,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
     std::vector<double> terminal_weights;
     std::vector<std::vector<double>> terminal_abscissas(dimensions);
-    ConditioningPathTable terminal_paths;
+    ConditioningPathTable terminal_paths(dimensions, {});
     std::vector<ConditioningPath> invalidated_active_count_prefixes;
 
     for (std::size_t level = 0; level < dimensions; ++level)
@@ -2306,6 +2306,18 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
         if (level + 1 < dimensions)
         {
             next_branches.reserve(current_branches.size() * maximum_node_count);
+        }
+        else
+        {
+            // Every branch of the last level gives at most its maximum node
+            // count of terminal nodes.
+            const std::size_t most_terminal_nodes = current_branches.size() * maximum_node_count;
+            terminal_weights.reserve(most_terminal_nodes);
+            for (std::vector<double>& abscissas : terminal_abscissas)
+            {
+                abscissas.reserve(most_terminal_nodes);
+            }
+            terminal_paths.reserve(most_terminal_nodes);
         }
 
         for (const BranchState& branch : current_branches)
@@ -2663,56 +2675,68 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
                     {level, branch.path, phase_space_dimension, maximum_node_count, quadrature.weights.size(), base_node_count});
             }
 
-            for (std::size_t node = 0; node < quadrature.weights.size(); ++node)
+            if (level + 1 == dimensions)
             {
-                BranchState child;
-                child.path = branch.path.with_child(node);
-                // Terminal weights are products of all conditional local
-                // weights encountered along the branch path.
-                child.accumulated_weight = branch.accumulated_weight * quadrature.weights[node];
-                child.abscissas_by_dimension = branch.abscissas_by_dimension;
-                child.abscissas_by_dimension[phase_space_dimension] = quadrature.abscissas[node];
-
-                if (level + 1 == dimensions)
+                // A terminal node needs no branch record. Its weight, its
+                // abscissas and its path go straight into the terminal storage,
+                // and the path is the branch path followed by the node.
+                std::vector<std::size_t> path = branch.path.node_indices_by_level();
+                path.push_back(0);
+                for (std::size_t node = 0; node < quadrature.weights.size(); ++node)
                 {
-                    terminal_weights.push_back(child.accumulated_weight);
+                    path.back() = node;
+                    const ConditioningPathView terminal_path(path.data(), path.size());
+                    // Terminal weights are products of all conditional local
+                    // weights encountered along the branch path.
+                    const double weight = branch.accumulated_weight * quadrature.weights[node];
+                    terminal_weights.push_back(weight);
                     for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
                     {
-                        terminal_abscissas[dimension].push_back(child.abscissas_by_dimension[dimension]);
+                        terminal_abscissas[dimension].push_back(dimension == phase_space_dimension ? quadrature.abscissas[node]
+                                                                                                   : branch.abscissas_by_dimension[dimension]);
                     }
-                    terminal_paths.push_back(child.path);
+                    terminal_paths.push_back(terminal_path);
 
                     if (!wheeler_options.adaptive)
                     {
                         // Fixed-node hierarchies also populate rectangular
                         // storage indexed directly by the full node multi-index.
-                        const MultiIndex node_index = recursive_path_to_node_index(request.hierarchy, child.path);
-                        result.quadrature.set_weight(node_index, child.accumulated_weight);
+                        const MultiIndex node_index = recursive_path_to_node_index(request.hierarchy, terminal_path);
+                        result.quadrature.set_weight(node_index, weight);
                         for (std::size_t dimension = 0; dimension < dimensions; ++dimension)
                         {
-                            result.quadrature.set_abscissa(dimension, node_index, child.abscissas_by_dimension[dimension]);
+                            result.quadrature.set_abscissa(dimension, node_index,
+                                                           dimension == phase_space_dimension ? quadrature.abscissas[node]
+                                                                                              : branch.abscissas_by_dimension[dimension]);
                         }
+                    }
+                }
+                continue;
+            }
+
+            for (std::size_t node = 0; node < quadrature.weights.size(); ++node)
+            {
+                BranchState child;
+                child.path = branch.path.with_child(node);
+                child.accumulated_weight = branch.accumulated_weight * quadrature.weights[node];
+                child.abscissas_by_dimension = branch.abscissas_by_dimension;
+                child.abscissas_by_dimension[phase_space_dimension] = quadrature.abscissas[node];
+                if (block_parent)
+                {
+                    child.block_child.statistics = block_children.children[node];
+                    child.block_child.on_boundary = block_children.on_boundary;
+                    if (pair_parent)
+                    {
+                        child.block_child.next_statistics = third_children.children[node];
+                        child.block_child.next_on_boundary = third_children.on_boundary;
+                        child.block_child.correlation = correlation;
                     }
                 }
                 else
                 {
-                    if (block_parent)
-                    {
-                        child.block_child.statistics = block_children.children[node];
-                        child.block_child.on_boundary = block_children.on_boundary;
-                        if (pair_parent)
-                        {
-                            child.block_child.next_statistics = third_children.children[node];
-                            child.block_child.next_on_boundary = third_children.on_boundary;
-                            child.block_child.correlation = correlation;
-                        }
-                    }
-                    else
-                    {
-                        child.moment_slice = std::move(conditional_slices.child_slices[node]);
-                    }
-                    next_branches.push_back(std::move(child));
+                    child.moment_slice = std::move(conditional_slices.child_slices[node]);
                 }
+                next_branches.push_back(std::move(child));
             }
         }
 

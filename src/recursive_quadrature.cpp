@@ -2677,7 +2677,7 @@ RecursiveQuadratureResult compute_recursive_quadrature_from_validated_moment_dat
 
             if (level + 1 == dimensions)
             {
-                // A terminal node needs no branch record. Its weight, its
+                // A terminal node needs no `BranchState`. Its weight, its
                 // abscissas and its path go straight into the terminal storage,
                 // and the path is the branch path followed by the node.
                 std::vector<std::size_t> path = branch.path.node_indices_by_level();
